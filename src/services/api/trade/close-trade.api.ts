@@ -3,5 +3,12 @@ import { tradeRequest } from "./trade-request";
 import type { CloseTradeRequest, Trade } from "./trade.types";
 
 export function closeTrade(payload: CloseTradeRequest) {
-  return tradeRequest<Trade>((config) => post(ENDPOINTS.TRADE.CLOSE, payload, config));
+  const key = crypto.randomUUID();
+  return tradeRequest<Trade>((config) => post(ENDPOINTS.TRADE.CLOSE, payload, {
+    ...config,
+    headers: {
+      ...config.headers,
+      "Idempotency-Key": key,
+    },
+  }));
 }

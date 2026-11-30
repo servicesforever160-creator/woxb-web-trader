@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { closeTrade } from "@/src/services/api/trade/close-trade.api";
+import { getOpenTrades } from "@/src/services/api/trade/get-open-trades.api";
 import { openTrade } from "@/src/services/api/trade/open-trade.api";
-import type { OpenTradeRequest, SubscribeToTradeEvents, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import type { OpenTradeRequest, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import { TRADE_PAGE_SIZE } from "./useLivePositions";
 import { getBaseSymbol } from "../market-watch/symbols.data";
 import { playTradeSound, prepareTradeAudio } from "../utils/tradeSound";
 import {
@@ -15,6 +17,25 @@ import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 
 type OpenFeedback = { success: boolean; message: string };
 type TradeExecution = NonNullable<ReturnType<typeof readTradeExecution>>;
+
+function matchesOpenTrade(trade: Trade, request: OpenTradeRequest) {
+  return trade.account_id === request.account_id
+    && trade.type === request.type
+    && typeof trade.symbol === "string"
+    && getBaseSymbol(trade.symbol) === getBaseSymbol(request.symbol);
+}
+
+async function findOpenPosition(tradeId: string, signal: AbortSignal) {
+  for (let page = 1; ; page++) {
+    const result = await getOpenTrades(page, TRADE_PAGE_SIZE, signal);
+    if (signal.aborted || !result.success || !Array.isArray(result.data?.data)) return;
+
+    const trade = result.data.data.find(({ id }) => id === tradeId);
+    if (trade) return trade;
+    const pagination = result.data.pagination;
+    if (!pagination?.hasNextPage || page >= pagination.totalPages) return;
+  }
+}
 
 type TradeActionsOptions = {
   accountId?: string;
@@ -54,19 +75,14 @@ export function useTradeActions({
     if (execution.success && audio.current) void playTradeSound(audio.current, "open");
   }
 
-  const onTradeEvent = useEffectEvent((event: TradeSocketEvent) => {
+  const onTradeEvent = useEffectEvent(async (event: TradeSocketEvent, signal: AbortSignal) => {
     if (!isRealAccount) return;
 
     const current = submissionRef.current;
     const original = current && readOpenTradeBody(current.body);
     if (event.type === "open") {
       const { trade } = event;
-      if (
-        !original || trade?.account_id !== original.account_id || !trade.id
-        || trade.type !== original.type
-        || typeof trade.symbol !== "string"
-        || getBaseSymbol(trade.symbol) !== getBaseSymbol(original.symbol)
-      ) return;
+      if (!original || !trade?.id || !matchesOpenTrade(trade, original)) return;
 
       openedTrades.current.add(trade.id);
       const execution = executionsByTradeId.current.get(trade.id);
@@ -77,26 +93,31 @@ export function useTradeActions({
     if (event.type !== "execution") return;
 
     const execution = readTradeExecution(event.payload);
-    if (!execution || handledExecutions.current.has(execution.orderLinkId)) return;
+    if (!execution?.tradeId || !original || !current
+      || handledExecutions.current.has(execution.orderLinkId)) return;
 
     handledExecutions.current.add(execution.orderLinkId);
-    if (!original) return;
+    if (openedTrades.current.has(execution.tradeId)) {
+      finishOpen(execution);
+      return;
+    }
 
-    if (!execution.tradeId) {
+    executionsByTradeId.current.set(execution.tradeId, execution);
+    const trade = await findOpenPosition(execution.tradeId, signal);
+    if (!signal.aborted && submissionRef.current?.key === current.key
+      && trade && matchesOpenTrade(trade, original)) {
       finishOpen(execution);
-    } else if (openedTrades.current.has(execution.tradeId)) {
-      finishOpen(execution);
-    } else {
-      executionsByTradeId.current.set(execution.tradeId, execution);
     }
   });
 
   useEffect(() => {
-    const unsubscribe = subscribeToTrades((event) => onTradeEvent(event));
+    const controller = new AbortController();
+    const unsubscribe = subscribeToTrades((event) => { void onTradeEvent(event, controller.signal); });
     listening.current = true;
 
     return () => {
       listening.current = false;
+      controller.abort();
       unsubscribe();
     };
   }, [subscribeToTrades]);
