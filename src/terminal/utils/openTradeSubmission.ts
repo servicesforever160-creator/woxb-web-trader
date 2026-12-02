@@ -2,6 +2,7 @@ import type { OpenTradeRequest, OpenTradeSubmission } from "@/src/services/api/t
 
 export type PendingOpenTrade = OpenTradeSubmission & {
   phase: "sending" | "uncertain" | "pending";
+  orderLinkId?: string;
 };
 
 const STORAGE_KEY = "webtrader:open-trade";
@@ -38,6 +39,9 @@ function readStoredOpenTrade(): PendingOpenTrade | null {
       key: submission.key,
       body: submission.body,
       phase: submission.phase === "pending" ? "pending" : "uncertain",
+      orderLinkId: typeof submission.orderLinkId === "string" && submission.orderLinkId
+        ? submission.orderLinkId
+        : undefined,
     };
   } catch {
     return null;

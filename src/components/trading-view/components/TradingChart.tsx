@@ -4,19 +4,14 @@ import type { PointerEvent, ReactNode } from "react";
 import { CandlestickSeries, createChart, CrosshairMode, MismatchDirection } from "lightweight-charts";
 import type { CandlestickData, IChartApi, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
 import type { Candle } from "@/src/types/market";
-import type { Theme } from "../hooks/useTheme";
+import type { Theme } from "@/src/terminal/hooks/useTheme";
 import ChartToolbar from "./ChartToolbar";
-import type { ToolbarAction } from "./ChartToolbar";
-import {
-  createDrawingLayer,
-  DRAWING_POINTS,
-  moveDrawingAnchor,
-  projectDrawingPoint,
-} from "./tools/chartDrawings";
-import type { ChartDrawing, DrawingPoint, DrawingTool } from "./tools/chartDrawings";
-import type { ChartSettings } from "./ChartControls";
-import { CANDLE_COLORS, createChartSeries } from "./chartSeries";
-import type { ChartCandle } from "./chartSeries";
+import { CANDLE_COLORS } from "../constants/chart";
+import { DRAWING_POINTS } from "../constants/chartDrawings";
+import type { ChartCandle, ChartSettings } from "../types/chart";
+import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
+import { createDrawingLayer, moveDrawingAnchor, projectDrawingPoint } from "../utils/chartDrawings";
+import { createChartSeries } from "../utils/chartSeries";
 
 function isCandlestick(bar: { time: Time }): bar is CandlestickData {
   return "open" in bar;

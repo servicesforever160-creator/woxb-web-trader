@@ -33,10 +33,11 @@ export default function OrderPanel({
 }: OrderPanelProps) {
   const [validationError, setValidationError] = useState("");
   const [base, quote] = symbol.split("/");
+  const executionPending = openPhase === "pending";
 
   function submitTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accountId || !symbol || busy || openPhase) return;
+    if (!accountId || !symbol || executionPending) return;
 
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     if (!(submitter instanceof HTMLButtonElement)) return;
@@ -75,7 +76,7 @@ export default function OrderPanel({
           <strong className="text-sm">{displaySymbol}</strong>
         </div>
 
-        <fieldset disabled={busy || !!openPhase || !accountId || !symbol} className="min-w-0 space-y-3">
+        <fieldset disabled={executionPending || !accountId || !symbol} className="min-w-0 space-y-3">
           <label className="block text-sm">
             <span className="mb-1 block">Volume (lots)</span>
             <input

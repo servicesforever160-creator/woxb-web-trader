@@ -6,7 +6,7 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 import TopBar from "../topbar/TopBar";
 import type { AccountDetail } from "../topbar/accountDetails";
 import MarketWatch from "../market-watch/MarketWatch";
-import ChartArea from "../chart/ChartArea";
+import ChartArea from "@/src/components/trading-view/ChartArea";
 import OrderPanel from "../order-panel/OrderPanel";
 import PositionsPanel from "../positions/PositionsPanel";
 import SettingsBar from "../settings-bar/SettingsBar";

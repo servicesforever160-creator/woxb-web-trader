@@ -9,27 +9,15 @@ import {
 } from "@/src/components/ui/select";
 import "./ChartArea.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Candle, MarketTick } from "@/src/types/market";
-import ChartHeader from "./ChartHeader";
-import ChartControls, { DEFAULT_CHART_SETTINGS } from "./ChartControls";
-import type { ChartSettings } from "./ChartControls";
-import TradingChart from "./TradingChart";
-import type { Theme } from "../hooks/useTheme";
-import { fetchMarketHistory } from "../utils/fetchMarketHistory";
-import { applyMarketTick, mergeLiveCandles } from "../utils/liveCandles";
-import type { LiveCandle } from "../utils/liveCandles";
-
-type ChartHistory = { candles: Candle[] } | { error: string };
-
-const TIMEFRAMES = {
-  "1min": { label: "1m", seconds: 60 },
-  "5min": { label: "5m", seconds: 300 },
-  "15min": { label: "15m", seconds: 900 },
-  "30min": { label: "30m", seconds: 1800 },
-  "1h": { label: "1h", seconds: 3600 },
-};
-
-type Timeframe = keyof typeof TIMEFRAMES;
+import type { MarketTick } from "@/src/types/market";
+import type { Theme } from "@/src/terminal/hooks/useTheme";
+import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
+import ChartControls from "./components/ChartControls";
+import ChartHeader from "./components/ChartHeader";
+import TradingChart from "./components/TradingChart";
+import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
+import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
+import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 
 export default function ChartArea({
   symbol,

@@ -1,6 +1,5 @@
 import type { Candle, MarketTick } from "@/src/types/market";
-
-export type LiveCandle = Candle & { lastTick: number };
+import type { LiveCandle } from "../types/chart";
 
 export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, intervalSeconds: number): LiveCandle[] {
   const { price, timestamp } = tick;

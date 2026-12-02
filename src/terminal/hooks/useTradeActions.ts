@@ -55,6 +55,7 @@ export function useTradeActions({
   const handledExecutions = useRef(new Set<string>());
   const openedTrades = useRef(new Set<string>());
   const executionsByTradeId = useRef(new Map<string, TradeExecution>());
+  const earlyExecutions = useRef(new Map<string, TradeExecution>());
   const audio = useRef<ReturnType<typeof prepareTradeAudio> | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [submission, setSubmission] = useState(() => loadOpenTrade(accountId));
@@ -70,6 +71,7 @@ export function useTradeActions({
   function finishOpen(execution: TradeExecution) {
     openedTrades.current.clear();
     executionsByTradeId.current.clear();
+    earlyExecutions.current.clear();
     remember(null);
     setOpenFeedback({ success: execution.success, message: execution.message });
     if (execution.success && audio.current) void playTradeSound(audio.current, "open");
@@ -93,8 +95,20 @@ export function useTradeActions({
     if (event.type !== "execution") return;
 
     const execution = readTradeExecution(event.payload);
-    if (!execution?.tradeId || !original || !current
-      || handledExecutions.current.has(execution.orderLinkId)) return;
+    if (!execution || !original || !current) return;
+
+    if (execution.orderLinkId === (current.orderLinkId ?? current.key)) {
+      finishOpen(execution);
+      return;
+    }
+
+    if (current.orderLinkId) return;
+
+    if (current.phase === "sending") {
+      earlyExecutions.current.set(execution.orderLinkId, execution);
+    }
+
+    if (!execution.tradeId || handledExecutions.current.has(execution.orderLinkId)) return;
 
     handledExecutions.current.add(execution.orderLinkId);
     if (openedTrades.current.has(execution.tradeId)) {
@@ -105,6 +119,7 @@ export function useTradeActions({
     executionsByTradeId.current.set(execution.tradeId, execution);
     const trade = await findOpenPosition(execution.tradeId, signal);
     if (!signal.aborted && submissionRef.current?.key === current.key
+      && !submissionRef.current.orderLinkId
       && trade && matchesOpenTrade(trade, original)) {
       finishOpen(execution);
     }
@@ -143,7 +158,13 @@ export function useTradeActions({
       if (!listening.current || submissionRef.current?.key !== next.key) return;
 
       if (result.success && isRealAccount) {
-        remember({ ...next, phase: "pending" });
+        const orderLinkId = result.data?.order_link_id || next.orderLinkId;
+        const execution = orderLinkId && earlyExecutions.current.get(orderLinkId);
+        if (execution) {
+          finishOpen(execution);
+        } else {
+          remember({ ...next, orderLinkId, phase: "pending" });
+        }
       } else if (!result.success && result.outcomeUnknown) {
         remember({ ...next, phase: "uncertain" });
       } else {
@@ -154,13 +175,27 @@ export function useTradeActions({
         if (result.success && audio.current) void playTradeSound(audio.current, "open");
       }
     } finally {
+      earlyExecutions.current.clear();
       busyRef.current = false;
       setBusy(false);
     }
   }
 
   function open(payload: OpenTradeRequest) {
-    if (submissionRef.current || payload.account_id !== accountId || !canSubmit()) return;
+    if (payload.account_id !== accountId) return;
+
+    const current = submissionRef.current;
+    if (current?.phase === "pending" || current?.phase === "sending") return;
+    if (current?.phase === "uncertain") {
+      setOpenFeedback({ success: false, message: "Retry the original order before placing a new one." });
+      return;
+    }
+    if (busyRef.current) {
+      setOpenFeedback({ success: false, message: "A trade request is already in progress." });
+      return;
+    }
+    if (!canSubmit()) return;
+
     if (hasOpenTradeForAnotherAccount(accountId)) {
       setOpenFeedback({ success: false, message: "An order for another account is still awaiting an outcome in this tab." });
       return;
