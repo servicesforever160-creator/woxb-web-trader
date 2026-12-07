@@ -35,6 +35,9 @@ export default function SymbolRow({
   onMove,
 }: SymbolRowProps) {
   const favoriteLabel = favorite ? "Remove from favorites" : "Add to favorites";
+  const bid = quote?.bid?.price;
+  const ask = quote?.ask?.price;
+  const spread = bid !== undefined && ask !== undefined ? ask - bid : undefined;
   const [{ isDragging }, drag, preview] = useDrag(() => ({
     type: MARKET_SYMBOL_ROW,
     item: { id: rowId, index: rowIndex },
@@ -102,6 +105,9 @@ export default function SymbolRow({
             <TooltipContent>{favoriteLabel}</TooltipContent>
           </Tooltip>
         </div>
+      </td>
+      <td className="text-right font-bold tabular-nums">
+        {spread?.toLocaleString("en-US", { maximumFractionDigits: 8 }) ?? "\u2014"}
       </td>
       <td className="symbol-price">
         <span data-price-direction={quote?.bid?.direction}>

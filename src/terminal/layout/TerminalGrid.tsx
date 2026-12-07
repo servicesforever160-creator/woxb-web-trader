@@ -5,6 +5,7 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 
 import TopBar from "../topbar/TopBar";
 import type { AccountDetail } from "../topbar/accountDetails";
+import { applyAccountUpdate } from "../topbar/accountDetails";
 import MarketWatch from "../market-watch/MarketWatch";
 import ChartArea from "@/src/components/trading-view/ChartArea";
 import OrderPanel from "../order-panel/OrderPanel";
@@ -13,6 +14,7 @@ import SettingsBar from "../settings-bar/SettingsBar";
 import type { TerminalTab } from "../settings-bar/SettingsBar";
 import BottomBar from "../bottom-bar/BottomBar";
 import { useTradeActions } from "../hooks/useTradeActions";
+import { useLivePositions } from "../hooks/useLivePositions";
 import { useMarketSocket } from "../hooks/useMarketSocket";
 import { useMarketSymbols } from "../hooks/useMarketSymbols";
 import { useTheme } from "../hooks/useTheme";
@@ -34,7 +36,8 @@ export default function TerminalGrid({
   const [activeTab, setActiveTab] = useState<TerminalTab>("market-watch");
   const { theme, toggleTheme } = useTheme();
   const market = useMarketSymbols();
-  const { quotes, subscribeToTicks, subscribeToTrades, isTradeSocketConnected } = useMarketSocket(market.symbols);
+  const { quotes, accountUpdate, subscribeToTicks, subscribeToTrades, isTradeSocketConnected } = useMarketSocket(market.symbols, accountId);
+  const livePositions = useLivePositions(accountId, subscribeToTrades);
   const topbarInstruments = useTopbarInstruments(market.symbols, quotes);
   const { activeSymbol } = topbarInstruments;
   const displaySymbol = market.symbols.find(({ symbol }) => symbol === activeSymbol)?.displaySymbol ?? activeSymbol;
@@ -50,7 +53,7 @@ export default function TerminalGrid({
     <div className={`terminal ${theme}`}>
       <div className="topbar">
         <TopBar
-          accountDetails={accountDetails}
+          accountDetails={accountUpdate ? applyAccountUpdate(accountDetails, accountUpdate) : accountDetails}
           {...topbarInstruments}
           theme={theme}
           onThemeToggle={toggleTheme}
@@ -63,7 +66,7 @@ export default function TerminalGrid({
       <div className="market-chart-wrapper">
         <Group orientation="horizontal" className="market-chart-panels">
         <Panel
-            defaultSize="300px"
+            defaultSize="384px"
             minSize="120px"
             maxSize="400px"
             collapsible
@@ -96,6 +99,7 @@ export default function TerminalGrid({
                         symbol={activeSymbol}
                         displaySymbol={displaySymbol}
                         theme={theme}
+                        positions={livePositions.positions}
                         subscribeToTicks={subscribeToTicks}
                       />
                     )}
@@ -109,7 +113,7 @@ export default function TerminalGrid({
                     <PositionsPanel
                       key={accountId}
                       accountId={accountId}
-                      subscribeToTrades={subscribeToTrades}
+                      live={livePositions}
                       busy={trades.busy}
                       onClose={trades.close}
                     />

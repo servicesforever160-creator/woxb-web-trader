@@ -91,7 +91,7 @@ export default function MarketWatch({ market, quotes, activeSymbol, onSelect }: 
                   ))
                 ) : error || !visibleRows.length ? (
                   <tr>
-                    <td colSpan={3} className="market-empty-state">
+                    <td colSpan={QUOTE_COLUMNS.length} className="market-empty-state">
                       {error ? (
                         <div role="status">
                           <p>{error}</p>

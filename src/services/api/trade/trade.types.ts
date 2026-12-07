@@ -37,6 +37,7 @@ export type Trade = {
   close_time: string | null;
   duration?: number | null;
   pnl: string;
+  risk_score?: string | null;
 };
 
 export type TradeSocketEvent =

@@ -3,6 +3,7 @@ import type { PointerEvent } from "react";
 
 export const QUOTE_COLUMNS = [
   { label: "Symbol", width: 120, minWidth: 76 },
+  { label: "Spread", width: 84, minWidth: 62 },
   { label: "Bid", width: 84, minWidth: 52 },
   { label: "Ask", width: 84, minWidth: 52 },
 ];

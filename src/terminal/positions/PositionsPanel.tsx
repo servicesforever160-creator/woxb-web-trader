@@ -2,8 +2,8 @@ import { Button } from "@/src/components/ui/button";
 import { useEffect, useMemo, useState } from "react";
 import { Tab, Tabs } from "@mui/material";
 import { getTradeHistory } from "@/src/services/api/trade/get-trade-history.api";
-import type { SubscribeToTradeEvents, Trade, TradePage } from "@/src/services/api/trade/trade.types";
-import { TRADE_PAGE_SIZE, useLivePositions } from "../hooks/useLivePositions";
+import type { Trade, TradePage } from "@/src/services/api/trade/trade.types";
+import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
 import "./Positions.css";
 import { POSITION_TABS, TRADE_COLUMNS, getTradeCells } from "./positions.data";
 import type { PositionTabId } from "./positions.data";
@@ -20,16 +20,15 @@ function getCellClass(value: string, column: string) {
 
 type PositionsPanelProps = {
   accountId?: string;
-  subscribeToTrades: SubscribeToTradeEvents;
+  live: ReturnType<typeof useLivePositions>;
   busy: boolean;
   onClose: (tradeId: string) => Promise<{ success: boolean; message: string }>;
 };
 
 type TradeTabId = Exclude<PositionTabId, "accountHistory">;
 
-type TradeTableProps = Omit<PositionsPanelProps, "subscribeToTrades"> & {
+type TradeTableProps = PositionsPanelProps & {
   tab: TradeTabId;
-  live: ReturnType<typeof useLivePositions>;
 };
 
 type TradeLoad = {
@@ -181,9 +180,8 @@ function TradeTable({ tab, accountId, live, busy, onClose }: TradeTableProps) {
   );
 }
 
-export default function PositionsPanel({ subscribeToTrades, ...props }: PositionsPanelProps) {
+export default function PositionsPanel(props: PositionsPanelProps) {
   const [activeTab, setActiveTab] = useState<PositionTabId>("positions");
-  const live = useLivePositions(props.accountId, subscribeToTrades);
 
   return (
     <section className="positions-panel" aria-label="Trading activity">
@@ -224,7 +222,7 @@ export default function PositionsPanel({ subscribeToTrades, ...props }: Position
       {activeTab === "accountHistory" ? (
         <p className="positions-empty px-3 py-4">Account transaction history is unavailable.</p>
       ) : (
-        <TradeTable key={activeTab} tab={activeTab} live={live} {...props} />
+        <TradeTable key={activeTab} tab={activeTab} {...props} />
       )}
     </section>
   );

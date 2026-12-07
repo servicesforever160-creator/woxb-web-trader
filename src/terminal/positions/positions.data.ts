@@ -12,7 +12,7 @@ export const POSITION_TABS: { id: PositionTabId; label: string }[] = [
 type TradeTabId = Exclude<PositionTabId, "accountHistory">;
 
 export const TRADE_COLUMNS: Record<TradeTabId, string[]> = {
-  positions: ["Symbol", "Type", "Lots", "Open Price", "Market Price", "SL", "TP", "P/L", "Action"],
+  positions: ["Symbol", "Type", "Lots", "Open Price", "Market Price", "SL", "TP", "P/L", "Risk Score", "Action"],
   orders: ["Order", "Symbol", "Type", "Lots", "Open Price", "Opened", "Status"],
   history: ["Order", "Symbol", "Type", "Lots", "Open Price", "Close Price", "Closed", "P/L"],
 };
@@ -40,5 +40,6 @@ export function getTradeCells(tab: TradeTabId, trade: Trade): string[] {
     trade.stop_loss ?? "-",
     trade.take_profit ?? "-",
     trade.pnl,
+    trade.risk_score ?? "-",
   ];
 }

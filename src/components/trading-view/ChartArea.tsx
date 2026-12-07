@@ -10,6 +10,7 @@ import {
 import "./ChartArea.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MarketTick } from "@/src/types/market";
+import type { Trade } from "@/src/services/api/trade/trade.types";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import ChartControls from "./components/ChartControls";
@@ -23,11 +24,13 @@ export default function ChartArea({
   symbol,
   displaySymbol,
   theme,
+  positions,
   subscribeToTicks,
 }: {
   symbol: string;
   displaySymbol: string;
   theme: Theme;
+  positions: ReadonlyMap<string, Trade>;
   subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
 }) {
   const [interval, setInterval] = useState<Timeframe>("5min");
@@ -39,6 +42,7 @@ export default function ChartArea({
       symbol={symbol}
       displaySymbol={displaySymbol}
       theme={theme}
+      positions={positions}
       subscribeToTicks={subscribeToTicks}
       interval={interval}
       onIntervalChange={setInterval}
@@ -52,6 +56,7 @@ function ChartSession({
   symbol,
   displaySymbol,
   theme,
+  positions,
   interval,
   onIntervalChange,
   settings,
@@ -61,6 +66,7 @@ function ChartSession({
   symbol: string;
   displaySymbol: string;
   theme: Theme;
+  positions: ReadonlyMap<string, Trade>;
   interval: Timeframe;
   onIntervalChange: (interval: Timeframe) => void;
   settings: ChartSettings;
@@ -179,7 +185,14 @@ function ChartSession({
       />
 
       <div className="chart-body">
-        <TradingChart symbol={symbol} theme={theme} candles={candles} settings={settings} onLoadOlder={loadOlder}>
+        <TradingChart
+          symbol={symbol}
+          theme={theme}
+          candles={candles}
+          settings={settings}
+          positions={positions}
+          onLoadOlder={loadOlder}
+        >
           {status && (
             <div className="chart-status" role="status">
               {status}

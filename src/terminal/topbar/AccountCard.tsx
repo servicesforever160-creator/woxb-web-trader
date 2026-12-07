@@ -13,7 +13,13 @@ export default function AccountCard({ details }: AccountCardProps) {
   const number = details.find(({ label }) => label === "Account number");
   const mode = details.find(({ label }) => label === "Mode");
   const metrics = details.filter(
-    (detail) => detail !== name && detail !== number && detail !== mode,
+    (detail) => detail !== name
+      && detail !== number
+      && detail !== mode
+      && detail.label !== "Currency"
+      && detail.label !== "Account type"
+      && detail.label !== "Platform"
+      && detail.label !== "Leverage",
   );
 
   return (
@@ -50,12 +56,14 @@ export default function AccountCard({ details }: AccountCardProps) {
 
       {metrics.length > 0 && (
         <dl className="account-card-metrics">
-          {metrics.map(({ label, value }) => (
-            <div className="account-card-metric" key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
+          {metrics.map(({ label, value }) => {
+            return (
+              <div className="account-card-metric" key={label}>
+                <dt>{label}</dt>
+                <dd>{label === "Balance" || label === "Equity" || label === "Free margin" ? parseFloat(value.toString()).toFixed(2) : value}</dd>
+              </div>
+            )
+          })}
         </dl>
       )}
     </div>

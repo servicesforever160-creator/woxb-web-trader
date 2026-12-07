@@ -5,6 +5,7 @@ import type { SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/serv
 import type { MarketQuotes, MarketQuoteSide, MarketTick } from "@/src/types/market";
 import { getBaseSymbol } from "../market-watch/symbols.data";
 import type { MarketSymbol } from "../market-watch/symbols.data";
+import type { AccountUpdate } from "../topbar/accountDetails";
 
 type TickListener = (tick: MarketTick) => void;
 
@@ -31,8 +32,9 @@ function updateSide(previous: MarketQuoteSide | undefined, price: number | undef
   return { price, direction };
 }
 
-export function useMarketSocket(symbols: MarketSymbol[]) {
+export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
   const [quotes, setQuotes] = useState<MarketQuotes>({});
+  const [accountUpdate, setAccountUpdate] = useState<AccountUpdate>();
   const socketRef = useRef<Socket | null>(null);
   const listeners = useRef(new Set<TickListener>());
   const tradeListeners = useRef(new Set<(event: TradeSocketEvent) => void>());
@@ -64,6 +66,9 @@ export function useMarketSocket(symbols: MarketSymbol[]) {
     const onOpen = (trade: Trade) => publish({ type: "open", trade });
     const onUpdate = (trade: Trade) => publish({ type: "update", trade });
     const onExecution = (payload: unknown) => publish({ type: "execution", payload });
+    const onAccountUpdate = (update: AccountUpdate) => {
+      if (accountId && update?.account_id === accountId) setAccountUpdate(update);
+    };
     const onClose = (payload: { trade: Trade }) => {
       if (payload?.trade) publish({ type: "close", trade: payload.trade });
     };
@@ -76,6 +81,7 @@ export function useMarketSocket(symbols: MarketSymbol[]) {
     socket.on("trade:update", onUpdate);
     socket.on("trade:close", onClose);
     socket.on("trade:execution", onExecution);
+    socket.on("account:update", onAccountUpdate);
     socket.on("connect", onConnect);
 
     return () => {
@@ -83,11 +89,12 @@ export function useMarketSocket(symbols: MarketSymbol[]) {
       socket.off("trade:update", onUpdate);
       socket.off("trade:close", onClose);
       socket.off("trade:execution", onExecution);
+      socket.off("account:update", onAccountUpdate);
       socket.off("connect", onConnect);
       socketRef.current = null;
       disconnectSocket();
     };
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     const socket = socketRef.current;
@@ -149,5 +156,5 @@ export function useMarketSocket(symbols: MarketSymbol[]) {
     };
   }, [symbols]);
 
-  return { quotes, subscribeToTicks, subscribeToTrades, isTradeSocketConnected };
+  return { quotes, accountUpdate, subscribeToTicks, subscribeToTrades, isTradeSocketConnected };
 }

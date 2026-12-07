@@ -1,10 +1,12 @@
 import { Button } from "@/src/components/ui/button";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PointerEvent, ReactNode } from "react";
-import { CandlestickSeries, createChart, CrosshairMode, MismatchDirection } from "lightweight-charts";
-import type { CandlestickData, IChartApi, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
+import { CandlestickSeries, createChart, CrosshairMode, LineStyle, MismatchDirection } from "lightweight-charts";
+import type { AutoscaleInfo, CandlestickData, IChartApi, IPriceLine, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
+import type { Trade } from "@/src/services/api/trade/trade.types";
 import type { Candle } from "@/src/types/market";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
+import { getBaseSymbol } from "@/src/terminal/market-watch/symbols.data";
 import ChartToolbar from "./ChartToolbar";
 import { CANDLE_COLORS } from "../constants/chart";
 import { DRAWING_POINTS } from "../constants/chartDrawings";
@@ -22,11 +24,12 @@ type TradingChartProps = {
   theme: Theme;
   candles: Candle[];
   settings: ChartSettings;
+  positions: ReadonlyMap<string, Trade>;
   onLoadOlder: () => void;
   children: ReactNode;
 };
 
-export default function TradingChart({ symbol, theme, candles, settings, onLoadOlder, children }: TradingChartProps) {
+export default function TradingChart({ symbol, theme, candles, settings, positions, onLoadOlder, children }: TradingChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -414,6 +417,56 @@ export default function TradingChart({ symbol, theme, candles, settings, onLoadO
       updatingDataRef.current = false;
     }
   }, [symbol, theme, candles, settings]);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+
+    const lines: IPriceLine[] = [];
+    const baseSymbol = getBaseSymbol(symbol);
+    let minTradePrice = Infinity;
+    let maxTradePrice = -Infinity;
+    for (const trade of positions.values()) {
+      if (typeof trade.symbol !== "string" || getBaseSymbol(trade.symbol) !== baseSymbol) continue;
+
+      const order = `#${trade.order_number}`;
+      const levels = [
+        { value: trade.open_price, title: order, color: "#2962ff", lineStyle: LineStyle.Solid },
+        { value: trade.stop_loss, title: `SL ${order}`, color: CANDLE_COLORS.downColor, lineStyle: LineStyle.Dashed },
+        { value: trade.take_profit, title: `TP ${order}`, color: CANDLE_COLORS.upColor, lineStyle: LineStyle.Dashed },
+      ];
+
+      for (const { value, ...options } of levels) {
+        const price = Number(value);
+        if (!Number.isFinite(price) || price <= 0) continue;
+
+        lines.push(series.createPriceLine({ ...options, price, lineWidth: 1 }));
+        minTradePrice = Math.min(minTradePrice, price);
+        maxTradePrice = Math.max(maxTradePrice, price);
+      }
+    }
+
+    series.applyOptions({
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+        const info = original();
+        if (!info?.priceRange || lines.length === 0) return info;
+
+        return {
+          ...info,
+          priceRange: {
+            minValue: Math.min(info.priceRange.minValue, minTradePrice),
+            maxValue: Math.max(info.priceRange.maxValue, maxTradePrice),
+          },
+        };
+      },
+    });
+
+    return () => {
+      // Chart teardown also removes its price lines.
+      if (seriesRef.current !== series) return;
+      for (const line of lines) series.removePriceLine(line);
+    };
+  }, [positions, symbol, theme]);
 
   useEffect(() => {
     chartRef.current?.applyOptions({

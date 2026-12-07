@@ -18,6 +18,18 @@ export type AccountDetail = {
   value: string;
 };
 
+export type AccountUpdate = {
+  account_id: string;
+  currency: string;
+  balance: string;
+  equity: string;
+  margin_used: string;
+  margin_free: string;
+  margin_level: string | null;
+  withdrawal_reserved: string;
+  floating_pnl: string;
+};
+
 function formatAmount(amount: unknown, currency: string) {
   if (typeof amount !== "string" || !/^-?\d+(\.\d+)?$/.test(amount)) {
     return undefined;
@@ -78,4 +90,11 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
     (detail): detail is AccountDetail =>
       typeof detail.value === "string" && detail.value.trim().length > 0,
   );
+}
+
+export function applyAccountUpdate(details: AccountDetail[], update: AccountUpdate): AccountDetail[] {
+  const liveDetails = readAccountDetails({ ...update, currency: { code: update.currency } });
+  const liveValues = new Map(liveDetails.map(({ label, value }) => [label, value]));
+
+  return details.map(({ label, value }) => ({ label, value: liveValues.get(label) ?? value }));
 }
