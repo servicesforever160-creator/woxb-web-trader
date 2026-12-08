@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { closeTrade } from "@/src/services/api/trade/close-trade.api";
 import { getOpenTrades } from "@/src/services/api/trade/get-open-trades.api";
-import { openTrade } from "@/src/services/api/trade/open-trade.api";
+import { openTrade, prepareOpenTrade } from "@/src/services/api/trade/open-trade.api";
 import type { OpenTradeRequest, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
 import { TRADE_PAGE_SIZE } from "./useLivePositions";
 import { getBaseSymbol } from "../market-watch/symbols.data";
@@ -17,6 +17,10 @@ import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 
 type OpenFeedback = { success: boolean; message: string };
 type TradeExecution = NonNullable<ReturnType<typeof readTradeExecution>>;
+
+function isUnfilledRejection(execution: TradeExecution) {
+  return execution.status === "REJECTED" && !execution.success;
+}
 
 function matchesOpenTrade(trade: Trade, request: OpenTradeRequest) {
   return trade.account_id === request.account_id
@@ -69,12 +73,13 @@ export function useTradeActions({
   }
 
   function finishOpen(execution: TradeExecution) {
+    if (isUnfilledRejection(execution)) handledExecutions.current.add(execution.orderLinkId);
     openedTrades.current.clear();
     executionsByTradeId.current.clear();
     earlyExecutions.current.clear();
     remember(null);
     setOpenFeedback({ success: execution.success, message: execution.message });
-    if (execution.success && audio.current) void playTradeSound(audio.current, "open");
+    if (execution.success && audio.current) void playTradeSound(audio.current);
   }
 
   const onTradeEvent = useEffectEvent(async (event: TradeSocketEvent, signal: AbortSignal) => {
@@ -103,6 +108,15 @@ export function useTradeActions({
     }
 
     if (current.orderLinkId) return;
+
+    if (isUnfilledRejection(execution)) {
+      if (handledExecutions.current.has(execution.orderLinkId)) return;
+      // Some accepted submissions have no order link ID in the HTTP response.
+      if (current.phase === "pending") {
+        finishOpen(execution);
+        return;
+      }
+    }
 
     if (current.phase === "sending") {
       earlyExecutions.current.set(execution.orderLinkId, execution);
@@ -159,7 +173,9 @@ export function useTradeActions({
 
       if (result.success && isRealAccount) {
         const orderLinkId = result.data?.order_link_id || next.orderLinkId;
-        const execution = orderLinkId && earlyExecutions.current.get(orderLinkId);
+        const execution = orderLinkId
+          ? earlyExecutions.current.get(orderLinkId)
+          : [...earlyExecutions.current.values()].find(isUnfilledRejection);
         if (execution) {
           finishOpen(execution);
         } else {
@@ -172,7 +188,7 @@ export function useTradeActions({
         executionsByTradeId.current.clear();
         remember(null);
         setOpenFeedback({ success: result.success, message: result.message });
-        if (result.success && audio.current) void playTradeSound(audio.current, "open");
+        if (result.success && audio.current) void playTradeSound(audio.current);
       }
     } finally {
       earlyExecutions.current.clear();
@@ -201,11 +217,7 @@ export function useTradeActions({
       return;
     }
 
-    void sendOpen({
-      key: crypto.randomUUID(),
-      body: JSON.stringify(payload),
-      phase: "sending",
-    });
+    void sendOpen({ ...prepareOpenTrade(payload), phase: "sending" });
   }
 
   function retryOpen() {
@@ -222,7 +234,7 @@ export function useTradeActions({
 
     try {
       const result = await closeTrade({ trade_id: tradeId });
-      if (result.success) void playTradeSound(closeAudio, "close");
+      if (result.success) void playTradeSound(closeAudio);
       return result;
     } finally {
       busyRef.current = false;

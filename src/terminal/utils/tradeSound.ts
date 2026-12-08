@@ -1,5 +1,3 @@
-export type TradeSound = "open" | "close";
-
 let audioContext: AudioContext | undefined;
 
 export async function prepareTradeAudio() {
@@ -12,15 +10,12 @@ export async function prepareTradeAudio() {
   }
 }
 
-export async function playTradeSound(
-  audio: Promise<AudioContext | undefined>,
-  sound: TradeSound,
-) {
+export async function playTradeSound(audio: Promise<AudioContext | undefined>) {
   try {
     const context = await audio;
     if (!context) return;
 
-    const response = await fetch(`/assets/audio/trade/trade-${sound}.wav`);
+    const response = await fetch("/assets/audio/trade/metatrader.mp3");
     if (!response.ok) return;
 
     const source = context.createBufferSource();

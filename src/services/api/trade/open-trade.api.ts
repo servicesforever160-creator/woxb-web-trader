@@ -1,11 +1,18 @@
 import { isAxiosError } from "axios";
 import { ENDPOINTS, post } from "../core";
 import { tradeRequest } from "./trade-request";
-import type { OpenTradeSubmission, Trade } from "./trade.types";
+import type { OpenTradeRequest, OpenTradeSubmission, Trade } from "./trade.types";
 
 type OpenTradeResponse = (Trade | { order_link_id: string }) & {
   order_link_id?: string;
 };
+
+export function prepareOpenTrade(payload: OpenTradeRequest): OpenTradeSubmission {
+  return {
+    key: crypto.randomUUID(),
+    body: JSON.stringify(payload),
+  };
+}
 
 export async function openTrade({ key, body }: OpenTradeSubmission) {
   let outcomeUnknown = false;

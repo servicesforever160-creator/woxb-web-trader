@@ -17,8 +17,26 @@ export const TRADE_COLUMNS: Record<TradeTabId, string[]> = {
   history: ["Order", "Symbol", "Type", "Lots", "Open Price", "Close Price", "Closed", "P/L"],
 };
 
+const tradeDecimalFormat = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+  useGrouping: false,
+});
+
+const riskScoreFormat = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: false,
+});
+
+function formatTradeDecimal(value: string, format = tradeDecimalFormat) {
+  const number = Number(value);
+  return value?.trim() && Number.isFinite(number) ? format.format(number) : value;
+}
+
 export function getTradeCells(tab: TradeTabId, trade: Trade): string[] {
-  const tradeDetails = [trade.symbol, trade.type, trade.lots, trade.open_price];
+  const lots = tab === "history" ? trade.lots : formatTradeDecimal(trade.lots);
+  const tradeDetails = [trade.symbol, trade.type, lots, trade.open_price];
 
   if (tab === "orders") {
     return [trade.order_number, ...tradeDetails, trade.open_time ?? "-", "Open"];
@@ -39,7 +57,7 @@ export function getTradeCells(tab: TradeTabId, trade: Trade): string[] {
     trade.current_price ?? "-",
     trade.stop_loss ?? "-",
     trade.take_profit ?? "-",
-    trade.pnl,
-    trade.risk_score ?? "-",
+    formatTradeDecimal(trade.pnl),
+    formatTradeDecimal(trade.risk_score ?? "-", riskScoreFormat),
   ];
 }

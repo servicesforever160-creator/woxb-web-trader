@@ -1,12 +1,11 @@
 import { Button } from "@/src/components/ui/button";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PointerEvent, ReactNode } from "react";
-import { CandlestickSeries, createChart, CrosshairMode, LineStyle, MismatchDirection } from "lightweight-charts";
-import type { AutoscaleInfo, CandlestickData, IChartApi, IPriceLine, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
-import type { Trade } from "@/src/services/api/trade/trade.types";
+import { CandlestickSeries, createChart, CrosshairMode, MismatchDirection } from "lightweight-charts";
+import type { CandlestickData, IChartApi, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
+import type { Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { Candle } from "@/src/types/market";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
-import { getBaseSymbol } from "@/src/terminal/market-watch/symbols.data";
 import ChartToolbar from "./ChartToolbar";
 import { CANDLE_COLORS } from "../constants/chart";
 import { DRAWING_POINTS } from "../constants/chartDrawings";
@@ -14,6 +13,8 @@ import type { ChartCandle, ChartSettings } from "../types/chart";
 import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
 import { createDrawingLayer, moveDrawingAnchor, projectDrawingPoint } from "../utils/chartDrawings";
 import { createChartSeries } from "../utils/chartSeries";
+import { createTradeLineLayer } from "../utils/tradeLines";
+import type { TradeLineDrag } from "../utils/tradeLines";
 
 function isCandlestick(bar: { time: Time }): bar is CandlestickData {
   return "open" in bar;
@@ -25,11 +26,12 @@ type TradingChartProps = {
   candles: Candle[];
   settings: ChartSettings;
   positions: ReadonlyMap<string, Trade>;
+  onChangeProtection: (id: string, level: TradeProtectionLevel, price: number) => Promise<void>;
   onLoadOlder: () => void;
   children: ReactNode;
 };
 
-export default function TradingChart({ symbol, theme, candles, settings, positions, onLoadOlder, children }: TradingChartProps) {
+export default function TradingChart({ symbol, theme, candles, settings, positions, onChangeProtection, onLoadOlder, children }: TradingChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -37,6 +39,9 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
   const firstTimeRef = useRef<UTCTimestamp | undefined>(undefined);
   const updatingDataRef = useRef(false);
   const renderDrawingsRef = useRef<ReturnType<typeof createDrawingLayer> | null>(null);
+  const tradeLinesRef = useRef<ReturnType<typeof createTradeLineLayer> | null>(null);
+  const tradeDragRef = useRef<TradeLineDrag | null>(null);
+  const savingProtection = useRef(false);
   const nextDrawingId = useRef(0);
   const brushRef = useRef<DrawingPoint[]>([]);
   const [tool, setTool] = useState<DrawingTool | "Cross">("Cross");
@@ -191,10 +196,83 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
     }
   });
 
+  function handleTradeLinePointer(event: PointerEvent<HTMLDivElement>, x: number, y: number) {
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    const layer = tradeLinesRef.current;
+    if (!chart || !series || !layer) return false;
+
+    const element = event.currentTarget;
+    const drag = tradeDragRef.current;
+    const { width, height } = chart.paneSize();
+
+    if (!drag) {
+      const inPane = x >= 0 && x < width && y >= 0 && y < height;
+      const line = inPane && !savingProtection.current ? layer.findProtection(x, y) : null;
+      if (event.type === "pointermove") {
+        element.style.cursor = line ? "ns-resize" : "";
+        return false;
+      }
+      if (event.type !== "pointerdown" || event.button !== 0 || !line || !positions.has(line.tradeId)) return false;
+
+      const lineY = series.priceToCoordinate(line.price);
+      if (lineY === null) return false;
+
+      event.preventDefault();
+      event.stopPropagation();
+      element.setPointerCapture(event.pointerId);
+      element.style.cursor = "ns-resize";
+      chart.applyOptions({ handleScroll: { pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false } });
+      tradeDragRef.current = {
+        line,
+        pointerId: event.pointerId,
+        startY: y,
+        offsetY: y - lineY,
+        moved: false,
+      };
+      return true;
+    }
+
+    if (drag.pointerId !== event.pointerId) return true;
+
+    event.preventDefault();
+    event.stopPropagation();
+    drag.moved ||= Math.abs(y - drag.startY) >= 2;
+
+    const coordinate = Math.max(0, Math.min(height - 1, y - drag.offsetY));
+    const rawPrice = series.coordinateToPrice(coordinate);
+    const format = series.options().priceFormat;
+    const precision = format.type === "price" ? format.precision : 8;
+    const price = rawPrice === null ? NaN : Number(rawPrice.toFixed(precision));
+    const valid = Number.isFinite(price) && price > 0 && positions.has(drag.line.tradeId);
+
+    if (event.type === "pointermove") {
+      if (drag.moved && valid) layer.setPreview({ ...drag.line, price });
+      return true;
+    }
+
+    tradeDragRef.current = null;
+    element.style.cursor = "";
+    if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+    chart.applyOptions({ handleScroll: { pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true } });
+
+    if (event.type === "pointerup" && drag.moved && valid && price !== drag.line.price) {
+      layer.setPreview({ ...drag.line, price });
+      savingProtection.current = true;
+      void onChangeProtection(drag.line.tradeId, drag.line.level, price).finally(() => {
+        savingProtection.current = false;
+        layer.setPreview(null);
+      });
+    } else {
+      layer.setPreview(null);
+    }
+    return true;
+  }
+
   const handleAnchorPointer = (event: PointerEvent<HTMLDivElement>) => {
     const chart = chartRef.current;
     const series = seriesRef.current;
-    if (!chart || !series || tool !== "Cross") return;
+    if (!chart || !series || (tool !== "Cross" && !tradeDragRef.current)) return;
     if (event.type === "pointerdown" && measurement) setMeasurement(null);
 
     const element = event.currentTarget;
@@ -202,6 +280,7 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
     const drag = anchorDragRef.current;
+    if (!drag && handleTradeLinePointer(event, x, y)) return;
 
     if (drag) {
       const point = event.type === "pointercancel" ? drag.original : getPoint(x, y, magnet);
@@ -343,6 +422,7 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
     });
     seriesRef.current = series;
     renderDrawingsRef.current = createDrawingLayer(chart, series);
+    tradeLinesRef.current = createTradeLineLayer(series);
     updateChartSeries.current = createChartSeries(chart, series);
 
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => checkHistory(range));
@@ -369,6 +449,11 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
       chartRef.current = null;
       seriesRef.current = null;
       renderDrawingsRef.current = null;
+      tradeLinesRef.current = null;
+      const drag = tradeDragRef.current;
+      tradeDragRef.current = null;
+      if (drag && container.hasPointerCapture(drag.pointerId)) container.releasePointerCapture(drag.pointerId);
+      container.style.cursor = "";
       updateChartSeries.current = null;
       firstTimeRef.current = undefined;
     };
@@ -419,53 +504,7 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
   }, [symbol, theme, candles, settings]);
 
   useEffect(() => {
-    const series = seriesRef.current;
-    if (!series) return;
-
-    const lines: IPriceLine[] = [];
-    const baseSymbol = getBaseSymbol(symbol);
-    let minTradePrice = Infinity;
-    let maxTradePrice = -Infinity;
-    for (const trade of positions.values()) {
-      if (typeof trade.symbol !== "string" || getBaseSymbol(trade.symbol) !== baseSymbol) continue;
-
-      const order = `#${trade.order_number}`;
-      const levels = [
-        { value: trade.open_price, title: order, color: "#2962ff", lineStyle: LineStyle.Solid },
-        { value: trade.stop_loss, title: `SL ${order}`, color: CANDLE_COLORS.downColor, lineStyle: LineStyle.Dashed },
-        { value: trade.take_profit, title: `TP ${order}`, color: CANDLE_COLORS.upColor, lineStyle: LineStyle.Dashed },
-      ];
-
-      for (const { value, ...options } of levels) {
-        const price = Number(value);
-        if (!Number.isFinite(price) || price <= 0) continue;
-
-        lines.push(series.createPriceLine({ ...options, price, lineWidth: 1 }));
-        minTradePrice = Math.min(minTradePrice, price);
-        maxTradePrice = Math.max(maxTradePrice, price);
-      }
-    }
-
-    series.applyOptions({
-      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
-        const info = original();
-        if (!info?.priceRange || lines.length === 0) return info;
-
-        return {
-          ...info,
-          priceRange: {
-            minValue: Math.min(info.priceRange.minValue, minTradePrice),
-            maxValue: Math.max(info.priceRange.maxValue, maxTradePrice),
-          },
-        };
-      },
-    });
-
-    return () => {
-      // Chart teardown also removes its price lines.
-      if (seriesRef.current !== series) return;
-      for (const line of lines) series.removePriceLine(line);
-    };
+    tradeLinesRef.current?.setPositions(symbol, positions);
   }, [positions, symbol, theme]);
 
   useEffect(() => {
@@ -517,7 +556,13 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
           onPointerMoveCapture={handleAnchorPointer}
           onPointerUpCapture={handleAnchorPointer}
           onPointerCancelCapture={handleAnchorPointer}
-          onPointerLeave={() => setActiveAnchor(null)}
+          onLostPointerCapture={(event) => {
+            if (tradeDragRef.current) handleAnchorPointer(event);
+          }}
+          onPointerLeave={(event) => {
+            if (!tradeDragRef.current) event.currentTarget.style.cursor = "";
+            setActiveAnchor(null);
+          }}
           onPointerDown={handleDrawingDrag}
           onPointerMove={handleDrawingDrag}
           onPointerUp={handleDrawingDrag}

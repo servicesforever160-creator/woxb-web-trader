@@ -100,6 +100,7 @@ export default function TerminalGrid({
                         displaySymbol={displaySymbol}
                         theme={theme}
                         positions={livePositions.positions}
+                        onChangeProtection={livePositions.changeProtection}
                         subscribeToTicks={subscribeToTicks}
                       />
                     )}
@@ -130,6 +131,7 @@ export default function TerminalGrid({
           accountId={accountId}
           symbol={activeSymbol}
           displaySymbol={displaySymbol}
+          quote={quotes[activeSymbol]}
           busy={trades.busy}
           onOpen={trades.open}
           openPhase={trades.openPhase}

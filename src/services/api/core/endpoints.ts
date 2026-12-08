@@ -24,6 +24,7 @@ const ENDPOINTS = {
     OPEN_MY_ACCOUNT: "/clients/trades/open/my-account",
     OPEN: "/clients/trades/open",
     CLOSE: "/clients/trades/close",
+    PROTECTION: "/clients/trades/protection",
     HISTORY_BY_ACCOUNT: (accountId: string) =>
       `/clients/trades/history/account/${encodeURIComponent(accountId)}`,
   },

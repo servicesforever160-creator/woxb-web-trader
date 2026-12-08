@@ -2,13 +2,17 @@ import { Button } from "@/src/components/ui/button";
 import "./OrderPanel.css";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import type { OpenTradeRequest } from "@/src/services/api/trade/trade.types";
+import type { OpenTradeRequest, TradeSide } from "@/src/services/api/trade/trade.types";
+import type { MarketQuote } from "@/src/types/market";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
+import ProtectionInput from "./ProtectionInput";
+import type { ProtectionUnit } from "./ProtectionInput";
 
 type OrderPanelProps = {
   accountId?: string;
   symbol: string;
   displaySymbol: string;
+  quote?: MarketQuote;
   busy: boolean;
   onOpen: (payload: OpenTradeRequest) => void;
   openPhase?: PendingOpenTrade["phase"];
@@ -16,15 +20,21 @@ type OrderPanelProps = {
   onRetryOpen: () => void;
 };
 
-function readOptionalPrice(values: FormData, name: string) {
+function readOptionalLevel(values: FormData, name: string) {
   const value = values.get(name);
   return typeof value === "string" && value !== "" ? Number(value) : undefined;
+}
+
+function getPipSize(symbol: string) {
+  if (symbol.endsWith("/JPY") || /^(BTC|XAU)\//.test(symbol)) return 0.01;
+  return 0.0001;
 }
 
 export default function OrderPanel({
   accountId,
   symbol,
   displaySymbol,
+  quote,
   busy,
   onOpen,
   openPhase,
@@ -32,8 +42,23 @@ export default function OrderPanel({
   onRetryOpen,
 }: OrderPanelProps) {
   const [validationError, setValidationError] = useState("");
-  const [base, quote] = symbol.split("/");
+  const [stopLossUnit, setStopLossUnit] = useState<ProtectionUnit>("pips");
+  const [takeProfitUnit, setTakeProfitUnit] = useState<ProtectionUnit>("pips");
+  const [priceSide, setPriceSide] = useState<TradeSide>("Buy");
+  const [base] = symbol.split("/");
   const executionPending = openPhase === "pending";
+  const usesPrice = stopLossUnit === "price" || takeProfitUnit === "price";
+  const openingQuote = priceSide === "Buy"
+    ? quote?.ask?.price ?? quote?.bid?.price
+    : quote?.bid?.price ?? quote?.ask?.price;
+  const pipSize = getPipSize(symbol);
+
+  function defaultLevel(direction: number) {
+    if (openingQuote === undefined) return "";
+
+    const price = openingQuote + direction * (priceSide === "Buy" ? pipSize : -pipSize);
+    return price > 0 ? Number(price.toFixed(8)).toString() : "";
+  }
 
   function submitTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,13 +72,13 @@ export default function OrderPanel({
 
     const values = new FormData(event.currentTarget);
     const lots = Number(values.get("lots"));
-    const stopLoss = readOptionalPrice(values, "stop_loss");
-    const takeProfit = readOptionalPrice(values, "take_profit");
+    const stopLoss = readOptionalLevel(values, stopLossUnit === "price" ? "stop_loss" : "stop_loss_pips");
+    const takeProfit = readOptionalLevel(values, takeProfitUnit === "price" ? "take_profit" : "take_profit_pips");
 
     if (!Number.isFinite(lots) || lots <= 0 || [stopLoss, takeProfit].some(
       (price) => price !== undefined && (!Number.isFinite(price) || price <= 0),
     )) {
-      setValidationError("Enter positive values for lots and any exit prices.");
+      setValidationError("Enter positive values for lots and any protection levels.");
       return;
     }
 
@@ -63,8 +88,8 @@ export default function OrderPanel({
       symbol,
       type: side,
       lots,
-      stop_loss: stopLoss,
-      take_profit: takeProfit,
+      ...(stopLossUnit === "price" ? { stop_loss: stopLoss } : { stop_loss_pips: stopLoss }),
+      ...(takeProfitUnit === "price" ? { take_profit: takeProfit } : { take_profit_pips: takeProfit }),
     });
   }
 
@@ -91,47 +116,52 @@ export default function OrderPanel({
             />
           </label>
 
-          <label className="block text-sm">
-            <span className="mb-1 block">Take profit {quote && `(${quote})`}</span>
-            <input
-              className="field-box w-full rounded-lg px-3 py-2"
-              name="take_profit"
-              type="number"
-              inputMode="decimal"
-              min="0.00000001"
-              step="any"
-              placeholder="Optional"
-            />
-          </label>
+          {usesPrice && (
+            <label className="block text-sm">
+              <span className="mb-1 block">Order side</span>
+              <select
+                className="field-box w-full rounded-lg px-3 py-2"
+                value={priceSide}
+                onChange={(event) => setPriceSide(event.target.value === "Sell" ? "Sell" : "Buy")}
+              >
+                <option value="Buy">Buy</option>
+                <option value="Sell">Sell</option>
+              </select>
+            </label>
+          )}
 
-          <label className="block text-sm">
-            <span className="mb-1 block">Stop loss {quote && `(${quote})`}</span>
-            <input
-              className="field-box w-full rounded-lg px-3 py-2"
-              name="stop_loss"
-              type="number"
-              inputMode="decimal"
-              min="0.00000001"
-              step="any"
-              placeholder="Optional"
-            />
-          </label>
+          <ProtectionInput
+            key={`tp:${symbol}:${takeProfitUnit === "price" ? priceSide : ""}`}
+            level="take_profit"
+            label="Take profit"
+            unit={takeProfitUnit}
+            onUnitChange={setTakeProfitUnit}
+            defaultPrice={defaultLevel(1)}
+          />
+          <ProtectionInput
+            key={`sl:${symbol}:${stopLossUnit === "price" ? priceSide : ""}`}
+            level="stop_loss"
+            label="Stop loss"
+            unit={stopLossUnit}
+            onUnitChange={setStopLossUnit}
+            defaultPrice={defaultLevel(-1)}
+          />
 
           <div className="flex gap-2">
-            <Button variant="unstyled"
+            {(!usesPrice || priceSide === "Buy") && <Button variant="unstyled"
               type="submit"
               value="Buy"
               className="flex-1 rounded-lg bg-[#1FAE6A] px-2 py-2 font-semibold text-white hover:bg-[#1b9c5f] disabled:opacity-50"
             >
               Buy {base}
-            </Button>
-            <Button variant="unstyled"
+            </Button>}
+            {(!usesPrice || priceSide === "Sell") && <Button variant="unstyled"
               type="submit"
               value="Sell"
               className="flex-1 rounded-lg bg-[#E5404C] px-2 py-2 font-semibold text-white hover:bg-[#d63943] disabled:opacity-50"
             >
               Sell {base}
-            </Button>
+            </Button>}
           </div>
         </fieldset>
 

@@ -105,6 +105,7 @@ export function readTradeExecution(payload: unknown) {
 
   return {
     success: filled > 0,
+    status,
     message,
     tradeId,
     orderLinkId: event.order_link_id,

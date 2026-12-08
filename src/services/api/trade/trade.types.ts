@@ -1,14 +1,33 @@
 export type TradeSide = "Buy" | "Sell";
 
+type StopLoss =
+  | { stop_loss: number; stop_loss_pips?: never }
+  | { stop_loss?: never; stop_loss_pips: number };
+
+type TakeProfit =
+  | { take_profit: number; take_profit_pips?: never }
+  | { take_profit?: never; take_profit_pips: number };
+
+export type TradeProtectionLevel = "stop_loss" | "take_profit";
+
 export type OpenTradeRequest = {
   account_id: string;
   symbol: string;
   type: TradeSide;
   lots: number;
   price?: number;
-  stop_loss?: number;
-  take_profit?: number;
   comment?: string;
+} & Partial<StopLoss> & Partial<TakeProfit>;
+
+export type UpdateTradeProtectionRequest = { trade_id: string } & (
+  | (StopLoss & Partial<TakeProfit>)
+  | (TakeProfit & Partial<StopLoss>)
+);
+
+export type UpdatedTradeProtection = {
+  trade_id: string;
+  stop_loss: string | null;
+  take_profit: string | null;
 };
 
 export type CloseTradeRequest = {

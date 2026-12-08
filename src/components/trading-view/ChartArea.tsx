@@ -10,7 +10,7 @@ import {
 import "./ChartArea.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MarketTick } from "@/src/types/market";
-import type { Trade } from "@/src/services/api/trade/trade.types";
+import type { Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import ChartControls from "./components/ChartControls";
@@ -20,19 +20,23 @@ import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
 import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
 import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 
+type ChartAreaProps = {
+  symbol: string;
+  displaySymbol: string;
+  theme: Theme;
+  positions: ReadonlyMap<string, Trade>;
+  onChangeProtection: (id: string, level: TradeProtectionLevel, price: number) => Promise<void>;
+  subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
+};
+
 export default function ChartArea({
   symbol,
   displaySymbol,
   theme,
   positions,
+  onChangeProtection,
   subscribeToTicks,
-}: {
-  symbol: string;
-  displaySymbol: string;
-  theme: Theme;
-  positions: ReadonlyMap<string, Trade>;
-  subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
-}) {
+}: ChartAreaProps) {
   const [interval, setInterval] = useState<Timeframe>("5min");
   const [settings, setSettings] = useState(DEFAULT_CHART_SETTINGS);
 
@@ -43,6 +47,7 @@ export default function ChartArea({
       displaySymbol={displaySymbol}
       theme={theme}
       positions={positions}
+      onChangeProtection={onChangeProtection}
       subscribeToTicks={subscribeToTicks}
       interval={interval}
       onIntervalChange={setInterval}
@@ -57,21 +62,17 @@ function ChartSession({
   displaySymbol,
   theme,
   positions,
+  onChangeProtection,
   interval,
   onIntervalChange,
   settings,
   onSettingsChange,
   subscribeToTicks,
-}: {
-  symbol: string;
-  displaySymbol: string;
-  theme: Theme;
-  positions: ReadonlyMap<string, Trade>;
+}: ChartAreaProps & {
   interval: Timeframe;
   onIntervalChange: (interval: Timeframe) => void;
   settings: ChartSettings;
   onSettingsChange: (settings: ChartSettings) => void;
-  subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
 }) {
   const [history, setHistory] = useState<ChartHistory>();
   const [liveCandles, setLiveCandles] = useState<LiveCandle[]>([]);
@@ -191,6 +192,7 @@ function ChartSession({
           candles={candles}
           settings={settings}
           positions={positions}
+          onChangeProtection={onChangeProtection}
           onLoadOlder={loadOlder}
         >
           {status && (

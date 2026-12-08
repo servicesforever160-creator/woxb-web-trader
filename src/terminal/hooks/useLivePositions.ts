@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getOpenTrades } from "@/src/services/api/trade/get-open-trades.api";
-import type { SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import { updateTradeProtection } from "@/src/services/api/trade/update-trade-protection.api";
+import type { SubscribeToTradeEvents, Trade, TradeProtectionLevel, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
 
 type TradeChange = Extract<TradeSocketEvent, { trade: Trade }>;
 
@@ -20,19 +21,43 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [reconnects, setReconnects] = useState(0);
+  const sessionRef = useRef<{
+    controller: AbortController;
+    pending: Set<string>;
+    applyProtection: (id: string, level: TradeProtectionLevel, value: string | null) => void;
+  } | null>(null);
 
   useEffect(() => {
     if (!accountId) return;
 
+    const controller = new AbortController();
     const closedIds = new Set<string>();
-    const changesDuringLoad = new Map<string, TradeChange>();
+    const changesDuringLoad: ((positions: Map<string, Trade>) => void)[] = [];
     let request: AbortController | undefined;
+
+    function applyChange(change: (positions: Map<string, Trade>) => void) {
+      if (request) changesDuringLoad.push(change);
+      setPositions((current) => {
+        const next = new Map(current);
+        change(next);
+        return next;
+      });
+    }
+
+    sessionRef.current = {
+      controller,
+      pending: new Set(),
+      applyProtection: (id, level, value) => applyChange((current) => {
+        const trade = current.get(id);
+        if (trade) current.set(id, { ...trade, [level]: value });
+      }),
+    };
 
     async function loadPositions() {
       request?.abort();
       request = new AbortController();
       const { signal } = request;
-      changesDuringLoad.clear();
+      changesDuringLoad.length = 0;
       const snapshot = new Map<string, Trade>();
 
       for (let page = 1; ; page++) {
@@ -41,7 +66,7 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
 
         if (!result.success || !Array.isArray(result.data?.data) || !result.data.pagination) {
           request = undefined;
-          changesDuringLoad.clear();
+          changesDuringLoad.length = 0;
           setError(result.success ? "The trade list response is incomplete." : result.message);
           setReady(true);
           return;
@@ -55,9 +80,9 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
         if (!result.data.pagination.hasNextPage || page >= result.data.pagination.totalPages) break;
       }
 
-      for (const change of changesDuringLoad.values()) applyTradeChange(snapshot, change);
+      for (const change of changesDuringLoad) change(snapshot);
       request = undefined;
-      changesDuringLoad.clear();
+      changesDuringLoad.length = 0;
       setPositions(snapshot);
       setError("");
       setReady(true);
@@ -81,20 +106,37 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
         setClosed((current) => new Map(current).set(trade.id, trade));
       }
 
-      if (request) changesDuringLoad.set(trade.id, event);
-      setPositions((current) => {
-        const next = new Map(current);
-        applyTradeChange(next, event);
-        return next;
-      });
+      applyChange((current) => applyTradeChange(current, event));
     });
     void loadPositions();
 
     return () => {
+      sessionRef.current = null;
+      controller.abort();
       request?.abort();
       unsubscribe();
     };
   }, [accountId, subscribeToTrades]);
 
-  return { positions, closed, ready, error, reconnects };
+  async function changeProtection(id: string, level: TradeProtectionLevel, price: number) {
+    const session = sessionRef.current;
+    if (!session || session.pending.has(id) || !positions.has(id)) return;
+
+    session.pending.add(id);
+    const { signal } = session.controller;
+
+    try {
+      const result = await updateTradeProtection(
+        level === "stop_loss" ? { trade_id: id, stop_loss: price } : { trade_id: id, take_profit: price },
+        signal,
+      );
+      if (result.success && !signal.aborted && result.data?.trade_id === id) {
+        session.applyProtection(id, level, result.data[level]);
+      }
+    } finally {
+      session.pending.delete(id);
+    }
+  }
+
+  return { positions, closed, ready, error, reconnects, changeProtection };
 }
