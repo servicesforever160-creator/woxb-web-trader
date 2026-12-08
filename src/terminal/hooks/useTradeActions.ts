@@ -18,10 +18,6 @@ import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 type OpenFeedback = { success: boolean; message: string };
 type TradeExecution = NonNullable<ReturnType<typeof readTradeExecution>>;
 
-function isUnfilledRejection(execution: TradeExecution) {
-  return execution.status === "REJECTED" && !execution.success;
-}
-
 function matchesOpenTrade(trade: Trade, request: OpenTradeRequest) {
   return trade.account_id === request.account_id
     && trade.type === request.type
@@ -73,7 +69,7 @@ export function useTradeActions({
   }
 
   function finishOpen(execution: TradeExecution) {
-    if (isUnfilledRejection(execution)) handledExecutions.current.add(execution.orderLinkId);
+    if (!execution.success) handledExecutions.current.add(execution.orderLinkId);
     openedTrades.current.clear();
     executionsByTradeId.current.clear();
     earlyExecutions.current.clear();
@@ -109,7 +105,7 @@ export function useTradeActions({
 
     if (current.orderLinkId) return;
 
-    if (isUnfilledRejection(execution)) {
+    if (!execution.success) {
       if (handledExecutions.current.has(execution.orderLinkId)) return;
       // Some accepted submissions have no order link ID in the HTTP response.
       if (current.phase === "pending") {
@@ -175,7 +171,7 @@ export function useTradeActions({
         const orderLinkId = result.data?.order_link_id || next.orderLinkId;
         const execution = orderLinkId
           ? earlyExecutions.current.get(orderLinkId)
-          : [...earlyExecutions.current.values()].find(isUnfilledRejection);
+          : [...earlyExecutions.current.values()].find((event) => !event.success);
         if (execution) {
           finishOpen(execution);
         } else {
