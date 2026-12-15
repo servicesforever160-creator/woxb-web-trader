@@ -1,0 +1,167 @@
+import { useState } from "react";
+import { Button } from "@/src/components/ui/button";
+import { Calendar } from "@/src/components/ui/calendar";
+import { DialogClose } from "@/src/components/ui/dialog";
+import { Input } from "@/src/components/ui/input";
+import type { ChartNavigation } from "../utils/chartNavigation";
+
+const MODES = { date: "Date", range: "Custom range" } as const;
+
+function localCalendarDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function dateFieldValue(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export default function GoToRange({ latest, onSubmit }: {
+  latest: number;
+  onSubmit: (navigation: ChartNavigation) => void;
+}) {
+  const latestDay = new Date(latest).toISOString().slice(0, 10);
+  const [mode, setMode] = useState<keyof typeof MODES>("date");
+  const [start, setStart] = useState(latestDay);
+  const [end, setEnd] = useState(latestDay);
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [endpoint, setEndpoint] = useState<"start" | "end">("start");
+  const [month, setMonth] = useState(() => localCalendarDate(latestDay));
+  const [error, setError] = useState("");
+  const activeDay = endpoint === "start" ? start : end;
+  const selected = activeDay ? localCalendarDate(activeDay) : undefined;
+
+  return (
+    <form className="grid gap-4" onSubmit={(event) => {
+      event.preventDefault();
+      const from = Date.parse(`${start}T${startTime || "00:00"}:00Z`);
+      const to = Date.parse(`${end}T${endTime || "23:59"}:${endTime ? "00" : "59"}Z`);
+
+      if (from > latest) {
+        setError("Choose a date or time within the available history.");
+      } else if (mode === "date") {
+        onSubmit({ type: "date", time: from });
+      } else if (from >= to) {
+        setError("The end must be after the start.");
+      } else {
+        onSubmit({ type: "range", from, to });
+      }
+    }}>
+      <div className="flex gap-1 rounded-md bg-muted p-1" role="group" aria-label="Go to mode">
+        {Object.entries(MODES).map(([value, label]) => (
+          <Button
+            key={value}
+            type="button"
+            size="xs"
+            variant={mode === value ? "secondary" : "ghost"}
+            aria-pressed={mode === value}
+            className="flex-1 rounded normal-case tracking-normal"
+            onClick={() => {
+              setMode(value === "range" ? "range" : "date");
+              setEndpoint("start");
+              if (start) setMonth(localCalendarDate(start));
+              setError("");
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      <DateFields
+        label={mode === "date" ? "Date" : "Start date"}
+        date={start}
+        time={startTime}
+        max={latestDay}
+        onFocus={() => {
+          setEndpoint("start");
+          if (start) setMonth(localCalendarDate(start));
+        }}
+        onDateChange={(value) => {
+          setStart(value);
+          if (value) setMonth(localCalendarDate(value));
+        }}
+        onTimeChange={setStartTime}
+      />
+      {mode === "range" && (
+        <DateFields
+          label="End date"
+          date={end}
+          time={endTime}
+          max={latestDay}
+          onFocus={() => {
+            setEndpoint("end");
+            if (end) setMonth(localCalendarDate(end));
+          }}
+          onDateChange={(value) => {
+            setEnd(value);
+            if (value) setMonth(localCalendarDate(value));
+          }}
+          onTimeChange={setEndTime}
+        />
+      )}
+
+      <Calendar
+        mode="single"
+        className="mx-auto rounded-lg border bg-transparent"
+        month={month}
+        onMonthChange={setMonth}
+        selected={selected}
+        disabled={{ after: localCalendarDate(latestDay) }}
+        endMonth={localCalendarDate(latestDay)}
+        onSelect={(date) => {
+          if (!date) return;
+
+          const value = dateFieldValue(date);
+          if (endpoint === "start") setStart(value);
+          else setEnd(value);
+        }}
+      />
+      {error && <p className="text-destructive" role="alert">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <DialogClose render={<Button type="button" variant="outline" size="sm" />}>Cancel</DialogClose>
+        <Button type="submit" size="sm">Go to</Button>
+      </div>
+    </form>
+  );
+}
+
+function DateFields({ label, date, time, max, onFocus, onDateChange, onTimeChange }: {
+  label: string;
+  date: string;
+  time: string;
+  max: string;
+  onFocus: () => void;
+  onDateChange: (value: string) => void;
+  onTimeChange: (value: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
+      <label className="grid gap-1.5">
+        {label}
+        <Input
+          type="date"
+          required
+          value={date}
+          max={max}
+          onFocus={onFocus}
+          onChange={(event) => onDateChange(event.currentTarget.value)}
+        />
+      </label>
+      <label className="grid gap-1.5">
+        Time (UTC)
+        <Input
+          aria-label={`${label} time (UTC)`}
+          type="time"
+          value={time}
+          onFocus={onFocus}
+          onChange={(event) => onTimeChange(event.currentTarget.value)}
+        />
+      </label>
+    </div>
+  );
+}

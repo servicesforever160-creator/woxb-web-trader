@@ -6,6 +6,7 @@ type TraderAccount = {
   equity?: string;
   margin_used?: string;
   margin_free?: string;
+  margin_level?: string | null;
   currency?: { code?: string };
   account_type?: { name?: string };
   mode?: { name?: string };
@@ -38,7 +39,16 @@ function formatAmount(amount: unknown, currency: string) {
   const [whole, fraction] = amount.split(".");
   const decimals = (fraction ?? "").replace(/0+$/, "").padEnd(2, "0");
 
-  return `${whole}.${decimals}${currency ? ` ${currency}` : ""}`;
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+  return `${grouped}.${decimals}${currency ? ` ${currency}` : ""}`;
+}
+
+function formatMarginLevel(level: string | null | undefined) {
+  if (typeof level !== "string") return undefined;
+
+  const percentage = level.trim().replace(/%$/, "");
+  return /^-?\d+(\.\d+)?$/.test(percentage) ? `${percentage}%` : undefined;
 }
 
 export function readTraderAccount(cookie?: string): TraderAccount | null {
@@ -75,6 +85,7 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
       label: "Free margin",
       value: formatAmount(account.margin_free, currencyCode),
     },
+    { label: "Margin level", value: formatMarginLevel(account.margin_level) },
     { label: "Currency", value: currencyCode },
     { label: "Account type", value: account.account_type?.name },
     { label: "Platform", value: account.platform?.name },
@@ -94,7 +105,10 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
 
 export function applyAccountUpdate(details: AccountDetail[], update: AccountUpdate): AccountDetail[] {
   const liveDetails = readAccountDetails({ ...update, currency: { code: update.currency } });
-  const liveValues = new Map(liveDetails.map(({ label, value }) => [label, value]));
+  const values = new Map(details.map(({ label, value }) => [label, value]));
 
-  return details.map(({ label, value }) => ({ label, value: liveValues.get(label) ?? value }));
+  if (update.margin_level === null) values.delete("Margin level");
+  for (const { label, value } of liveDetails) values.set(label, value);
+
+  return Array.from(values, ([label, value]) => ({ label, value }));
 }

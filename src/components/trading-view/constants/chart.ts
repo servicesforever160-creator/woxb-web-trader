@@ -17,7 +17,6 @@ export const CHART_TYPES = {
 export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   type: "candles",
   indicators: [],
-  customPeriod: null,
 };
 
 export const CANDLE_COLORS = {

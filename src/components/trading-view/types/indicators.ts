@@ -8,10 +8,17 @@ export type IndicatorPlot = {
   colors?: string[];
 };
 
+export type MacdInputs = {
+  fast: number;
+  slow: number;
+  signal: number;
+  source: "open" | "high" | "low" | "close";
+};
+
 export type IndicatorDefinition = {
   label: string;
   placement: "price" | "pane" | "volume";
   period?: number;
   levels?: number[];
-  calculate: (candles: ChartCandle[], period: number) => IndicatorPlot[];
+  calculate: (candles: ChartCandle[], period: number, macdInputs?: MacdInputs) => IndicatorPlot[];
 };

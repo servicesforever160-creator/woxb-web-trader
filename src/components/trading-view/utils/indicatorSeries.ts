@@ -55,17 +55,19 @@ export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat
 
   return (candles: ChartCandle[], settings: ChartSettings) => {
     for (const [id, { pane, series }] of active) {
-      if (settings.indicators.includes(id)) continue;
+      if (settings.indicators.includes(id) && !settings.hiddenIndicators?.includes(id)) continue;
 
       series.forEach((item) => chart.removeSeries(item));
-      if (pane) chart.removePane(pane.paneIndex());
+      if (pane && pane.paneIndex() > 0) chart.removePane(pane.paneIndex());
       active.delete(id);
     }
 
     for (const id of settings.indicators) {
+      if (settings.hiddenIndicators?.includes(id)) continue;
+
       const definition = INDICATORS[id];
       const period = settings.indicatorPeriods?.[id] ?? definition.period ?? 0;
-      const plots = definition.calculate(candles, period);
+      const plots = definition.calculate(candles, period, id === "macd" ? settings.macdInputs : undefined);
       let indicator = active.get(id);
 
       if (!indicator) {

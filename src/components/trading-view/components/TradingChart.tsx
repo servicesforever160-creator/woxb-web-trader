@@ -6,11 +6,13 @@ import type { CandlestickData, IChartApi, ISeriesApi, LogicalRange, Time, UTCTim
 import type { Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { Candle } from "@/src/types/market";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
+import IndicatorLegend from "./IndicatorLegend";
 import ChartToolbar from "./ChartToolbar";
 import { CANDLE_COLORS } from "../constants/chart";
 import { DRAWING_POINTS } from "../constants/chartDrawings";
 import type { ChartCandle, ChartSettings } from "../types/chart";
 import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
+import type { ChartNavigation } from "../utils/chartNavigation";
 import { createDrawingLayer, moveDrawingAnchor, projectDrawingPoint } from "../utils/chartDrawings";
 import { createChartSeries } from "../utils/chartSeries";
 import { createTradeLineLayer } from "../utils/tradeLines";
@@ -25,13 +27,26 @@ type TradingChartProps = {
   theme: Theme;
   candles: Candle[];
   settings: ChartSettings;
+  onSettingsChange: (settings: ChartSettings) => void;
+  navigation?: ChartNavigation;
   positions: ReadonlyMap<string, Trade>;
   onChangeProtection: (id: string, level: TradeProtectionLevel, price: number) => Promise<void>;
   onLoadOlder: () => void;
   children: ReactNode;
 };
 
-export default function TradingChart({ symbol, theme, candles, settings, positions, onChangeProtection, onLoadOlder, children }: TradingChartProps) {
+export default function TradingChart({
+  symbol,
+  theme,
+  candles,
+  settings,
+  onSettingsChange,
+  navigation,
+  positions,
+  onChangeProtection,
+  onLoadOlder,
+  children,
+}: TradingChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -504,6 +519,38 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
   }, [symbol, theme, candles, settings]);
 
   useEffect(() => {
+    const scale = chartRef.current?.timeScale();
+    if (!scale || !navigation) return;
+
+    const toChartTime = (time: number) => Math.floor(time / 1000) as UTCTimestamp;
+    updatingDataRef.current = true;
+    try {
+      if (navigation.type === "all") {
+        scale.fitContent();
+      } else if (navigation.type === "date") {
+        const index = scale.timeToIndex(toChartTime(navigation.time), true);
+        const visibleRange = scale.getVisibleLogicalRange();
+        if (index === null || !visibleRange) return;
+
+        const halfWidth = (visibleRange.to - visibleRange.from) / 2;
+        scale.setVisibleLogicalRange({ from: index - halfWidth, to: index + halfWidth });
+      } else {
+        const from = scale.timeToIndex(toChartTime(navigation.from), true);
+        const endTime = toChartTime(navigation.to);
+        const endIndex = scale.timeToIndex(endTime, true);
+        if (from === null || endIndex === null) return;
+
+        const endBar = seriesRef.current?.dataByIndex(endIndex);
+        const to = typeof endBar?.time === "number" && endBar.time > endTime ? endIndex - 1 : endIndex;
+
+        scale.setVisibleLogicalRange({ from: from === to ? from - 1 : from, to: to + 0.5 });
+      }
+    } finally {
+      updatingDataRef.current = false;
+    }
+  }, [navigation, theme]);
+
+  useEffect(() => {
     tradeLinesRef.current?.setPositions(symbol, positions);
   }, [positions, symbol, theme]);
 
@@ -569,9 +616,10 @@ export default function TradingChart({ symbol, theme, candles, settings, positio
           onPointerCancel={handleDrawingDrag}
         />
         {children}
+        <IndicatorLegend settings={settings} onChange={onSettingsChange} />
 
         {tool !== "Cross" && (
-          <p className="pointer-events-none absolute left-2 top-2 rounded bg-[var(--terminal-card)] p-1 text-xs text-[var(--terminal-text)]">
+          <p className="pointer-events-none absolute right-16 top-2 rounded bg-[var(--terminal-card)] p-1 text-xs text-[var(--terminal-text)]">
             {tool === "Brush" || tool === "Measure"
               ? tool === "Brush" ? "Drag to draw" : "Drag to measure"
               : tool === "Long Position"

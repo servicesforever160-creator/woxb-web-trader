@@ -1,0 +1,79 @@
+import { CalendarArrowDown } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/src/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
+import { CHART_RANGES, getChartRange } from "../utils/chartNavigation";
+import type { ChartNavigation } from "../utils/chartNavigation";
+import GoToRange from "./GoToRange";
+
+export default function ChartFooter({ latest, loading, message, onNavigate, onCancel }: {
+  latest?: number;
+  loading: boolean;
+  message: string;
+  onNavigate: (navigation: ChartNavigation) => void;
+  onCancel: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <footer className="chart-footer">
+      <nav className="chart-range-buttons" aria-label="Chart time ranges">
+        {CHART_RANGES.map((range) => (
+          <Button
+            key={range}
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={latest === undefined || loading}
+            onClick={() => {
+              if (latest !== undefined) onNavigate(getChartRange(range, latest));
+            }}
+          >
+            {range}
+          </Button>
+        ))}
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger
+            aria-label="Go to date or range"
+            title="Go to date or range"
+            render={<Button type="button" variant="ghost" size="icon-xs" disabled={latest === undefined || loading} />}
+          >
+            <CalendarArrowDown className="size-4" />
+          </DialogTrigger>
+          <DialogContent className="max-h-[90dvh] max-w-[min(22rem,calc(100%-2rem))] overflow-y-auto">
+            <DialogTitle>Go to</DialogTitle>
+            {open && latest !== undefined && (
+              <GoToRange
+                latest={latest}
+                onSubmit={(navigation) => {
+                  setOpen(false);
+                  onNavigate(navigation);
+                }}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
+      </nav>
+
+      <div className="chart-footer-status">
+        <span role="status" title={message}>{loading ? "Loading history..." : message}</span>
+        {loading && <Button type="button" variant="ghost" size="xs" onClick={onCancel}>Cancel</Button>}
+      </div>
+      <ChartClock />
+    </footer>
+  );
+}
+
+function ChartClock() {
+  const [time, setTime] = useState("");
+
+  useEffect(() => {
+    const update = () => setTime(new Date().toISOString().slice(11, 19));
+    update();
+    const timer = window.setInterval(update, 1000);
+
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return <span className="chart-clock">{time && `${time} UTC`}</span>;
+}

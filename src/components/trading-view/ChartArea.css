@@ -198,3 +198,107 @@
 .chart-controls .chart-control-trigger:hover {
   background: var(--terminal-muted);
 }
+
+.chart-indicator-catalog {
+  display: grid;
+  min-height: 0;
+  height: min(28rem, 60dvh);
+  gap: 1rem;
+}
+
+@media (min-width: 640px) {
+  .chart-indicator-catalog {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+}
+
+.chart-indicator-catalog button {
+  border-radius: 0.375rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.chart-indicator-legend {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  max-width: calc(100% - 5rem);
+  max-height: 40%;
+  overflow: auto;
+  font-size: 0.75rem;
+  color: var(--terminal-text);
+}
+
+.chart-indicator-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 0.5rem 0.125rem;
+  border: 1px solid var(--terminal-border);
+  border-radius: 0.375rem;
+  background: var(--terminal-card);
+}
+
+.chart-indicator-row [data-hidden="true"] {
+  opacity: 0.55;
+}
+
+.chart-indicator-row button {
+  height: 1.5rem;
+  width: 1.5rem;
+  border-radius: 0.25rem;
+}
+
+.chart-footer {
+  display: flex;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 2rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-top: 1px solid var(--terminal-border);
+  color: var(--terminal-text);
+  font-size: 0.75rem;
+}
+
+.chart-range-buttons {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  overflow-x: auto;
+}
+
+.chart-footer button {
+  padding-inline: 0.375rem;
+  border-radius: 0.25rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.chart-footer-status {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  color: var(--terminal-muted-text);
+}
+
+.chart-footer-status span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chart-clock {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

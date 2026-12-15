@@ -1,8 +1,8 @@
-import { SquareFunction } from "lucide-react";
+import { Check, Search, SquareFunction } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/src/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
 import { Input } from "@/src/components/ui/input";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { INDICATORS } from "../constants/indicators";
 import type { IndicatorId } from "../constants/indicators";
 import type { ChartSettings } from "../types/chart";
@@ -20,87 +20,55 @@ export default function IndicatorPicker({ settings, onChange }: IndicatorPickerP
   const query = search.trim().toLowerCase();
   const filtered = indicatorIds.filter((id) => INDICATORS[id].label.toLowerCase().includes(query));
 
-  function toggleIndicator(id: IndicatorId) {
-    const current = settings.indicators;
-    const indicators = current.includes(id)
-      ? current.filter((item) => item !== id)
-      : [...current, id];
-
-    onChange({ ...settings, indicators });
-  }
-
   return (
-    <Popover onOpenChange={(open) => { if (!open) setSearch(""); }}>
-      <PopoverTrigger render={<Button variant="ghost" size="sm" className="chart-control-trigger" />}>
+    <Dialog onOpenChange={(open) => { if (!open) setSearch(""); }}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" className="chart-control-trigger" />}>
         <SquareFunction className="size-4" />
         Indicators
         {settings.indicators.length > 0 && <span>({settings.indicators.length})</span>}
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
-        <PopoverTitle>Indicators</PopoverTitle>
-        <Input
-          type="search"
-          aria-label="Search indicators"
-          placeholder="Search indicators"
-          value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)}
-        />
-        <div className="max-h-72 overflow-y-auto overscroll-contain">
-          {filtered.length === 0 && <p className="py-2 text-sm text-muted-foreground">No indicators found.</p>}
-          {filtered.map((id) => {
-            const { label, period } = INDICATORS[id];
-            const enabled = settings.indicators.includes(id);
-            const length = settings.indicatorPeriods?.[id] ?? period;
-
-            return (
-              <div key={id} className="flex items-center gap-2 py-1">
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
-                  <input type="checkbox" checked={enabled} onChange={() => toggleIndicator(id)} />
-                  {label}
-                </label>
-                {enabled && length !== undefined && (
-                  <IndicatorLength
-                    key={length}
-                    label={label}
-                    period={length}
-                    onChange={(value) => onChange({
-                      ...settings,
-                      indicatorPeriods: { ...settings.indicatorPeriods, [id]: value },
-                    })}
-                  />
-                )}
-              </div>
-            );
-          })}
+      </DialogTrigger>
+      <DialogContent className="max-h-[85dvh] grid-rows-[auto_auto_minmax(0,1fr)] sm:max-w-2xl">
+        <DialogTitle className="pr-8">Add indicators</DialogTitle>
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Search indicators"
+            placeholder="Search indicators"
+            className="pl-9"
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+          />
         </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
-function IndicatorLength({ label, period, onChange }: {
-  label: string;
-  period: number;
-  onChange: (period: number) => void;
-}) {
-  return (
-    <Input
-      type="number"
-      min={2}
-      max={500}
-      step={1}
-      defaultValue={period}
-      aria-label={`${label} length`}
-      className="w-16 shrink-0"
-      onBlur={(event) => {
-        const { valueAsNumber } = event.currentTarget;
-        if (Number.isInteger(valueAsNumber) && valueAsNumber >= 2 && valueAsNumber <= 500) {
-          onChange(valueAsNumber);
-        } else {
-          event.currentTarget.value = String(period);
-        }
-      }}
-      onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-    />
+        <div className="chart-indicator-catalog">
+          <div className="hidden items-center gap-2 self-start rounded-lg bg-muted px-3 py-2 font-medium sm:flex">
+            <SquareFunction className="size-4" />
+            Technical indicators
+          </div>
+          <ul aria-label="Technical indicators" className="min-h-0 overflow-y-auto overscroll-contain">
+            {filtered.length === 0 && <li className="p-2 text-muted-foreground">No indicators found.</li>}
+            {filtered.map((id) => {
+              const applied = settings.indicators.includes(id);
+
+              return (
+                <li key={id}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-auto min-h-8 w-full justify-between gap-2 py-1.5 text-left whitespace-normal"
+                    disabled={applied}
+                    onClick={() => onChange({ ...settings, indicators: [...settings.indicators, id] })}
+                  >
+                    {INDICATORS[id].label}
+                    {applied && <Check className="size-4 shrink-0" aria-label="Applied" />}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

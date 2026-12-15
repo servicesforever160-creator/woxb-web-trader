@@ -1,5 +1,5 @@
 import type { ChartCandle } from "../types/chart";
-import type { IndicatorDefinition, IndicatorPlot } from "../types/indicators";
+import type { IndicatorDefinition, IndicatorPlot, MacdInputs } from "../types/indicators";
 import { change, cumulative, ema, mean, ratio, rma, rolling, sma, sum, wma } from "../utils/indicatorMath";
 import {
   aroon,
@@ -83,7 +83,15 @@ function obv(candles: ChartCandle[]) {
   return cumulative(candles.map(({ volume }, index) => Math.sign(direction[index]) * volume));
 }
 
+export const DEFAULT_MACD_INPUTS: MacdInputs = {
+  fast: 12,
+  slow: 26,
+  signal: 9,
+  source: "close",
+};
+
 export const INDICATORS = {
+  customSma: priceAverage("Custom Moving Average (SMA)", 50, sma, PURPLE),
   sma: priceAverage("Simple Moving Average (SMA)", 20, sma),
   ema: priceAverage("Exponential Moving Average (EMA)", 20, ema, ORANGE),
   wma: priceAverage("Weighted Moving Average (WMA)", 9, wma),
@@ -196,12 +204,12 @@ export const INDICATORS = {
     const k = sma(stochastic(strength, upper, lower), 3);
     return [line("%K", k), line("%D", sma(k, 3), ORANGE)];
   }, 14, [20, 50, 80]),
-  macd: study("Moving Average Convergence Divergence (MACD)", "pane", (candles) => {
-    const closes = closePrices(candles);
-    const fast = ema(closes, 12);
-    const slow = ema(closes, 26);
+  macd: study("Moving Average Convergence Divergence (MACD)", "pane", (candles, _, inputs = DEFAULT_MACD_INPUTS) => {
+    const prices = candles.map((candle) => candle[inputs.source]);
+    const fast = ema(prices, inputs.fast);
+    const slow = ema(prices, inputs.slow);
     const macd = fast.map((value, index) => value - slow[index]);
-    const signal = ema(macd, 9);
+    const signal = ema(macd, inputs.signal);
     const difference = macd.map((value, index) => value - signal[index]);
     const colors = difference.map((value, index) => {
       const growing = value > (difference[index - 1] ?? 0);
