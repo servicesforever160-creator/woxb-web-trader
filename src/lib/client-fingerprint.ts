@@ -1,6 +1,10 @@
 export async function getFingerprint(): Promise<string | undefined> {
 
-  if (typeof window === "undefined") return undefined;
+  if (typeof window === "undefined") {
+    const { cookies } = await import("next/headers");
+    const cookieStore = await cookies();
+    return cookieStore.get("device_fingerprint")?.value;
+  }
 
   if (window.deviceFingerprint) {
     return window.deviceFingerprint;

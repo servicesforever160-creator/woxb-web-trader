@@ -135,7 +135,7 @@ client.interceptors.response.use(
     const message = (error.response?.data as { message?: string })?.message;
 
     const originalRequest = error.config as | (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
-    if (typeof window !== "undefined" && status === MAINTENANCE_STATUS && message === "under_maintenance") {
+    if (status === MAINTENANCE_STATUS && message === "under_maintenance") {
       if (!originalRequest?.skipMaintenanceRedirect && !isOnMaintenancePath()) {
         window.location.replace("/maintenance");
       }
@@ -261,8 +261,6 @@ client.interceptors.request.use(
 );
 
 client.interceptors.request.use((config) => {
-  if (typeof document === "undefined") return config;
-
   const csrfCookie = document.cookie
     .split("; ")
     .find((row) => row.startsWith("csrfToken="));
@@ -279,8 +277,6 @@ client.interceptors.request.use((config) => {
 });
 
 client.interceptors.request.use(async (config) => {
-  if (typeof window === "undefined") return config;
-
   const fingerprint = await getFingerprint();
 
   if (fingerprint) {
@@ -309,7 +305,7 @@ client.interceptors.response.use(
       | (InternalAxiosRequestConfig & { _retry?: boolean })
       | undefined;
 
-    if (typeof window === "undefined" || !originalRequest || !error.response) {
+    if (!originalRequest || !error.response) {
       return Promise.reject(error);
     }
 

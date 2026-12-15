@@ -1,4 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { cookies, headers as nextHeaders } from "next/headers";
+import * as bcrypt from "bcrypt";
 
 const headers = {
   "Cache-Control": "no-store",
@@ -254,6 +256,19 @@ export function HEAD() {
   return new Response(null, { headers });
 }
 
+
+function getClientIp(h: Headers): string {
+  const xff = h.get("x-forwarded-for");
+  if (xff) {
+    return xff.split(",")[0].trim();
+  }
+  return h.get("x-real-ip") ?? "";
+}
+
+async function generateCsrfToken(): Promise<string> {
+  return await bcrypt.hash("csrf", 10);
+}
+
 export async function GET(request: NextRequest) {
   const codes = request.nextUrl.searchParams.getAll("code");
   const [code] = codes;
@@ -290,12 +305,37 @@ export async function GET(request: NextRequest) {
   }
 
   let exchange: Response;
+  let csrfToken;
+  let clientIp;
+  let fingerprint;
   try {
+    const headerStore = await nextHeaders();
+
+    const userAgent = headerStore.get("user-agent") ?? "";
+    const acceptLanguage = headerStore.get("accept-language") ?? "";
+    const timezone = headerStore.get("x-timezone") ?? "";
+    const screen = headerStore.get("x-screen") ?? "";
+    const ip = getClientIp(headerStore);
+    clientIp = ip === "::1" ? "127.0.0.1" : ip;
+    const { createDeviceFingerprint } = await import("@/src/lib/fingerprint");
+    fingerprint = createDeviceFingerprint({ userAgent, ip: clientIp });
+    console.log("[WebTrader exchange]", { fingerprint, ip: clientIp, userAgent });
+    csrfToken = await generateCsrfToken();
+
     exchange = await fetch(
       `${apiBaseUrl.replace(/\/+$/, "")}/clients/trades/web-trader/exchange`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": userAgent,
+          "Accept-Language": acceptLanguage,
+          "X-Timezone": timezone,
+          "X-Screen": screen,
+          ...(clientIp ? { "X-Forwarded-For": clientIp } : {}),
+          ...(fingerprint ? { "x-fingerprint": fingerprint } : {}),
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
         body: JSON.stringify({ code }),
         cache: "no-store",
         redirect: "error",
@@ -308,12 +348,15 @@ export async function GET(request: NextRequest) {
 
   if (!exchange.ok) {
     if ([400, 401, 403, 404, 409, 410, 422].includes(exchange.status)) {
+      const data = await exchange.json();
+      console.log(data)
       return exchangeError("The WebTrader API rejected the authorization code.", 400);
     }
     return exchangeError("The WebTrader API could not complete the exchange.", 502);
   }
 
   const result = await exchange.json().catch(() => null);
+  console.log(result)
   if (result?.status === false) {
     return exchangeError("The WebTrader API rejected the authorization code.", 400);
   }
@@ -342,5 +385,37 @@ export async function GET(request: NextRequest) {
 
   response.cookies.set("access_token", token, cookieOptions);
   response.cookies.set("trader_account", JSON.stringify(account), cookieOptions);
+
+
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+
+  const isSecureRequest =
+    forwardedProto?.split(",")[0]?.trim() === "https" ||
+    request.nextUrl.protocol === "https:";
+
+  response.cookies.set("csrfToken", csrfToken, {
+    secure: isSecureRequest,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365, // 1 year
+  });
+
+  response.cookies.set("device_fingerprint", fingerprint, {
+    httpOnly: true,
+    secure: isSecureRequest,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365, // 1 year
+  });
+
+  response.cookies.set("device_ip", clientIp, {
+    httpOnly: true,
+    secure: isSecureRequest,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365, // 1 year
+  });
+
+
   return response;
 }

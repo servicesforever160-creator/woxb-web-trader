@@ -13,12 +13,9 @@ export async function POST(req: NextRequest) {
 
     const userAgent = req.headers.get("user-agent") ?? "";
 
-    const forwardedFor = req.headers.get("x-forwarded-for");
-
-    const ip =
-        forwardedFor?.split(",")[0]?.trim() ??
-        req.headers.get("x-real-ip") ??
-        "";
+    const xff = req.headers.get("x-forwarded-for");
+    const clientIp = xff ? xff.split(",")[0].trim() : req.headers.get("x-real-ip") ?? "";
+    const ip = clientIp === "::1" ? "127.0.0.1" : clientIp;
 
     const fingerprint = createDeviceFingerprint({
         userAgent,
