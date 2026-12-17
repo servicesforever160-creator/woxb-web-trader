@@ -1,5 +1,6 @@
 import type { Time } from "lightweight-charts";
 import type { DRAWING_POINTS } from "../constants/chartDrawings";
+import type { ChartCandle } from "./chart";
 
 export type DrawingTool = keyof typeof DRAWING_POINTS;
 
@@ -15,6 +16,54 @@ export type ChartDrawing = {
   points: DrawingPoint[];
   text?: string;
   activeAnchor?: number;
+  selected?: boolean;
+  locked?: boolean;
+  caption?: string;
+  style?: LineStyle;
+  pattern?: ChartCandle[];
+  position?: PositionInputs;
+  ghost?: GhostInputs;
+};
+
+export type GhostInputs = {
+  tick: number;
+  range: number;
+  variance: number;
+  seed: number;
+};
+
+export type PositionInputs = {
+  precision: number;
+  balance: number;
+  risk: number;
+  quantityPrecision: number;
+};
+
+export type LineStyle = {
+  targetColor?: string;
+  stopColor?: string;
+  targetOpacity?: number;
+  stopOpacity?: number;
+  alwaysShowStats?: boolean;
+  textColor?: string;
+  textSize?: number;
+  showCoordinates?: boolean;
+  color?: string;
+  width?: number;
+  dash?: "solid" | "dashed" | "dotted";
+  fill?: boolean;
+  deviation?: number;
+  showCorrelation?: boolean;
+  profileRows?: number;
+  ghostRange?: number;
+  ghostVariance?: number;
+  ghostUp?: string;
+  ghostDown?: string;
+  ghostBorder?: string;
+  ghostWick?: string;
+  ghostOpacity?: number;
+  mirrored?: boolean;
+  flipped?: boolean;
 };
 
 export type ToolbarAction =

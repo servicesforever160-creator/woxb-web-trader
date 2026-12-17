@@ -1,27 +1,44 @@
 import "./AccountCard.css";
-import { ChevronDown, EyeOff, Wallet } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleHelp, EllipsisVertical, ExternalLink, EyeClosed } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { Button } from "@/src/components/ui/button";
+import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
+import { Button } from "@/src/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
 import { Switch } from "@/src/components/ui/switch";
+import HiddenAmount from "../HiddenAmount";
 import type { AccountDetail } from "./accountDetails";
 import { readHideBalance, saveHideBalance } from "./accountPreferences";
 
 const METRICS = [
-  { key: "Balance", label: "Balance" },
-  { key: "Equity", label: "Equity" },
-  { key: "Used margin", label: "Margin used" },
-  { key: "Free margin", label: "Free margin" },
-  { key: "Margin level", label: "Margin level" },
-  { key: "Leverage", label: "Account leverage" },
+  { key: "Balance", label: "Balance", help: "Account funds excluding profit or loss on open positions." },
+  { key: "Equity", label: "Equity", help: "Account value including profit or loss on open positions." },
+  { key: "Used margin", label: "Margin", help: "Funds reserved for open positions." },
+  { key: "Free margin", label: "Free margin", help: "Equity remaining after used margin." },
+  { key: "Margin level", label: "Margin level", help: "Equity as a percentage of used margin." },
+  { key: "Leverage", label: "Account leverage", help: "The leverage ratio configured for this account." },
 ] as const;
 
-type AccountCardProps = {
-  details: AccountDetail[];
-};
+function MetricHelp({ label, help }: { label: string; help: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger
+        render={<Button type="button" variant="unstyled" />}
+        className="account-metric-help"
+        aria-label={"About " + label}
+        closeOnClick={false}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+      >
+        <CircleHelp size={14} aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent role="tooltip" align="end" className="max-w-56">{help}</TooltipContent>
+    </Tooltip>
+  );
+}
 
-export default function AccountCard({ details }: AccountCardProps) {
-  const privacyLabel = useId();
+export function useBalancePrivacy() {
   const [hideBalance, setHideBalance] = useState<boolean>();
   const [saving, setSaving] = useState(false);
   const [storageError, setStorageError] = useState("");
@@ -56,6 +73,22 @@ export default function AccountCard({ details }: AccountCardProps) {
     }
   }
 
+  return { hideBalance, saving, storageError, changeBalanceVisibility };
+}
+
+export type BalancePrivacy = ReturnType<typeof useBalancePrivacy>;
+
+type AccountCardProps = {
+  details: AccountDetail[];
+  privacy: BalancePrivacy;
+  onTopUp: () => void;
+  onDownloadLog?: () => void;
+};
+
+export default function AccountCard({ details, privacy, onTopUp, onDownloadLog }: AccountCardProps) {
+  const [panel, setPanel] = useState<"switch" | "balance" | null>(null);
+  const privacyLabel = useId();
+  const { hideBalance, saving, storageError, changeBalanceVisibility } = privacy;
   if (!details.length) return null;
 
   const values = new Map(details.map(({ label, value }) => [label, value]));
@@ -65,68 +98,105 @@ export default function AccountCard({ details }: AccountCardProps) {
   const mode = values.get("Mode");
   const amountsHidden = hideBalance !== false;
 
+  const balance = values.get("Balance") ?? "—";
+  const currency = values.get("Currency");
+  const badge = mode && (
+    <span className="account-card-mode" data-demo={mode.toLowerCase() === "demo"}>{mode.toLowerCase()}</span>
+  );
+
   return (
-    <Popover>
-      <PopoverTrigger
-        render={<Button variant="unstyled" type="button" className="topbar-account" />}
-        aria-label={`Trading account details, ${identity}${amountsHidden ? ", balance hidden" : ""}`}
-      >
-        <span className="account-card-identity">
-          {mode && <span className="account-card-mode">{mode}</span>}
+    <div className="topbar-account">
+      <Popover open={panel === "switch"} onOpenChange={(open) => setPanel(open ? "switch" : null)}>
+        <PopoverTrigger className="account-card-identity" aria-label={`Switch account, ${identity}`}>
+          {badge}
           <span className="account-card-number">{identity}</span>
-        </span>
+          <ChevronDown size={15} aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="account-switcher p-0">
+          <PopoverTitle className="account-switcher-title">Switch account</PopoverTitle>
+          <BasePopover.Close className="account-switcher-current" aria-current="true">
+            <span className="account-switcher-label">
+              {badge}
+              <span>{identity} {values.get("Account type")}</span>
+            </span>
+            <span className="account-switcher-balance">
+              {amountsHidden ? <HiddenAmount wide /> : currency && balance.endsWith(" " + currency) ? (
+                <>{balance.slice(0, -currency.length)}<span>{currency}</span></>
+              ) : balance}
+            </span>
+          </BasePopover.Close>
+          <details className="account-switcher-manage">
+            <summary>Manage Accounts <ExternalLink size={14} aria-hidden="true" /></summary>
+            <p>To switch accounts, open Web Trader from the account you want to use in your WOXB dashboard.</p>
+          </details>
+        </PopoverContent>
+      </Popover>
 
-        <span className="account-card-summary">
-          {amountsHidden ? <EyeOff size={15} aria-hidden="true" /> : values.get("Balance") ?? "—"}
-          <ChevronDown className="account-card-chevron" size={14} aria-hidden="true" />
-        </span>
-      </PopoverTrigger>
-
-      <PopoverContent
-        align="end"
-        sideOffset={8}
-        animation="fade-scale"
-        className="account-card-popover w-80 max-w-[calc(100vw-1rem)] gap-0 rounded-xl p-0"
-      >
-        <div className="account-card-heading">
-          <span className="account-card-icon"><Wallet size={18} aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <PopoverTitle className="truncate font-semibold" title={name}>{name}</PopoverTitle>
-            {number && <p className="account-card-subtitle">Account #{number}</p>}
+      <Popover open={panel === "balance"} onOpenChange={(open) => setPanel(open ? "balance" : null)}>
+        <PopoverTrigger
+          className="account-card-summary"
+          aria-label={`Trading account details, ${identity}${amountsHidden ? ", balance hidden" : ""}`}
+        >
+          {amountsHidden ? (
+            <>
+              <HiddenAmount wide />
+              <EyeClosed size={16} aria-hidden="true" />
+            </>
+          ) : <span>{balance}</span>}
+          <EllipsisVertical size={16} aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          sideOffset={6}
+          animation="fade-scale"
+          className="account-card-popover p-0"
+          initialFocus={false}
+        >
+          <PopoverTitle className="sr-only">Account details for {identity}</PopoverTitle>
+          <TooltipProvider delay={150}>
+            <dl className="account-card-metrics">
+              {METRICS.map(({ key, label, help }) => (
+                <div key={key} className="account-card-metric">
+                  <dt>{label}</dt>
+                  <dd>
+                    {amountsHidden
+                      ? <HiddenAmount />
+                      : values.get(key) ?? <span aria-label="Unavailable">—</span>}
+                  </dd>
+                  <dd><MetricHelp label={label} help={help} /></dd>
+                </div>
+              ))}
+            </dl>
+          </TooltipProvider>
+          <div className="account-card-funding">
+            <Button type="button" variant="unstyled" className="account-top-up"
+              onClick={() => { setPanel(null); onTopUp(); }}>
+              Top Up
+            </Button>
           </div>
-          {mode && <span className="account-card-mode">{mode}</span>}
-        </div>
-
-        <dl className="account-card-metrics">
-          {METRICS.map(({ key, label }) => {
-            const masked = amountsHidden && key !== "Leverage";
-            const value = values.get(key);
-
-            return (
-              <div key={key} className="account-card-metric">
-                <dt>{label}</dt>
-                <dd>
-                  {masked ? <span aria-label="Hidden">••••</span> : value ?? <span aria-label="Unavailable">—</span>}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-
-        <div className="account-card-privacy">
-          <div className="account-card-privacy-control">
-            <EyeOff size={16} aria-hidden="true" />
-            <span id={privacyLabel}>Hide balance</span>
-            <Switch
-              aria-labelledby={privacyLabel}
-              checked={amountsHidden}
-              disabled={hideBalance === undefined || saving}
-              onCheckedChange={changeBalanceVisibility}
-            />
+          <div className="account-card-privacy">
+            <div className="account-card-privacy-control">
+              <span id={privacyLabel}>Hide balance</span>
+              <Switch
+                aria-labelledby={privacyLabel}
+                checked={amountsHidden}
+                disabled={hideBalance === undefined || saving}
+                onCheckedChange={changeBalanceVisibility}
+              />
+            </div>
+            {storageError && <p className="account-card-storage-error" role="status">{storageError}</p>}
+            <Button type="button" variant="unstyled" className="account-card-action"
+              title={onDownloadLog ? "Open positions and trades closed this session" : "Trading log unavailable"}
+              onClick={onDownloadLog} disabled={!onDownloadLog}>
+              Download Trading Log <ExternalLink size={14} aria-hidden="true" />
+            </Button>
           </div>
-          {storageError && <p className="account-card-storage-error" role="status">{storageError}</p>}
-        </div>
-      </PopoverContent>
-    </Popover>
+          <Button type="button" variant="unstyled" className="account-card-action account-switch-action"
+            onClick={() => setPanel("switch")}>
+            Switch account <ChevronRight size={16} aria-hidden="true" />
+          </Button>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }

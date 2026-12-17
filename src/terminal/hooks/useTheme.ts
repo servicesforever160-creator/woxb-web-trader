@@ -1,15 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 export type Theme = "light" | "dark";
+export type ThemePreference = Theme | "system";
 
 const THEME_KEY = "paxivo-theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function getPreference(): ThemePreference {
+  const saved = localStorage.getItem(THEME_KEY);
+  return saved === "light" || saved === "dark" ? saved : "system";
+}
 
 function getSystemTheme(): Theme {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
+}
+
+function subscribeToSystemTheme(onChange: () => void) {
+  const query = window.matchMedia(DARK_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
 }
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [preference, setPreference] = useState(getPreference);
+  const systemTheme = useSyncExternalStore(subscribeToSystemTheme, getSystemTheme);
+  const theme = preference === "system" ? systemTheme : preference;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -21,34 +36,12 @@ export function useTheme() {
     };
   }, [theme]);
 
-  useEffect(() => {
-    const savedTheme = localStorage.getItem(THEME_KEY) as Theme | null;
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  function selectTheme(next: ThemePreference) {
+    if (next === "system") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, next);
+    setPreference(next);
+  }
 
-    const initialThemeFrame = requestAnimationFrame(() => {
-      setTheme(savedTheme ?? getSystemTheme());
-    });
-
-    const followSystemTheme = () => {
-      if (!localStorage.getItem(THEME_KEY)) {
-        setTheme(getSystemTheme());
-      }
-    };
-
-    mediaQuery.addEventListener("change", followSystemTheme);
-    return () => {
-      cancelAnimationFrame(initialThemeFrame);
-      mediaQuery.removeEventListener("change", followSystemTheme);
-    };
-  }, []);
-
-  const toggleTheme = () => {
-    setTheme((currentTheme) => {
-      const nextTheme = currentTheme === "dark" ? "light" : "dark";
-      localStorage.setItem(THEME_KEY, nextTheme);
-      return nextTheme;
-    });
-  };
-
-  return { theme, toggleTheme };
+  const toggleTheme = () => selectTheme(theme === "dark" ? "light" : "dark");
+  return { theme, preference, selectTheme, toggleTheme };
 }

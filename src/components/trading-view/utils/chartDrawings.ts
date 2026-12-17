@@ -4,18 +4,26 @@ import type {
   ISeriesPrimitiveAxisView,
   ISeriesApi,
 } from "lightweight-charts";
-import { DRAWING_BLUE, FIB_LEVELS, POSITION_COLORS } from "../constants/chartDrawings";
+import { DRAWING_BLUE, FIB_LEVELS, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
+import { drawBands, drawLineTool, hitLine, layoutLineTool, type LineLayout } from "./lineDrawings";
+import { createCandleIndex } from "./projectionData";
+import { createRegressionCache } from "./regression";
 import type { ChartDrawing, DrawingPoint } from "../types/chartDrawings";
 
 function drawingColor(drawing: ChartDrawing) {
   if (drawing.tool === "Measure" && drawing.points.length >= 2) {
     return drawing.points[1].price < drawing.points[0].price ? "#f23645" : DRAWING_BLUE;
   }
-  return DRAWING_BLUE;
+  return drawing.style?.color ?? DRAWING_BLUE;
 }
 
 function drawingPrices(drawing: ChartDrawing) {
   const { points, tool } = drawing;
+  if (drawing.style?.showCoordinates === false) return [];
+  if (tool === "Ghost Feed" || tool === "Vertical Line" || tool === "Regression Trend" || tool === "Date Range"
+    || tool === "Fixed Range Volume Profile" || tool === "Anchored VWAP" || tool === "Bars Pattern") return [];
+  if (isEditorTool(tool) && !drawing.selected && drawing.id >= 0 && drawing.activeAnchor === undefined
+    && tool !== "Horizontal Ray" && tool !== "Horizontal Line" && tool !== "Cross Line") return [];
   if (tool === "Fib Retracement" && points.length === 2) {
     const [first, last] = points;
     return FIB_LEVELS.map(({ level, color }) => ({
@@ -27,25 +35,28 @@ function drawingPrices(drawing: ChartDrawing) {
   const anchors = tool === "Brush" && points.length > 1 ? [points[0], points[points.length - 1]] : points;
   return anchors.map(({ price }, index) => ({
     price,
-    color: tool === "Long Position" ? POSITION_COLORS[index] : drawingColor(drawing),
+    color: isPositionTool(tool)
+      ? [POSITION_COLORS[0], drawing.style?.targetColor ?? POSITION_COLORS[1], drawing.style?.stopColor ?? POSITION_COLORS[2]][index]
+      : drawingColor(drawing),
+    precision: drawing.position?.precision,
   }));
 }
 
 export function moveDrawingAnchor(drawing: ChartDrawing, index: number, point: DrawingPoint) {
-  const points = drawing.points.map((anchor, anchorIndex) => {
-    if (anchorIndex === index) return point;
-    if (drawing.tool === "Long Position" && index > 0 && anchorIndex > 0) {
-      return { ...anchor, time: point.time, barOffset: point.barOffset };
-    }
-    return anchor;
-  });
-
-  if (drawing.tool === "Long Position") {
+  if (isPositionTool(drawing.tool)) {
+    const points = drawing.points.map((anchor, i) => {
+      if (index === 3 && i > 0) return { ...anchor, time: point.time, barOffset: point.barOffset };
+      if (index !== i) return anchor;
+      return i === 0 ? point : { ...anchor, price: point.price };
+    });
     const [entry, target, stop] = points;
-    if (stop.price >= entry.price || target.price <= entry.price) return drawing;
+    const direction = drawing.tool === "Long Position" ? 1 : -1;
+    const tick = 10 ** -(drawing.position?.precision ?? 5);
+    if ((entry.price - stop.price) * direction < tick * 0.999 || (target.price - entry.price) * direction < tick * 0.999
+      || Math.min(entry.price, stop.price, target.price) <= 0) return drawing;
+    return { ...drawing, points };
   }
-
-  return { ...drawing, points };
+  return { ...drawing, points: drawing.points.map((anchor, i) => i === index ? point : anchor) };
 }
 
 export function projectDrawingPoint(
@@ -62,9 +73,71 @@ export function projectDrawingPoint(
     : { x: x + point.barOffset * scale.options().barSpacing, y };
 }
 
-export function createDrawingLayer(chart: IChartApi, series: ISeriesApi<"Candlestick">) {
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short", day: "2-digit", month: "short", year: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC",
+});
+
+function formatTime(point: DrawingPoint, intervalSeconds: number) {
+  const date = new Date((Number(point.time) + Math.round(point.barOffset) * intervalSeconds) * 1000);
+  return timeFormat.format(date).replaceAll(",", "").replace(/ (\d\d) (\d\d:\d\d)$/, " '$1  $2");
+}
+
+export function createDrawingLayer(
+  chart: IChartApi, series: ISeriesApi<"Candlestick">, intervalSeconds: number, backgroundColor: string,
+) {
   let drawings: ChartDrawing[] = [];
   let axisViews: ISeriesPrimitiveAxisView[] = [];
+
+  let timeViews: ISeriesPrimitiveAxisView[] = [];
+  const candles = createCandleIndex();
+  const layouts = new Map<number, LineLayout>();
+  const regression = createRegressionCache(chart, series);
+  const axisHighlight = (axis: "x" | "y"): IPrimitivePaneView => ({
+    zOrder: () => "bottom",
+    renderer: () => ({
+      draw(target) {
+        const selected = drawings.find(d => (d.selected || (d.id < 0 && d.tool === "Ghost Feed")) && d.style?.showCoordinates !== false);
+        if (!selected || selected.points.length < 2) return;
+        const layout = layouts.get(selected.id);
+        if (!layout) return;
+        const values = layout.handles.map(p => p[axis]);
+        const start = Math.min(...values);
+        const length = Math.max(...values) - start;
+        target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+          context.save();
+          context.globalAlpha = 0.22;
+          context.fillStyle = layout.color;
+          if (axis === "x") context.fillRect(start, 0, length, mediaSize.height);
+          else context.fillRect(0, start, mediaSize.width, length);
+          context.restore();
+        });
+      },
+    }),
+  });
+  const timeHighlights = [axisHighlight("x")];
+  const priceHighlights = [axisHighlight("y")];
+
+  // Cache the geometry used for painting for subsequent pointer hit tests.
+  // Tint the chart below the candles so the price bars retain their original colors.
+  const background: IPrimitivePaneView = {
+    zOrder: () => "bottom",
+    renderer: () => ({
+      draw(target) {
+        target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+          layouts.clear();
+          for (const drawing of drawings) {
+            if (!isEditorTool(drawing.tool)) continue;
+            const points = drawing.points.map(point => projectDrawingPoint(chart, series, point));
+            if (points.some(p => !p)) continue;
+            const layout = layoutLineTool(drawing, points.filter(p => p !== null), mediaSize, chart, series, regression, candles, intervalSeconds);
+            layouts.set(drawing.id, layout);
+            drawBands(context, layout);
+          }
+        });
+      },
+    }),
+  };
 
   const view: IPrimitivePaneView = {
     zOrder: () => "top",
@@ -75,12 +148,18 @@ export function createDrawingLayer(chart: IChartApi, series: ISeriesApi<"Candles
           context.font = "12px sans-serif";
 
           for (const drawing of drawings) {
+            if (isEditorTool(drawing.tool)) {
+              const layout = layouts.get(drawing.id);
+              if (layout) drawLineTool(context, drawing, layout, backgroundColor);
+              continue;
+            }
             const points = drawing.points.map((point) => projectDrawingPoint(chart, series, point));
 
             if (points.some((point) => point === null)) continue;
             context.strokeStyle = drawingColor(drawing);
             context.fillStyle = drawingColor(drawing);
-            drawDrawing(context, drawing, points.filter((point) => point !== null));
+            const projected = points.filter((point) => point !== null);
+            drawDrawing(context, drawing, projected);
 
             const anchor = drawing.activeAnchor === undefined ? null : points[drawing.activeAnchor];
             if (anchor) {
@@ -94,26 +173,30 @@ export function createDrawingLayer(chart: IChartApi, series: ISeriesApi<"Candles
       },
     }),
   };
-  const views = [view];
+  const views = [background, view];
 
   let requestUpdate: (() => void) | undefined;
 
   series.attachPrimitive({
-    attached: (params) => { requestUpdate = params.requestUpdate; },
-    detached: () => { requestUpdate = undefined; },
+    attached: (params) => { requestUpdate = params.requestUpdate; regression.attach(); },
+    detached: () => { requestUpdate = undefined; regression.detach(); },
     paneViews: () => views,
     priceAxisViews: () => axisViews,
+    timeAxisViews: () => timeViews,
+    timeAxisPaneViews: () => timeHighlights,
+    priceAxisPaneViews: () => priceHighlights,
   });
 
-  return (nextDrawings: ChartDrawing[]) => {
+  function render(nextDrawings: ChartDrawing[]) {
     drawings = nextDrawings;
-    const labels = new Map<number, string>();
+    const labels = new Map<number, { color: string; precision?: number }>();
     for (const drawing of drawings) {
-      for (const { price, color } of drawingPrices(drawing)) labels.set(price, color);
+      for (const label of drawingPrices(drawing)) labels.set(label.price, label);
     }
-    axisViews = [...labels].map(([price, color]) => ({
+    axisViews = [...labels].map(([price, { color, precision }]) => ({
       coordinate: () => series.priceToCoordinate(price) ?? -1,
-      text: () => series.priceFormatter().format(price),
+      text: () => precision === undefined ? series.priceFormatter().format(price)
+        : price.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision }),
       textColor: () => "#ffffff",
       backColor: () => color,
       visible: () => {
@@ -121,7 +204,40 @@ export function createDrawingLayer(chart: IChartApi, series: ISeriesApi<"Candles
         return coordinate !== null && coordinate >= 0 && coordinate <= chart.paneSize().height;
       },
     }));
+    timeViews = drawings.flatMap(drawing => {
+      if (drawing.style?.showCoordinates === false) return [];
+      if (drawing.tool !== "Vertical Line" && drawing.tool !== "Cross Line"
+        && !(drawing.selected && isEditorTool(drawing.tool) && drawing.tool !== "Horizontal Line")) return [];
+      if (drawing.tool === "Price Range" || drawing.tool === "Ghost Feed") return [];
+      const points = isPositionTool(drawing.tool) ? drawing.points.slice(0, 2) : drawing.points;
+      const positions = points.map(point => () => projectDrawingPoint(chart, series, point)?.x ?? -1);
+      return points.map((point, index) => {
+        const coordinate = positions[index];
+        const distance = (other: () => number) => Math.abs(other() - coordinate());
+        return {
+          coordinate,
+          text: () => {
+            const full = formatTime(point, intervalSeconds);
+            const compact = positions.some((other, i) => i !== index && distance(other) < 150);
+            return compact ? full.slice(-5) : full;
+          },
+          textColor: () => "#fff",
+          backColor: () => drawingColor(drawing),
+          visible: () => coordinate() >= 0 && coordinate() <= chart.paneSize().width
+            && !positions.some((other, i) => i < index && other() >= 0 && other() <= chart.paneSize().width && distance(other) < 52),
+        };
+      });
+    });
     requestUpdate?.();
+  }
+
+  return {
+    render,
+    candles,
+    hitTest(id: number, x: number, y: number) {
+      const layout = layouts.get(id);
+      return layout ? hitLine(layout, x, y) : null;
+    },
   };
 }
 
@@ -132,7 +248,7 @@ function drawDrawing(
   drawing: ChartDrawing,
   points: ScreenPoint[],
 ) {
-  const [start, end, stop] = points;
+  const [start, end] = points;
   if (!start) return;
 
   const line = (from: ScreenPoint, to: ScreenPoint) => {
@@ -157,20 +273,6 @@ function drawDrawing(
       const [first, last] = drawing.points;
       const price = last.price + (first.price - last.price) * level;
       context.fillText(`${level} (${Number(price.toPrecision(7))})`, Math.max(start.x, end.x) + 4, y - 3);
-    }
-  } else if (drawing.tool === "Long Position" && end && stop) {
-    context.save();
-    context.fillStyle = "rgba(8, 153, 129, 0.25)";
-    context.fillRect(start.x, start.y, end.x - start.x, end.y - start.y);
-    context.fillStyle = "rgba(242, 54, 69, 0.25)";
-    context.fillRect(start.x, start.y, end.x - start.x, stop.y - start.y);
-    context.restore();
-    line(start, { x: end.x, y: start.y });
-    const [entryPoint, targetPoint, stopPoint] = drawing.points;
-    const reward = targetPoint.price - entryPoint.price;
-    const risk = entryPoint.price - stopPoint.price;
-    if (reward > 0 && risk > 0) {
-      context.fillText(`Reward / Risk: ${(reward / risk).toFixed(2)}`, start.x + 5, start.y - 5);
     }
   } else {
     context.beginPath();

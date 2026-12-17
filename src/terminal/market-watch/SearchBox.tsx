@@ -7,7 +7,9 @@ export default function SearchBox({ value, onChange }: SearchBoxProps) {
   return (
     <input
       className="search-box"
-      placeholder="Search symbols"
+      placeholder="Search"
+      type="search"
+      aria-label="Search symbols"
       value={value}
       onChange={(event) => onChange(event.target.value)}
     />

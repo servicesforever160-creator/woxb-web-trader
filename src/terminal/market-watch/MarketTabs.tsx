@@ -1,4 +1,4 @@
-import { Tab, Tabs } from "@mui/material";
+import { ChevronDown } from "lucide-react";
 
 type MarketTabsProps = {
   categories: string[];
@@ -8,39 +8,16 @@ type MarketTabsProps = {
 
 export default function MarketTabs({ categories, value, onChange }: MarketTabsProps) {
   return (
-    <Tabs
-      value={value}
-      onChange={(_, nextValue: string) => onChange(nextValue)}
-      variant="scrollable"
-      scrollButtons={false}
-      aria-label="Market categories"
-      className="market-tabs-control"
-      sx={{
-        minHeight: 34,
-        "& .MuiTabs-list": { gap: "18px" },
-        "& .MuiTabs-indicator": { height: 2, backgroundColor: "#F5B800" },
-        "& .MuiTab-root": {
-          minWidth: 0,
-          minHeight: 34,
-          padding: 0,
-          color: "#6f7785",
-          fontFamily: "Inter, Arial, sans-serif",
-          fontSize: 13,
-          fontWeight: 500,
-          textTransform: "none",
-        },
-        "& .MuiTab-root.Mui-selected": { color: "#F5B800", fontWeight: 700 },
-      }}
-    >
-      <Tab value="favorite" label="Favorites" disableRipple />
-      {categories.map((category) => (
-        <Tab
-          key={category}
-          value={category}
-          label={category.toLowerCase().replace(/(^|[_ -])\w/g, (letter) => letter.toUpperCase()).replaceAll("_", " ")}
-          disableRipple
-        />
-      ))}
-    </Tabs>
+    <div className="category-picker">
+      <select value={value} onChange={(event) => onChange(event.target.value)} aria-label="Market categories">
+        <option value="favorite">Favorites</option>
+        {categories.map((category) => (
+          <option key={category} value={category}>
+            {category.toLowerCase().replace(/(^|[_ -])\w/g, (letter) => letter.toUpperCase()).replaceAll("_", " ")}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={16} aria-hidden="true" />
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import { Button } from "@/src/components/ui/button";
 import { GripVertical, Star } from "lucide-react";
 import { useDrag, useDrop } from "react-dnd";
@@ -38,6 +39,7 @@ export default function SymbolRow({
   const bid = quote?.bid?.price;
   const ask = quote?.ask?.price;
   const spread = bid !== undefined && ask !== undefined ? ask - bid : undefined;
+  const format = (price?: number) => price?.toLocaleString("en-US", { maximumFractionDigits: 8 }) ?? "—";
   const [{ isDragging }, drag, preview] = useDrag(() => ({
     type: MARKET_SYMBOL_ROW,
     item: { id: rowId, index: rowIndex },
@@ -65,6 +67,7 @@ export default function SymbolRow({
     <tr
       ref={connectRow}
       className="symbol-row"
+      title={spread === undefined ? displaySymbol : displaySymbol + " · Spread " + spread.toLocaleString("en-US", { maximumFractionDigits: 8 })}
       data-active={active}
       data-dragging={isDragging}
       data-drop-position={dropPosition}
@@ -72,6 +75,7 @@ export default function SymbolRow({
     >
       <td>
         <div className="symbol-info flex items-center gap-1">
+          <InstrumentIcon symbol={displaySymbol} />
           <span
             ref={connectGrip}
             className="quote-row-grip"
@@ -82,7 +86,7 @@ export default function SymbolRow({
           <Button
             variant="unstyled"
             type="button"
-            className="min-w-0 truncate font-semibold"
+            className="min-w-0 truncate" title={displaySymbol}
             aria-pressed={active}
           >
             {displaySymbol}
@@ -91,7 +95,7 @@ export default function SymbolRow({
             <TooltipTrigger
               render={<Button variant="unstyled" />}
               type="button"
-              className="relative z-10 grid size-6 place-items-center rounded text-[var(--terminal-muted-text)] hover:text-[var(--terminal-primary)] aria-pressed:text-[var(--terminal-primary)] aria-disabled:opacity-50"
+              className="quote-favorite"
               aria-label={`${favoriteLabel}: ${displaySymbol}`}
               aria-pressed={favorite}
               aria-disabled={favoriteDisabled}
@@ -106,19 +110,14 @@ export default function SymbolRow({
           </Tooltip>
         </div>
       </td>
-      <td className="text-right font-bold tabular-nums">
-        {spread?.toLocaleString("en-US", { maximumFractionDigits: 8 }) ?? "\u2014"}
-      </td>
-      <td className="symbol-price">
-        <span data-price-direction={quote?.bid?.direction}>
-          {quote?.bid?.price.toLocaleString("en-US", { maximumFractionDigits: 8 }) ?? "—"}
-        </span>
-      </td>
-      <td className="symbol-price">
-        <span data-price-direction={quote?.ask?.direction}>
-          {quote?.ask?.price.toLocaleString("en-US", { maximumFractionDigits: 8 }) ?? "—"}
-        </span>
-      </td>
+      {(["bid", "ask"] as const).map((side) => {
+        const price = format(quote?.[side]?.price);
+        return (
+          <td key={side} className="symbol-price" title={price}>
+            <span data-long={price.length > 8} data-price-direction={quote?.[side]?.direction}>{price}</span>
+          </td>
+        );
+      })}
     </tr>
   );
 }

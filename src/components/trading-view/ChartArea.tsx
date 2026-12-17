@@ -9,14 +9,17 @@ import {
 } from "@/src/components/ui/select";
 import "./ChartArea.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Candle, MarketTick } from "@/src/types/market";
-import type { Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
+import type { Candle, MarketQuote, MarketTick } from "@/src/types/market";
+import type { Trade, TradeProtectionLevel, TradeSide } from "@/src/services/api/trade/trade.types";
+import { orderPrices } from "@/src/terminal/order-panel/orderPrices";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
+import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import ChartControls from "./components/ChartControls";
 import ChartFooter from "./components/ChartFooter";
 import ChartHeader from "./components/ChartHeader";
-import TradingChart from "./components/TradingChart";
+import { Camera, ChevronRight, LayoutGrid, Maximize, Minimize, Redo2, Settings, Undo2 } from "lucide-react";
+import TradingChart, { type ChartHandle } from "./components/TradingChart";
 import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
 import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
 import type { ChartNavigation } from "./utils/chartNavigation";
@@ -25,6 +28,7 @@ import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 type ChartAreaProps = {
   symbol: string;
   displaySymbol: string;
+  orderShortcut?: { quote?: MarketQuote; onShow: (side?: TradeSide) => void };
   theme: Theme;
   positions: ReadonlyMap<string, Trade>;
   onChangeProtection: (id: string, level: TradeProtectionLevel, price: number) => Promise<void>;
@@ -34,6 +38,7 @@ type ChartAreaProps = {
 export default function ChartArea({
   symbol,
   displaySymbol,
+  orderShortcut,
   theme,
   positions,
   onChangeProtection,
@@ -47,6 +52,7 @@ export default function ChartArea({
       key={`${symbol}:${interval}`}
       symbol={symbol}
       displaySymbol={displaySymbol}
+      orderShortcut={orderShortcut}
       theme={theme}
       positions={positions}
       onChangeProtection={onChangeProtection}
@@ -62,6 +68,7 @@ export default function ChartArea({
 function ChartSession({
   symbol,
   displaySymbol,
+  orderShortcut,
   theme,
   positions,
   onChangeProtection,
@@ -76,6 +83,28 @@ function ChartSession({
   settings: ChartSettings;
   onSettingsChange: (settings: ChartSettings) => void;
 }) {
+  const chart = useRef<ChartHandle>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [showPrices, setShowPrices] = useState(true);
+  const [showRanges, setShowRanges] = useState(false);
+  const [past, setPast] = useState<ChartSettings[]>([]);
+  const [future, setFuture] = useState<ChartSettings[]>([]);
+
+  function changeSettings(next: ChartSettings) {
+    setPast([...past.slice(-29), settings]);
+    setFuture([]);
+    onSettingsChange(next);
+  }
+
+  useEffect(() => {
+    if (!expanded) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [expanded]);
+
   const [history, setHistory] = useState<ChartHistory>();
   const [liveCandles, setLiveCandles] = useState<LiveCandle[]>([]);
   const [pageError, setPageError] = useState("");
@@ -234,6 +263,12 @@ function ChartSession({
   }, [history, liveCandles]);
 
   const latest = candles.at(-1);
+  const prices = orderShortcut && orderPrices(orderShortcut.quote);
+
+  function showOrderPanel(side?: TradeSide) {
+    setExpanded(false);
+    orderShortcut?.onShow(side);
+  }
 
   const status = !history
     ? "Loading market history…"
@@ -244,12 +279,9 @@ function ChartSession({
         : null;
 
   return (
-    <div className="chart-container">
-      <ChartHeader
-        symbol={displaySymbol}
-        candle={latest}
-        controls={<ChartControls settings={settings} onChange={onSettingsChange} />}
-        timeframe={
+    <div className="chart-container" data-expanded={expanded}>
+      <div className="chart-header">
+        <div className="chart-tools">
           <Select
             value={interval}
             onValueChange={(value) => {
@@ -265,21 +297,72 @@ function ChartSession({
               ))}
             </SelectContent>
           </Select>
-        }
-      />
+          <ChartControls settings={settings} onChange={changeSettings} />
+          <button className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
+            onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></button>
+          <button className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!past.length}
+            onClick={() => {
+              setFuture([settings, ...future]);
+              onSettingsChange(past[past.length - 1]);
+              setPast(past.slice(0, -1));
+            }}><Undo2 /></button>
+          <button className="icon-button" title="Redo chart settings" aria-label="Redo chart settings" disabled={!future.length}
+            onClick={() => {
+              setPast([...past, settings]);
+              onSettingsChange(future[0]);
+              setFuture(future.slice(1));
+            }}><Redo2 /></button>
+        </div>
+          <button className="icon-button chart-download" title="Download chart" aria-label="Download chart"
+            onClick={() => chart.current?.download()}><Camera /></button>
+          {prices && (
+            <div className="chart-quotes" role="group" aria-label={displaySymbol + " order shortcuts"}>
+              <Button variant="unstyled" type="button" className="chart-sell" title="Open sell order panel"
+                onClick={() => showOrderPanel("Sell")}>
+                Sell <span>{prices.sell}</span>
+              </Button>
+              <span className="chart-spread" title="Spread">{prices.spread}</span>
+              <Button variant="unstyled" type="button" className="chart-buy" title="Open buy order panel"
+                onClick={() => showOrderPanel("Buy")}>
+                Buy <span>{prices.buy}</span>
+              </Button>
+              <button type="button" className="icon-button" title="Show order panel" aria-label="Show order panel"
+                onClick={() => showOrderPanel()}><ChevronRight /></button>
+            </div>
+          )}
+          <button className="icon-button" title="Expand or restore chart" aria-label="Expand or restore chart"
+            aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize /> : <Maximize />}</button>
+          <Popover>
+            <PopoverTrigger className="icon-button" title="Chart settings" aria-label="Chart settings"><Settings /></PopoverTrigger>
+            <PopoverContent align="end" className="w-56 text-sm">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={showPrices} onChange={() => setShowPrices(!showPrices)} />
+                Show OHLC prices
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={showRanges} onChange={() => setShowRanges(!showRanges)} />
+                Show time ranges
+              </label>
+              <button className="text-left underline" onClick={() => changeSettings(DEFAULT_CHART_SETTINGS)}>Reset chart and indicators</button>
+            </PopoverContent>
+          </Popover>
+      </div>
 
       <div className="chart-body">
         <TradingChart
+          ref={chart}
+          intervalSeconds={intervalSeconds}
           symbol={symbol}
           theme={theme}
           candles={candles}
           settings={settings}
-          onSettingsChange={onSettingsChange}
+          onSettingsChange={changeSettings}
           navigation={navigation}
           positions={positions}
           onChangeProtection={onChangeProtection}
           onLoadOlder={loadOlder}
         >
+          <ChartHeader symbol={displaySymbol} timeframe={TIMEFRAMES[interval].label} candle={showPrices ? latest : undefined} />
           {status && (
             <div className="chart-status" role="status">
               {status}
@@ -296,13 +379,13 @@ function ChartSession({
           )}
         </TradingChart>
       </div>
-      <ChartFooter
+      {(showRanges || loadingRange || navigationMessage) && <ChartFooter
         latest={latest ? Date.parse(latest.date) : undefined}
         loading={loadingRange}
         message={navigationMessage}
         onNavigate={navigate}
         onCancel={() => navigationRequestRef.current?.abort()}
-      />
+      />}
     </div>
   );
 }

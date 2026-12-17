@@ -1,19 +1,60 @@
 import { Button } from "@/src/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/src/components/ui/select";
 import "./OrderPanel.css";
+import { ChevronDown, X } from "lucide-react";
+import { InstrumentIcon } from "../topbar/InstrumentIcon";
+import HiddenAmount from "../HiddenAmount";
+import { InfoTooltip } from "@/src/components/ui/info-tooltip";
+import BuySellPanel from "./BuySellPanel";
+import NumberStepper from "./NumberStepper";
+import { orderPrices } from "./orderPrices";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { OpenTradeRequest, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { MarketQuote } from "@/src/types/market";
+import { loadOpenTrade, readOpenTradeBody } from "../utils/openTradeSubmission";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import ProtectionInput from "./ProtectionInput";
 import type { ProtectionUnit } from "./ProtectionInput";
+
+const orderForms = ["Regular form", "One-click form", "Risk calculator form"] as const;
+const defaultVolume = "0.10";
+
+function OrderFormSelect() {
+  const [form, setForm] = useState<(typeof orderForms)[number]>(orderForms[0]);
+
+  return (
+    <div className="order-form-picker">
+      <Select value={form} onValueChange={(value) => { if (value) setForm(value); }}>
+        <SelectTrigger type="button" aria-label="Order form">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="order-form-options" sideOffset={4}>
+          {orderForms.map((label) => (
+            <SelectItem key={label} value={label} className="data-[selected]:bg-muted! hover:bg-muted!">
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {form !== orderForms[0] && (
+        <p role="status">Preview only. Regular order controls remain active.</p>
+      )}
+    </div>
+  );
+}
 
 type OrderPanelProps = {
   accountId?: string;
   symbol: string;
   displaySymbol: string;
   quote?: MarketQuote;
+  selectedSide?: TradeSide;
+  onSideChange: (side?: TradeSide) => void;
+  leverage?: string;
+  hideBalance: boolean;
   busy: boolean;
+  onHide: () => void;
   onOpen: (payload: OpenTradeRequest) => void;
   openPhase?: PendingOpenTrade["phase"];
   openFeedback?: { success: boolean; message: string };
@@ -30,12 +71,32 @@ function getPipSize(symbol: string) {
   return 0.0001;
 }
 
+function OriginalOrderStatus({ accountId }: { accountId?: string }) {
+  const [order] = useState(() => {
+    const saved = loadOpenTrade(accountId);
+    return saved && readOpenTradeBody(saved.body);
+  });
+
+  return (
+    <div className="order-unresolved" role="status">
+      <strong>Trade outcome unknown</strong>
+      {order && <p>{order.type} {order.symbol} · {order.lots} lots</p>}
+      <p>New orders are paused. Retry uses the original order, including its original settings.</p>
+    </div>
+  );
+}
+
 export default function OrderPanel({
   accountId,
   symbol,
   displaySymbol,
   quote,
+  selectedSide,
+  onSideChange,
+  leverage,
+  hideBalance,
   busy,
+  onHide,
   onOpen,
   openPhase,
   openFeedback,
@@ -44,10 +105,14 @@ export default function OrderPanel({
   const [validationError, setValidationError] = useState("");
   const [stopLossUnit, setStopLossUnit] = useState<ProtectionUnit>("pips");
   const [takeProfitUnit, setTakeProfitUnit] = useState<ProtectionUnit>("pips");
-  const [priceSide, setPriceSide] = useState<TradeSide>("Buy");
+  const [draft, setDraft] = useState(0);
+  const [volume, setVolume] = useState(defaultVolume);
+  const prices = orderPrices(quote);
   const [base] = symbol.split("/");
   const executionPending = openPhase === "pending";
   const usesPrice = stopLossUnit === "price" || takeProfitUnit === "price";
+  const priceSide = selectedSide ?? "Buy";
+  const confirmationSide = usesPrice ? priceSide : selectedSide;
   const openingQuote = priceSide === "Buy"
     ? quote?.ask?.price ?? quote?.bid?.price
     : quote?.bid?.price ?? quote?.ask?.price;
@@ -55,9 +120,16 @@ export default function OrderPanel({
 
   function defaultLevel(direction: number) {
     if (openingQuote === undefined) return "";
-
     const price = openingQuote + direction * (priceSide === "Buy" ? pipSize : -pipSize);
     return price > 0 ? Number(price.toFixed(8)).toString() : "";
+  }
+
+  function cancelDraft() {
+    onSideChange(undefined);
+    setStopLossUnit("pips");
+    setTakeProfitUnit("pips");
+    setValidationError("");
+    setDraft((current) => current + 1);
   }
 
   function submitTrade(event: FormEvent<HTMLFormElement>) {
@@ -69,6 +141,7 @@ export default function OrderPanel({
 
     const side = submitter.value;
     if (side !== "Buy" && side !== "Sell") return;
+    if (confirmationSide && side !== confirmationSide) return;
 
     const values = new FormData(event.currentTarget);
     const lots = Number(values.get("lots"));
@@ -94,74 +167,85 @@ export default function OrderPanel({
   }
 
   return (
-    <div className="order-bar-panel order-panel-scroll p-4">
-      <form aria-label="Market trade" onSubmit={submitTrade} className="mb-4">
-        <div className="mb-4 flex items-center justify-between">
-          <span className="text-sm font-semibold">Market</span>
-          <strong className="text-sm">{displaySymbol}</strong>
+    <div className="order-bar-panel" data-untouched={!confirmationSide && Number(volume) === Number(defaultVolume)}>
+      <form aria-label="Market trade" onSubmit={submitTrade}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
+        }}>
+        <div className="order-header">
+          {symbol && <InstrumentIcon symbol={symbol} tab />}
+          <strong>{displaySymbol || "Order"}</strong>
+          <button type="button" className="icon-button" aria-label="Hide order panel" onClick={onHide}><X size={16} /></button>
         </div>
 
-        <fieldset disabled={executionPending || !accountId || !symbol} className="min-w-0 space-y-3">
-          <label className="block text-sm">
-            <span className="mb-1 block">Volume (lots)</span>
-            <input
-              className="field-box w-full rounded-lg px-3 py-2"
-              name="lots"
-              type="number"
-              inputMode="decimal"
-              min="0.00000001"
-              step="any"
-              defaultValue="0.10"
-              required
-            />
-          </label>
+        <OrderFormSelect />
+        <fieldset disabled={executionPending || !accountId || !symbol}>
+          <BuySellPanel prices={prices} selectedSide={confirmationSide}
+            currency={symbol.split("/")[1]} onSelect={onSideChange} />
+
+          <div className="order-types" role="group" aria-label="Order type">
+            <span aria-current="true">Market</span>
+            <button type="button" disabled title="Pending orders are unavailable">Pending</button>
+          </div>
+          <div>
+            <span className="order-label">Volume</span>
+            <NumberStepper label="Volume (lots)" increment={0.01} name="lots" value={volume} onValueChange={setVolume} required>
+              <span>Lots</span>
+            </NumberStepper>
+          </div>
 
           {usesPrice && (
-            <label className="block text-sm">
-              <span className="mb-1 block">Order side</span>
-              <select
-                className="field-box w-full rounded-lg px-3 py-2"
-                value={priceSide}
-                onChange={(event) => setPriceSide(event.target.value === "Sell" ? "Sell" : "Buy")}
-              >
-                <option value="Buy">Buy</option>
-                <option value="Sell">Sell</option>
-              </select>
+            <label>
+              <span className="order-label">Order side</span>
+              <span className="order-form-mode block">
+                <select value={priceSide} onChange={(event) => onSideChange(event.target.value === "Sell" ? "Sell" : "Buy")}>
+                  <option value="Buy">Buy</option>
+                  <option value="Sell">Sell</option>
+                </select>
+                <ChevronDown size={15} aria-hidden="true" />
+              </span>
             </label>
           )}
 
           <ProtectionInput
-            key={`tp:${symbol}:${takeProfitUnit === "price" ? priceSide : ""}`}
+            key={`tp:${symbol}:${draft}:${takeProfitUnit === "price" ? priceSide : ""}`}
             level="take_profit"
-            label="Take profit"
+            label="Take Profit"
             unit={takeProfitUnit}
             onUnitChange={setTakeProfitUnit}
+            priceStep={pipSize}
             defaultPrice={defaultLevel(1)}
           />
           <ProtectionInput
-            key={`sl:${symbol}:${stopLossUnit === "price" ? priceSide : ""}`}
+            key={`sl:${symbol}:${draft}:${stopLossUnit === "price" ? priceSide : ""}`}
             level="stop_loss"
-            label="Stop loss"
+            label="Stop Loss"
             unit={stopLossUnit}
             onUnitChange={setStopLossUnit}
+            priceStep={pipSize}
             defaultPrice={defaultLevel(-1)}
           />
 
-          <div className="flex gap-2">
-            {(!usesPrice || priceSide === "Buy") && <Button variant="unstyled"
-              type="submit"
-              value="Buy"
-              className="flex-1 rounded-lg bg-[#1FAE6A] px-2 py-2 font-semibold text-white hover:bg-[#1b9c5f] disabled:opacity-50"
-            >
-              Buy {base}
-            </Button>}
-            {(!usesPrice || priceSide === "Sell") && <Button variant="unstyled"
-              type="submit"
-              value="Sell"
-              className="flex-1 rounded-lg bg-[#E5404C] px-2 py-2 font-semibold text-white hover:bg-[#d63943] disabled:opacity-50"
-            >
-              Sell {base}
-            </Button>}
+          <div className="order-actions">
+            {confirmationSide ? (
+              <>
+                <Button variant="unstyled" type="submit" className="order-confirm" value={confirmationSide} disabled={busy}>
+                  Confirm {confirmationSide} {volume || "—"} lots
+                </Button>
+                <Button variant="unstyled" type="button" className="order-cancel" onClick={cancelDraft}>
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <div className="order-direct">
+                <Button variant="unstyled" type="submit" className="order-confirm" value="Buy" disabled={busy}>
+                  Buy {base}
+                </Button>
+                <Button variant="unstyled" type="submit" className="order-confirm" value="Sell" disabled={busy}>
+                  Sell {base}
+                </Button>
+              </div>
+            )}
           </div>
         </fieldset>
 
@@ -170,7 +254,7 @@ export default function OrderPanel({
         {openPhase === "pending" && <p className="mt-2 text-sm" role="status">Pending execution</p>}
         {openPhase === "uncertain" && (
           <div className="mt-2 grid gap-2 text-sm">
-            <p role="status">Trade outcome unknown. Retry the original order.</p>
+            <OriginalOrderStatus accountId={accountId} />
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRetryOpen}>
               Retry original order
             </Button>
@@ -185,64 +269,22 @@ export default function OrderPanel({
         )}
       </form>
 
-        {/* <!-- Market Sentiment --> */}
-        <div className="border-t border-white/5 pt-4 mb-5">
-          <div className="text-white text-sm font-medium mb-3">
-            Market Sentiment
-          </div>
-          <div className="flex items-center justify-center gap-4">
-            <div className="text-center">
-              <div className="text-[#14b8a6] text-lg font-bold tabular">62%</div>
-              <div className="text-white/60 text-xs">Buy</div>
-            </div>
-            <div className="donut">
-              <div className="donut-inner"></div>
-            </div>
-            <div className="text-center">
-              <div className="text-[#FF4D57] text-lg font-bold tabular">62%</div>
-              <div className="text-white/60 text-xs">Sell</div>
-            </div>
-          </div>
-        </div>
-
-        {/* <!-- Economic Calendar --> */}
-        <div className="border-t border-white/5 pt-4">
-          <div className="text-white text-sm font-medium mb-3">
-            Economic Calendar
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-white/40 tabular w-10 shrink-0">12:30</span>
-              <span className="currency-badge px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0">
-                USD
-              </span>
-              <span className="text-white/80 flex-1">Core Retail Sales (MoM)</span>
-              <span className="impact-high px-2 py-0.5 rounded text-[10px] font-semibold shrink-0">
-                High
-              </span>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-white/40 tabular w-10 shrink-0">14:00</span>
-              <span className="currency-badge px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0">
-                GBP
-              </span>
-              <span className="text-white/80 flex-1">CPI (YoY)</span>
-              <span className="impact-high px-2 py-0.5 rounded text-[10px] font-semibold shrink-0">
-                High
-              </span>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-white/40 tabular w-10 shrink-0">15:30</span>
-              <span className="currency-badge px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0">
-                USD
-              </span>
-              <span className="text-white/80 flex-1">Crude Oil Inventories</span>
-              <span className="impact-medium px-2 py-0.5 rounded text-[10px] font-semibold shrink-0">
-                Medium
-              </span>
-            </div>
-          </div>
-        </div>
+      <div className="order-details">
+        <dl>
+          <dt>Fees</dt>
+          <dd>— <InfoTooltip content="A fee estimate is unavailable for this order." /></dd>
+          <dt>Leverage</dt>
+          <dd>{hideBalance ? <HiddenAmount /> : leverage ?? "—"} <InfoTooltip content="Account leverage" /></dd>
+          <dt>Margin</dt><dd title="Order margin estimate unavailable">—</dd>
+        </dl>
+        <details>
+          <summary>More <ChevronDown size={12} aria-hidden="true" /></summary>
+          <dl>
+            <dt>Pip Value</dt><dd title="Pip value unavailable">—</dd>
+            <dt>Spread</dt><dd>{prices.spread}</dd>
+          </dl>
+        </details>
+      </div>
     </div>
   );
 }

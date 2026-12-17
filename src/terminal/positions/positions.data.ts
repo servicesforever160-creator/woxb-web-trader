@@ -2,23 +2,21 @@ import type { Trade } from "@/src/services/api/trade/trade.types";
 
 export type PositionTabId = "positions" | "orders" | "history" | "accountHistory";
 
-export const POSITION_TABS: { id: PositionTabId; label: string }[] = [
-  { id: "positions", label: "Positions" },
+export const EXTRA_POSITION_TABS: { id: PositionTabId; label: string }[] = [
   { id: "orders", label: "Orders" },
-  { id: "history", label: "History" },
   { id: "accountHistory", label: "Account History" },
 ];
 
 type TradeTabId = Exclude<PositionTabId, "accountHistory">;
 
 export const TRADE_COLUMNS: Record<TradeTabId, string[]> = {
-  positions: ["Symbol", "Type", "Lots", "Open Price", "Market Price", "SL", "TP", "P/L", "Risk Score", "Action"],
+  positions: ["Symbol", "Type", "Lots", "Open Price", "Market Price", "TP", "SL", "P/L", "Risk Score", "Action"],
   orders: ["Order", "Symbol", "Type", "Lots", "Open Price", "Opened", "Status"],
   history: ["Order", "Symbol", "Type", "Lots", "Open Price", "Close Price", "Closed", "P/L"],
 };
 
 const tradeDecimalFormat = new Intl.NumberFormat("en", {
-  minimumFractionDigits: 3,
+  minimumFractionDigits: 2,
   maximumFractionDigits: 3,
   useGrouping: false,
 });
@@ -55,9 +53,9 @@ export function getTradeCells(tab: TradeTabId, trade: Trade): string[] {
   return [
     ...tradeDetails,
     trade.current_price ?? "-",
-    trade.stop_loss ?? "-",
-    trade.take_profit ?? "-",
-    formatTradeDecimal(trade.pnl),
+    trade.take_profit ?? "—",
+    trade.stop_loss ?? "—",
+    (Number(trade.pnl) > 0 ? "+" : "") + formatTradeDecimal(trade.pnl),
     formatTradeDecimal(trade.risk_score ?? "-", riskScoreFormat),
   ];
 }

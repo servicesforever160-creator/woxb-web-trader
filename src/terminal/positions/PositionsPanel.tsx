@@ -1,11 +1,14 @@
 import { Button } from "@/src/components/ui/button";
 import { useEffect, useMemo, useState } from "react";
-import { Tab, Tabs } from "@mui/material";
+import { CircleX, EllipsisVertical, Layers } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
+import { InstrumentIcon } from "../topbar/InstrumentIcon";
+import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import { getTradeHistory } from "@/src/services/api/trade/get-trade-history.api";
 import type { Trade, TradePage } from "@/src/services/api/trade/trade.types";
 import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
 import "./Positions.css";
-import { POSITION_TABS, TRADE_COLUMNS, getTradeCells } from "./positions.data";
+import { EXTRA_POSITION_TABS, TRADE_COLUMNS, getTradeCells } from "./positions.data";
 import type { PositionTabId } from "./positions.data";
 
 function getCellClass(value: string, column: string) {
@@ -20,6 +23,8 @@ function getCellClass(value: string, column: string) {
 
 type PositionsPanelProps = {
   accountId?: string;
+  openPhase?: PendingOpenTrade["phase"];
+  currency?: string;
   live: ReturnType<typeof useLivePositions>;
   busy: boolean;
   onClose: (tradeId: string) => Promise<{ success: boolean; message: string }>;
@@ -29,6 +34,7 @@ type TradeTabId = Exclude<PositionTabId, "accountHistory">;
 
 type TradeTableProps = PositionsPanelProps & {
   tab: TradeTabId;
+  showRisk: boolean;
 };
 
 type TradeLoad = {
@@ -37,11 +43,15 @@ type TradeLoad = {
   error?: string;
 };
 
-function TradeTable({ tab, accountId, live, busy, onClose }: TradeTableProps) {
+function TradeTable({ tab, accountId, live, busy, onClose, currency, showRisk }: TradeTableProps) {
   const [requestedPage, setPage] = useState(1);
   const [loaded, setLoaded] = useState<TradeLoad>();
   const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
   const columns = TRADE_COLUMNS[tab];
+  const headings: Record<string, string> = {
+    Lots: "Volume, lots", "Open Price": "Open price", "Market Price": "Current price",
+    TP: "T/P", SL: "S/L", "P/L": currency ? "P/L, " + currency : "P/L", Action: "",
+  };
   const isHistory = tab === "history";
   const { positions, closed, ready, error: positionsError, reconnects } = live;
   const openTrades = useMemo(() => [...positions.values()].sort((first, second) =>
@@ -112,16 +122,18 @@ function TradeTable({ tab, accountId, live, busy, onClose }: TradeTableProps) {
 
   return (
     <div className="positions-table-wrap">
-      <table className="positions-table">
+      <table className="positions-table" data-risk={showRisk}>
         <thead>
-          <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column} scope="col" data-column={column}>{headings[column] ?? column}</th>)}</tr>
         </thead>
         <tbody>
           {trades.map((trade) => (
             <tr key={trade.id}>
               {getTradeCells(tab, trade).map((value, index) => (
-                <td key={columns[index]} className={getCellClass(value, columns[index])}>
-                  {value}
+                <td key={columns[index]} data-column={columns[index]} className={getCellClass(value, columns[index])}>
+                  {columns[index] === "Symbol"
+                    ? <span className="trade-symbol"><InstrumentIcon symbol={trade.symbol} />{value}</span>
+                    : value}
                 </td>
               ))}
               {tab === "positions" && (
@@ -133,7 +145,7 @@ function TradeTable({ tab, accountId, live, busy, onClose }: TradeTableProps) {
                     aria-label={`Close trade ${trade.order_number}`}
                     onClick={() => void closePosition(trade)}
                   >
-                    Close
+                    <CircleX size={16} />
                   </Button>
                 </td>
               )}
@@ -181,48 +193,48 @@ function TradeTable({ tab, accountId, live, busy, onClose }: TradeTableProps) {
 }
 
 export default function PositionsPanel(props: PositionsPanelProps) {
-  const [activeTab, setActiveTab] = useState<PositionTabId>("positions");
+  const [activeTab, setActiveTab] = useState<PositionTabId | "pending">("positions");
+  const [showRisk, setShowRisk] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const count = props.live.ready && !props.live.error ? " (" + props.live.positions.size + ")" : "";
+  const tabs = [
+    { id: "positions", label: "Open" + count },
+    { id: "pending", label: "Pending" },
+    { id: "history", label: "Closed" },
+  ] as const;
 
   return (
     <section className="positions-panel" aria-label="Trading activity">
-      <Tabs
-        value={activeTab}
-        onChange={(_, nextTab: PositionTabId) => setActiveTab(nextTab)}
-        aria-label="Trading activity tabs"
-        className="positions-tabs"
-        variant="scrollable"
-        scrollButtons={false}
-        sx={{
-          minHeight: 57,
-          borderBottom: "1px solid rgba(212, 168, 83, .25)",
-          "& .MuiTabs-indicator": { height: 2, backgroundColor: "#F5B800" },
-          "& .MuiTabs-list": { gap: "30px" },
-          "& .MuiTab-root": {
-            minHeight: 57,
-            minWidth: 0,
-            padding: 0,
-            color: "#718092",
-            fontFamily: "Inter, Arial, sans-serif",
-            fontSize: 13,
-            fontWeight: 500,
-            textTransform: "none",
-          },
-          "& .MuiTab-root.Mui-selected": { color: "#F5B800", fontWeight: 700 },
-        }}
-      >
-        {POSITION_TABS.map((tab) => (
-          <Tab
-            key={tab.id}
-            value={tab.id}
-            label={tab.label}
-            disableRipple
-          />
+      <nav className="positions-tabs" aria-label="Trading activity tabs">
+        {tabs.map(({ id, label }) => (
+          <button type="button" className="positions-tab" key={id} aria-pressed={activeTab === id}
+            onClick={() => setActiveTab(id)}>{label}</button>
         ))}
-      </Tabs>
+        {EXTRA_POSITION_TABS.filter(({ id }) => id === activeTab).map(({ id, label }) => <span key={id}>{label}</span>)}
+        <button className="icon-button" disabled={activeTab !== "positions"} title="Show risk score"
+          aria-pressed={showRisk} aria-label="Show risk score" onClick={() => setShowRisk(!showRisk)}>
+          <Layers size={16} />
+        </button>
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+          <PopoverTrigger aria-label="More activity views" className="icon-button"><EllipsisVertical size={17} /></PopoverTrigger>
+          <PopoverContent align="end" className="w-44 p-1">
+            {EXTRA_POSITION_TABS.map(({ id, label }) => (
+              <button type="button" key={id} className="rounded px-3 py-2 text-left text-sm hover:bg-muted"
+                onClick={() => { setActiveTab(id); setMenuOpen(false); }}>{label}</button>
+            ))}
+          </PopoverContent>
+        </Popover>
+      </nav>
       {activeTab === "accountHistory" ? (
-        <p className="positions-empty px-3 py-4">Account transaction history is unavailable.</p>
+        <p className="positions-empty">Account transaction history is unavailable.</p>
+      ) : activeTab === "pending" ? (
+        <p className="positions-empty" role="status">
+          {props.openPhase === "pending" ? "Pending execution" : props.openPhase === "sending"
+            ? "Submitting trade…" : props.openPhase === "uncertain"
+              ? "Trade outcome unknown. Check the order panel." : "No pending submissions in this session."}
+        </p>
       ) : (
-        <TradeTable key={activeTab} tab={activeTab} {...props} />
+        <TradeTable key={activeTab} tab={activeTab} showRisk={showRisk} {...props} />
       )}
     </section>
   );

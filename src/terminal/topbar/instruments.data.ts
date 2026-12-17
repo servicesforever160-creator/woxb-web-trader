@@ -27,4 +27,6 @@ export const INSTRUMENTS: Instrument[] = [
   { symbol: "GBP/JPY", name: "British Pound / Japanese Yen", price: "199.731", change: "0.31%", trend: "up", icon: "gb" },
 ];
 
-export const DEFAULT_TOPBAR_SYMBOLS = ["BTC/USD", "XAU/USD", "EUR/USD", "GBP/USD"];
+export const DEFAULT_TOPBAR_SYMBOLS = [
+  "BTC/USD", "XAU/USD", "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD", "ETH/USD",
+];

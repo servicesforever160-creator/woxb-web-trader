@@ -20,9 +20,9 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
 };
 
 export const CANDLE_COLORS = {
-  upColor: "#089981",
-  downColor: "#f23645",
+  upColor: "#0789f9",
+  downColor: "#ef4848",
   borderVisible: false,
-  wickUpColor: "#089981",
-  wickDownColor: "#f23645",
+  wickUpColor: "#0789f9",
+  wickDownColor: "#ef4848",
 };

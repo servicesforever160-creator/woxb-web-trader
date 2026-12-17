@@ -1,6 +1,8 @@
 type TraderAccount = {
   id?: string;
   nickname?: string;
+  name?: string;
+  email?: string;
   account_number?: string;
   balance?: string;
   equity?: string;
@@ -64,6 +66,19 @@ export function readTraderAccount(cookie?: string): TraderAccount | null {
   }
 }
 
+function maskedName(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  return value.trim().split(/\s+/).map((word) => Array.from(word)[0] + "*****").join(" ");
+}
+
+function maskedEmail(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  const match = /^([^@\s]+)@([^@\s]+)$/.exec(value.trim());
+  if (!match) return undefined;
+  const local = Array.from(match[1]);
+  return local[0] + "*****" + (local.length > 2 ? local.at(-1) : "") + "@" + match[2];
+}
+
 export function readAccountDetails(account: TraderAccount | null): AccountDetail[] {
   if (!account) return [];
 
@@ -73,6 +88,8 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
 
   const details = [
     { label: "Account", value: account.nickname },
+    { label: "Masked name", value: maskedName(account.name) ?? maskedName(account.nickname) },
+    { label: "Masked email", value: maskedEmail(account.email) },
     { label: "Account number", value: account.account_number },
     { label: "Mode", value: account.mode?.name },
     { label: "Balance", value: formatAmount(account.balance, currencyCode) },

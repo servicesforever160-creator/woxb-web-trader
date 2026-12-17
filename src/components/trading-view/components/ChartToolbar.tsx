@@ -3,15 +3,18 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEventHandler } from "react";
 import { ChevronIcon } from "./ToolBarIcons";
 import { TOOL_GROUPS } from "../constants/chartToolbar";
+import { isLineTool, isProjectionTool } from "../constants/chartDrawings";
+import LineToolMenu from "./LineToolMenu";
 import type { ToolbarAction } from "../types/chartDrawings";
 
 type ChartToolbarProps = {
   active: Partial<Record<ToolbarAction, boolean>>;
   locked: boolean;
   onAction: (action: ToolbarAction) => void;
+  onProjectionOpen: (open: boolean) => void;
 };
 
-export default function ChartToolbar({ active, locked, onAction }: ChartToolbarProps) {
+export default function ChartToolbar({ active, locked, onAction, onProjectionOpen }: ChartToolbarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
@@ -47,15 +50,19 @@ export default function ChartToolbar({ active, locked, onAction }: ChartToolbarP
   };
 
   return (
-    <div className="group/chart-toolbar relative flex h-full min-h-0 w-16 shrink-0 flex-col overflow-hidden bg-[var(--terminal-card)] border-r border-[var(--terminal-border)]">
+    <div className="group/chart-toolbar relative flex h-full min-h-0 w-[53px] shrink-0 flex-col overflow-hidden bg-[var(--terminal-card)] border-r border-[var(--terminal-border)]">
 
       <div
         ref={scrollRef}
-        className="flex flex-col flex-1 min-h-0 overflow-y-auto scroll-smooth [&::-webkit-scrollbar]:w-0 [&::-webkit-scrollbar]:hidden"
+        className="chart-tool-scroll flex flex-col flex-1 min-h-0 overflow-y-auto scroll-smooth"
       >
         {TOOL_GROUPS.map((group, gi) => (
-          <div key={gi} className="flex flex-col items-center border-b border-[var(--terminal-border)] py-0.5">
-            {group.items.map(({ icon, label }) => (
+          <div key={gi} className="chart-tool-group flex flex-col items-center">
+            {group.items.map(({ icon, label }) => label === "Trend Line" || label === "Long Position" ? (
+              <LineToolMenu key={label} projection={label === "Long Position"}
+                onOpenChange={label === "Long Position" ? onProjectionOpen : undefined}
+                active={Object.keys(active).some(label === "Long Position" ? isProjectionTool : isLineTool)} onSelect={onAction} />
+            ) : (
               <Button variant="unstyled"
                 key={label}
                 type="button"
@@ -65,9 +72,9 @@ export default function ChartToolbar({ active, locked, onAction }: ChartToolbarP
                 disabled={locked && label === "Remove drawings"}
                 onClick={() => onAction(label)}
                 className={`
-                  tool-bar-icons flex h-12 w-12 items-center justify-center
+                  tool-bar-icons flex w-9 items-center justify-center
                   [&>svg]:!h-[26px] [&>svg]:!w-[26px] transition disabled:opacity-40
-                  ${active[label] ? "text-[#2962ff] bg-[#2962ff]/10" : "text-[var(--terminal-muted-text)] hover:text-[var(--terminal-text)] hover:bg-[var(--terminal-muted)]"}
+                  ${active[label] ? "text-[var(--terminal-primary)]" : "text-[var(--terminal-muted-text)] hover:text-[var(--terminal-text)] hover:bg-[var(--terminal-muted)]"}
                 `}
               >
                 {icon}
@@ -102,7 +109,7 @@ function ScrollButton({ direction, onClick }: ScrollButtonProps) {
       onClick={onClick}
       className={`
         ${isDown ? "tools-arrow-down" : "tools-arrow-up"}
-        flex h-5 w-14 items-center justify-center
+        flex h-5 w-11 items-center justify-center
         text-[var(--terminal-muted-text)] transition bg-[var(--terminal-muted)] hover:text-[var(--terminal-text)]
       `}
     >

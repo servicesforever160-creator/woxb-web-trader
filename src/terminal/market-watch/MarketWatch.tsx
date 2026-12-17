@@ -7,6 +7,7 @@ import Skeleton from "@/src/components/ui/skeleton";
 import { TooltipProvider } from "@/src/components/ui/tooltip";
 import type { MarketQuotes } from "@/src/types/market";
 import type { useMarketSymbols } from "../hooks/useMarketSymbols";
+import { PanelLeftClose, Search } from "lucide-react";
 import SearchBox from "./SearchBox";
 import MarketTabs from "./MarketTabs";
 import SymbolRow from "./SymbolRow";
@@ -16,11 +17,13 @@ type MarketWatchProps = {
   market: ReturnType<typeof useMarketSymbols>;
   quotes: MarketQuotes;
   activeSymbol: string;
+  category: string;
+  setCategory: (value: string) => void;
+  onCollapse: () => void;
   onSelect: (symbol: string) => void;
 };
 
-export default function MarketWatch({ market, quotes, activeSymbol, onSelect }: MarketWatchProps) {
-  const [category, setCategory] = useState("favorite");
+export default function MarketWatch({ market, quotes, activeSymbol, onSelect, onCollapse, category, setCategory }: MarketWatchProps) {
   const [search, setSearch] = useState("");
   const [widths, setWidths] = useState(() => QUOTE_COLUMNS.map(({ width }) => width));
   const [rowOrder, setRowOrder] = useState<string[]>([]);
@@ -61,10 +64,12 @@ export default function MarketWatch({ market, quotes, activeSymbol, onSelect }: 
   return (
     <div className="market-watch-panel">
       <div className="market-watch-header">
-        <span className="market-watch-title">Market Watch</span>
+        <span className="market-watch-title">Instruments</span>
+        <button className="icon-button" type="button" aria-label="Collapse instruments" title="Collapse instruments" onClick={onCollapse}><PanelLeftClose size={16} /></button>
       </div>
 
       <div className="search-wrapper">
+        <Search size={16} aria-hidden="true" />
         <SearchBox value={search} onChange={setSearch} />
       </div>
 
