@@ -3,6 +3,7 @@ import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import type { TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import { direction, type OrderDraft, type ProtectionField } from "@/src/terminal/order-panel/useOrderDraft";
 import "./OrderPreview.css";
+import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 
 type Props = {
   ref: Ref<() => void>;
@@ -30,6 +31,7 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const { side, precision, volume, pipSize } = order;
+  const { prefs } = usePreferences();
 
   function sync() {
     const container = root.current;
@@ -113,7 +115,7 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
   }
 
   return (
-    <div ref={root} className="order-preview" data-side={side} data-drag-lines={dragLines} role="group" aria-label="Market order preview"
+    <div ref={root} className="order-preview" data-side={side} data-align={prefs.alignment} data-drag-lines={dragLines} role="group" aria-label="Market order preview"
       onKeyDown={event => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
@@ -131,6 +133,7 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
         const name = names[level];
         const price = order.priceAt(level, entry);
         const active = price !== undefined;
+        if (!prefs.levels || (!active && !prefs.autoLevels)) return null;
         const estimate = order.estimate(level);
         const priceText = price?.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision });
         const label = estimate?.amount ?? name;

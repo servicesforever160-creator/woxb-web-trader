@@ -16,7 +16,8 @@
   --header-height: 54px;
   --pairs-height: 42px;
   --top-height: calc(var(--header-height) + var(--pairs-height));
-  --rail-width: 48px;
+  --rail-width: 52px;
+  --rail-divider: #e1e3e5;
   --order-width: clamp(244px, 20vw, 260px);
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--order-width);
@@ -30,6 +31,7 @@
   position: relative;
 }
 .terminal.dark {
+  --rail-divider: var(--terminal-border);
   color-scheme: dark;
   --terminal-border: #242c31;
   --terminal-divider: #424b51;
@@ -45,7 +47,7 @@
 .terminal * { scrollbar-width: thin; scrollbar-color: var(--terminal-divider) transparent; }
 .terminal > * { min-width: 0; min-height: 0; }
 .terminal .topbar { grid-column: 1/-1; border-bottom: 1px solid var(--terminal-divider); }
-.terminal .settings-bar { grid-row: 2/4; border-right: 1px solid var(--terminal-divider); }
+.terminal .settings-bar { grid-row: 2/4; border-right: 4px solid var(--rail-divider); }
 .terminal .market-chart-wrapper { grid-area: 2/2; overflow: hidden; }
 .terminal .order-panel { grid-area: 2/3; border-left: 1px solid var(--terminal-divider); }
 .terminal .bottom-bar { grid-area: 3/2/4/4; border-top: 1px solid var(--terminal-divider); }
@@ -88,6 +90,7 @@
 .bottom-bar-panel .connection { margin-left: auto; color: var(--terminal-muted-text); }
 .bottom-bar-panel .connection[data-connected="true"] { color: var(--terminal-positive); }
 @media (max-width: 940px) {
+  .terminal .settings-bar { border-right-width: 1px; }
   .terminal { --header-height: 46px; --pairs-height: 40px; --rail-width: 40px; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
   .terminal .order-panel { position: absolute; inset: var(--top-height) 0 39px auto; grid-area: auto; width: min(280px, 85vw); z-index: 20; background: var(--terminal-card); }
   .terminal .bottom-bar { grid-area: 3/2; }

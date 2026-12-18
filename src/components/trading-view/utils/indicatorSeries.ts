@@ -1,11 +1,12 @@
 import { HistogramSeries, LineSeries, LineStyle } from "lightweight-charts";
 import type { IChartApi, IPaneApi, ISeriesApi, PriceFormat, Time } from "lightweight-charts";
 import { INDICATORS } from "../constants/indicators";
-import type { IndicatorId } from "../constants/indicators";
+import type { AppliedIndicator } from "@/src/terminal/scripts/ScriptWorkspace";
 import type { ChartCandle, ChartSettings } from "../types/chart";
 import type { IndicatorDefinition, IndicatorPlot } from "../types/indicators";
 
 type RenderedIndicator = {
+  definition: IndicatorDefinition;
   pane?: IPaneApi<Time>;
   series: ISeriesApi<"Line" | "Histogram">[];
 };
@@ -51,22 +52,27 @@ function createPlot(
 }
 
 export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat) {
-  const active = new Map<IndicatorId, RenderedIndicator>();
+  const active = new Map<string, RenderedIndicator>();
 
-  return (candles: ChartCandle[], settings: ChartSettings) => {
-    for (const [id, { pane, series }] of active) {
-      if (settings.indicators.includes(id) && !settings.hiddenIndicators?.includes(id)) continue;
+  return (candles: ChartCandle[], settings: ChartSettings, scripts: AppliedIndicator[]) => {
+    const visible = new Map<string, { definition: IndicatorDefinition; period: number }>();
+    for (const id of settings.indicators) {
+      if (settings.hiddenIndicators?.includes(id)) continue;
+      const definition = INDICATORS[id];
+      visible.set(id, { definition, period: settings.indicatorPeriods?.[id] ?? definition.period ?? 0 });
+    }
+    for (const { id, hidden, definition } of scripts) {
+      if (!hidden) visible.set("script-" + id, { definition, period: 0 });
+    }
+    for (const [id, { pane, series, definition }] of active) {
+      if (visible.get(id)?.definition === definition) continue;
 
       series.forEach((item) => chart.removeSeries(item));
       if (pane && pane.paneIndex() > 0) chart.removePane(pane.paneIndex());
       active.delete(id);
     }
 
-    for (const id of settings.indicators) {
-      if (settings.hiddenIndicators?.includes(id)) continue;
-
-      const definition = INDICATORS[id];
-      const period = settings.indicatorPeriods?.[id] ?? definition.period ?? 0;
+    for (const [id, { definition, period }] of visible) {
       const plots = definition.calculate(candles, period, id === "macd" ? settings.macdInputs : undefined);
       let indicator = active.get(id);
 
@@ -86,7 +92,7 @@ export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat
           });
         }
 
-        indicator = { pane, series };
+        indicator = { pane, series, definition };
         active.set(id, indicator);
       }
 

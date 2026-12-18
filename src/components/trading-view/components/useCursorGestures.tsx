@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { IChartApi } from "lightweight-charts";
 import type { ChartCandle } from "../types/chart";
 import type { CursorMode } from "./CursorMenu";
+import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
+import { chartDate, zoneLabel } from "@/src/terminal/settings/preferences";
 
 type Hold = { x: number; y: number; pointerId: number; timer: number };
 type Values = { left: number; top: number; index: number };
@@ -9,6 +11,7 @@ type Values = { left: number; top: number; index: number };
 export function useCursorGestures(mode: CursorMode, showValues: boolean, candles: ChartCandle[],
   symbol: string, formatPrice: (value: number) => string) {
   const hold = useRef<Hold | null>(null);
+  const { prefs: { offset } } = usePreferences();
   const [values, setValues] = useState<Values | null>(null);
   const highlights = useRef<SVGSVGElement>(null);
   const stroke = useRef<{ line: SVGPolylineElement; pointerId: number } | null>(null);
@@ -87,7 +90,7 @@ export function useCursorGestures(mode: CursorMode, showValues: boolean, candles
     {showValues && values && bar && (
       <div role="tooltip" className="cursor-values" style={{ left: values.left, top: values.top }}>
         <strong>{symbol}</strong>
-        <time>{new Date(bar.time * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</time>
+        <time>{chartDate(bar.time * 1000, offset).slice(0, 16).replace("T", " ")} {zoneLabel(offset)}</time>
         <dl>
           {(["open", "high", "low", "close"] as const).map(field => (
             <div key={field}><dt className="capitalize">{field}</dt><dd>{formatPrice(bar[field])}</dd></div>

@@ -14,6 +14,9 @@
   user-select: none;
 }
 .order-preview[data-side=Sell] { --side: #f23645; }
+.order-preview[data-align=Left] :is(.preview-volume, .preview-control) { left: var(--distance); right: auto; }
+.order-preview[data-align=Center] { --inset: max(10px, min((var(--pane) - 156px) / 2, var(--pane) - 410px)); }
+.order-preview[data-align=Center] { --join: max(5px, var(--inset) - 14px); }
 .preview-entry, .preview-level {
   position: absolute;
   width: var(--pane);
@@ -48,6 +51,8 @@
   border: 1px solid var(--side);
   border-radius: 50%;
 }
+.order-preview[data-align=Left]::before { left: var(--join); }
+.order-preview[data-align=Left] :is(.preview-entry, .preview-level)::after { left: calc(var(--join) - 3px); }
 .preview-level:is(:hover, :focus-within)::after { background: var(--side); border-color: var(--terminal-card); }
 .preview-axis {
   position: absolute;
@@ -68,7 +73,8 @@
 
 .preview-volume, .preview-control {
   position: absolute;
-  right: var(--inset);
+  --distance: var(--inset);
+  right: var(--distance);
   top: -10px;
   height: 20px;
   display: flex;
@@ -120,10 +126,10 @@
 .preview-control button + button { border-left: 1px solid var(--terminal-divider); min-width: 24px; font-size: 15px; }
 .preview-short-label { display: none; }
 .preview-level[data-set=false] .preview-control { border-style: dotted; }
-.preview-level[data-near=true] .preview-control { right: calc(var(--inset) + var(--lots) + 9px); }
-.preview-level[data-level=TP][data-near=true] .preview-control { right: calc(var(--inset) + var(--lots) + 39px); }
+.preview-level[data-near=true] .preview-control { --distance: calc(var(--inset) + var(--lots) + 9px); }
+.preview-level[data-level=TP][data-near=true] .preview-control { --distance: calc(var(--inset) + var(--lots) + 39px); }
 .order-preview:has([data-level=SL][data-near=true][data-set=true]) [data-level=TP][data-near=true] .preview-control {
-  right: calc(var(--inset) + var(--lots) + var(--level-width) + 13px);
+  --distance: calc(var(--inset) + var(--lots) + var(--level-width) + 13px);
 }
 .preview-level[data-edge=above] .preview-handle::before { content: "↑ "; }
 .preview-level[data-edge=below] .preview-handle::before { content: "↓ "; }
@@ -133,7 +139,7 @@
   .preview-level[data-near=true] :is(.preview-lots, .preview-amount) { display: none; }
   .preview-level[data-near=true] .preview-short-label { display: block; flex: 1; }
   .order-preview:has([data-level=SL][data-near=true][data-set=true]) [data-level=TP][data-near=true] .preview-control {
-    right: calc(var(--inset) + var(--lots) + 68px);
+    --distance: calc(var(--inset) + var(--lots) + 68px);
   }
 }
 @container (width < 305px) {

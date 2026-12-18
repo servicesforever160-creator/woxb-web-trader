@@ -80,6 +80,8 @@
 }
 .chart-header .icon-button svg { width: 18px; height: 18px; stroke-width: 1.65; }
 .chart-header .icon-button:disabled { opacity: .5; }
+.chart-source { border-left: 1px solid var(--terminal-border); min-width: 39px; height: 24px; padding-left: 6px; }
+.chart-source:hover { color: var(--terminal-buy); }
 .chart-header .icon-button[aria-pressed=true] { color: var(--terminal-primary); }
 .chart-header .chart-timeframe, .chart-header .chart-control-trigger {
   height: 26px;

@@ -10,6 +10,11 @@ import type { Candle, MarketQuotes } from "@/src/types/market";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import OrderPreview from "./OrderPreview";
+import { AlertLines } from "@/src/terminal/alerts/ChartAlerts";
+import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
+import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
+import { chartDate } from "@/src/terminal/settings/preferences";
+import { TickMarkType } from "lightweight-charts";
 import IndicatorLegend from "./IndicatorLegend";
 import ChartContextMenu, { type ChartTarget } from "./ChartContextMenu";
 import ChartToolbar from "./ChartToolbar";
@@ -45,6 +50,7 @@ type TradingChartProps = {
   candles: Candle[];
   settings: ChartSettings;
   onOpenSettings: () => void;
+  onOpenScript: (id: string) => void;
   onSettingsChange: (settings: ChartSettings) => void;
   navigation?: ChartNavigation;
   order?: OrderDraft;
@@ -66,6 +72,7 @@ export default function TradingChart({
   settings,
   onSettingsChange,
   onOpenSettings,
+  onOpenScript,
   navigation,
   order,
   positions,
@@ -75,6 +82,11 @@ export default function TradingChart({
   onLoadOlder,
   children,
 }: TradingChartProps) {
+  const scripts = useScripts();
+  const { prefs } = usePreferences();
+  const { alignment, levels, positions: showPositions, offset } = prefs;
+  const ask = prefs.source === "Ask" ? quotes[symbol]?.ask?.price : undefined;
+  const applied = scripts.applied;
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   useImperativeHandle(ref, () => ({
@@ -93,6 +105,7 @@ export default function TradingChart({
   const updatingDataRef = useRef(false);
   const renderDrawingsRef = useRef<ReturnType<typeof createDrawingLayer> | null>(null);
   const syncDraft = useRef<() => void>(null);
+  const syncAlerts = useRef<() => void>(null);
   const tradeLinesRef = useRef<ReturnType<typeof createTradeLineLayer> | null>(null);
   const tradeDragRef = useRef<TradeLineDrag | null>(null);
   const [edit, setEdit] = useState<PositionEdit | null>(null);
@@ -635,7 +648,10 @@ export default function TradingChart({
     });
     seriesRef.current = series;
     renderDrawingsRef.current = createDrawingLayer(chart, series, intervalSeconds, colors.background);
-    tradeLinesRef.current = createTradeLineLayer(series, chart, intervalSeconds, () => syncDraft.current?.(), theme, colors);
+    tradeLinesRef.current = createTradeLineLayer(series, chart, intervalSeconds, () => {
+      syncDraft.current?.();
+      syncAlerts.current?.();
+    }, theme, colors);
     updateChartSeries.current = createChartSeries(chart, series);
 
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => checkHistory(range));
@@ -764,7 +780,7 @@ export default function TradingChart({
     try {
       renderDrawingsRef.current?.candles.set(chartCandles);
       series.setData(chartCandles);
-      updateChartSeries.current?.(chartCandles, settings);
+      updateChartSeries.current?.(chartCandles, settings, applied);
 
       if (firstTime !== undefined && previousFirstTime === undefined) {
         scale.setVisibleLogicalRange({ from: Math.max(0, chartCandles.length - 100), to: chartCandles.length + 4 });
@@ -779,7 +795,7 @@ export default function TradingChart({
     } finally {
       updatingDataRef.current = false;
     }
-  }, [symbol, theme, chartCandles, settings]);
+  }, [symbol, theme, chartCandles, settings, applied]);
 
   useEffect(() => {
     const scale = chartRef.current?.timeScale();
@@ -817,8 +833,34 @@ export default function TradingChart({
     const displayed = editing && proposed
       ? new Map(positions).set(editing.id, { ...editing, ...proposed })
       : positions;
-    tradeLinesRef.current?.setPositions(symbol, displayed, marksHidden);
-  }, [positions, symbol, theme, marksHidden, editing, proposed]);
+    tradeLinesRef.current?.setPositions(symbol, displayed, marksHidden, { alignment, levels, positions: showPositions });
+  }, [positions, symbol, theme, marksHidden, editing, proposed, alignment, levels, showPositions]);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series || !ask || !Number.isFinite(ask)) return;
+    const line = series.createPriceLine({ price: ask, color: "#0789f9", lineWidth: 1, title: "Ask" });
+    return () => { if (seriesRef.current === series) series.removePriceLine(line); };
+  }, [ask, symbol, theme]);
+
+  useEffect(() => {
+    // Format labels only. Candles, drawings and trades retain their original UTC timestamps.
+    const local = (time: Time) => chartDate(Number(time) * 1000, offset);
+    const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+    chartRef.current?.applyOptions({
+      localization: { timeFormatter: time => local(time).slice(0, 19).replace("T", " ") },
+      timeScale: {
+        tickMarkFormatter(time, type) {
+          if (!offset || typeof time !== "number") return null;
+          const date = local(time);
+          if (type === TickMarkType.Year) return date.slice(0, 4);
+          if (type === TickMarkType.Month) return month.format(new Date(date));
+          if (type === TickMarkType.DayOfMonth && intervalSeconds >= 86400) return date.slice(8, 10);
+          return date.slice(11, type === TickMarkType.TimeWithSeconds ? 19 : 16);
+        },
+      },
+    });
+  }, [symbol, theme, intervalSeconds, offset]);
 
   useEffect(() => {
     tradeLinesRef.current?.setPricing(quotes, account.currency);
@@ -964,13 +1006,16 @@ export default function TradingChart({
         <ChartContextMenu
           captureLongPress={showValues || erasing || cursorMode === "Demonstration"}
           candles={candles} symbol={symbol} formatPrice={formatPrice} targetAt={targetAt}
-          drawings={locked ? 0 : drawings.filter(d => !d.locked).length} indicators={settings.indicators.length}
+          drawings={locked ? 0 : drawings.filter(d => !d.locked).length} indicators={settings.indicators.length + applied.length}
           cursorLocked={!!cursorTime} marksHidden={marksHidden}
           onReset={resetView} onPaste={pasteOnChart}
           onLockCursor={point => setCursorTime(point && { ...point, barOffset: Math.round(point.barOffset) })}
           onObjects={() => setShowObjects(true)}
           onRemoveDrawings={() => selectTool("Remove drawings")}
-          onRemoveIndicators={() => onSettingsChange({ ...settings, indicators: [], hiddenIndicators: [] })}
+          onRemoveIndicators={() => {
+            if (applied.length) scripts.remove();
+            onSettingsChange({ ...settings, indicators: [], hiddenIndicators: [] });
+          }}
           onToggleMarks={() => setMarksHidden(current => !current)}
           onSettings={onOpenSettings}
         >
@@ -1027,12 +1072,14 @@ export default function TradingChart({
           />
         </ChartContextMenu>
         {gestures.overlay}
+        {prefs.alerts && <AlertLines ref={syncAlerts} chart={chartRef} series={seriesRef} symbol={symbol}
+          interactive={tool === "Cross" && !erasing} />}
         {children}
         {order && draftEntry !== undefined && draftEntry > 0 && (
           <OrderPreview key={order.side} ref={syncDraft} order={order} entry={draftEntry}
             chart={chartRef} series={seriesRef} dragLines={tool === "Cross" && !erasing} />
         )}
-        <IndicatorLegend settings={settings} onChange={onSettingsChange} />
+        <IndicatorLegend settings={settings} onChange={onSettingsChange} onOpenScript={onOpenScript} />
         {editorDrawing && (
           <LineToolEditor
             drawing={editorDrawing}
@@ -1074,7 +1121,13 @@ export default function TradingChart({
               <strong>Object tree</strong>
               <button type="button" className="px-1 text-lg" aria-label="Close object tree" onClick={() => setShowObjects(false)}>×</button>
             </div>
-            {!drawings.length && !settings.indicators.length && <p>No drawings or indicators</p>}
+            {!drawings.length && !settings.indicators.length && !applied.length && <p>No drawings or indicators</p>}
+            {applied.map(({ id, definition }) => (
+              <div key={id} className="flex items-center justify-between gap-2 py-1">
+                <span>{definition.label}</span>
+                <button type="button" onClick={() => scripts.remove(id)}>Remove</button>
+              </div>
+            ))}
             {drawings.map(({ id, tool, text, locked: itemLocked }) => (
               <div key={id} className="flex items-center justify-between gap-2 py-1">
                 <button type="button" className="truncate text-left enabled:hover:underline"

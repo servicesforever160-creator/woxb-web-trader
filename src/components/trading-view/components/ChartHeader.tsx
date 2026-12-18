@@ -1,6 +1,8 @@
 import type { Candle } from "@/src/types/market";
 
-export default function ChartHeader({ symbol, timeframe, candle }: {
+export default function ChartHeader({ symbol, timeframe, candle, signal, ask }: {
+  signal?: "up" | "down" | "waiting";
+  ask?: number | null;
   symbol: string;
   timeframe: string;
   candle?: Candle;
@@ -10,6 +12,11 @@ export default function ChartHeader({ symbol, timeframe, candle }: {
   return (
     <div className="chart-ohlc" data-negative={change < 0}>
       <span>{symbol} · {timeframe}</span>
+      {signal && <span aria-label="Latest bid movement" style={{ color: signal === "waiting" ? undefined
+        : signal === "up" ? "var(--terminal-positive)" : "var(--terminal-negative)" }}>
+        {signal === "up" ? "↑" : signal === "down" ? "↓" : "—"}
+      </span>}
+      {ask !== undefined && <span style={{ color: "var(--terminal-buy)" }}>Ask {ask === null ? "—" : format(ask)}</span>}
       {candle && <>
         <span>O <b>{format(candle.open)}</b></span>
         <span>H <b>{format(candle.high)}</b></span>

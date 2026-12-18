@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Candle } from "@/src/types/market";
+import { dayPreview, type DayPreview } from "../market-watch/quotePreview";
 import "../terminal.css";
 
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
@@ -9,13 +11,22 @@ import TopBar from "../topbar/TopBar";
 import type { AccountDetail } from "../topbar/accountDetails";
 import { applyAccountUpdate } from "../topbar/accountDetails";
 import MarketWatch from "../market-watch/MarketWatch";
+import { useMarketCategory } from "../market-watch/marketCategories";
 import EconomicCalendar from "../calendar/EconomicCalendar";
+import { usePriceAlerts } from "../alerts/usePriceAlerts";
+import PriceAlertsPanel, { AlertNotice } from "../alerts/PriceAlertsPanel";
+import { ChartAlertsContext } from "../alerts/ChartAlerts";
+import { priceUnits } from "../alerts/priceAlerts";
 import ChartArea from "@/src/components/trading-view/ChartArea";
 import { useOrderDraft } from "../order-panel/useOrderDraft";
 import OrderPanel from "../order-panel/OrderPanel";
 import type { TradeSide } from "@/src/services/api/trade/trade.types";
 import PositionsPanel from "../positions/PositionsPanel";
-import SettingsBar from "../settings-bar/SettingsBar";
+import SettingsBar, { TerminalShortcuts } from "../settings-bar/SettingsBar";
+import SettingsPanel from "../settings/SettingsPanel";
+import { SettingsContext, useTerminalSettings } from "../settings/useTerminalSettings";
+import { ScriptWorkspace } from "../scripts/ScriptWorkspace";
+import ScriptPanel from "../scripts/ScriptPanel";
 import type { TerminalTab } from "../settings-bar/SettingsBar";
 import BottomBar from "../bottom-bar/BottomBar";
 import { useTradeActions } from "../hooks/useTradeActions";
@@ -25,10 +36,8 @@ import { useMarketSymbols } from "../hooks/useMarketSymbols";
 import { useTheme } from "../hooks/useTheme";
 import { useTopbarInstruments } from "../topbar/useTopbarInstruments";
 
-const TAB_LABELS: Partial<Record<TerminalTab, string>> = {
-  alarm: "Alarm",
-  settings: "Settings",
-};
+const instrumentsWidth = "260px";
+const sideWidths = { calendar: 448, alarm: 364, scripts: 364, settings: 287 };
 
 export default function TerminalGrid({
   accountId,
@@ -38,9 +47,15 @@ export default function TerminalGrid({
   accountDetails: AccountDetail[];
 }) {
   const [activeTab, setActiveTab] = useState<TerminalTab>("market-watch");
-  const [category, setCategory] = useState("favorite");
+  const [category, setCategory] = useMarketCategory(accountId);
   const marketPanel = usePanelRef();
-  const marketWidth = useRef("26%");
+  const terminal = useRef<HTMLDivElement>(null);
+  const marketWidth = useRef(instrumentsWidth);
+  const [previews, setPreviews] = useState<Record<string, DayPreview>>({});
+  const onChartHistory = useCallback((symbol: string, candles: Candle[]) => {
+    const preview = dayPreview(candles);
+    if (preview) setPreviews(current => ({ ...current, [symbol]: preview }));
+  }, []);
   const [marketCollapsed, setMarketCollapsed] = useState(false);
   const portfolioPanel = usePanelRef();
   const [orderHidden, setOrderHidden] = useState(() => window.matchMedia("(max-width: 940px)").matches);
@@ -62,7 +77,7 @@ export default function TerminalGrid({
       // Wait for the horizontal group to measure its desktop width.
       if (!mobile.matches) {
         resizeFrame = requestAnimationFrame(() => {
-          resizeFrame = requestAnimationFrame(() => marketPanel.current?.resize("26%"));
+          resizeFrame = requestAnimationFrame(() => marketPanel.current?.resize(marketWidth.current));
         });
       }
     };
@@ -83,26 +98,28 @@ export default function TerminalGrid({
   const topbarInstruments = useTopbarInstruments(market.symbols, quotes, accountId);
   const { activeSymbol } = topbarInstruments;
   const displaySymbol = market.symbols.find(({ symbol }) => symbol === activeSymbol)?.displaySymbol ?? activeSymbol;
+  const alerts = usePriceAlerts(accountId, quotes, activeSymbol, displaySymbol);
+  const settings = useTerminalSettings(accountId, alerts.notice, subscribeToTrades);
   const details = accountUpdate ? applyAccountUpdate(accountDetails, accountUpdate) : accountDetails;
 
   function showTab(tab: TerminalTab) {
     const panel = marketPanel.current;
-    if (tab === "calendar" && activeTab === tab && marketVisible) {
-      hideMarket();
-      return;
-    }
+    alerts.setDraft(null);
+    if (tab === "alarm") alerts.setHistoryOpen(false);
     setActiveTab(tab);
     setMobileMarket(isMobile);
     if (window.matchMedia("(max-width: 940px)").matches) setOrderHidden(true);
-    if (!isMobile && panel && tab === "calendar") {
-      if (activeTab !== "calendar" && !panel.isCollapsed()) marketWidth.current = panel.getSize().asPercentage + "%";
-      panel.resize(Math.max(260, Math.min(448, Math.round(window.innerWidth * 0.34))) + "px");
-    } else if (!isMobile && activeTab === "calendar") {
+    const wasSidePanel = activeTab !== "market-watch";
+    if (!isMobile && panel && tab !== "market-watch") {
+      if (!wasSidePanel && !panel.isCollapsed()) marketWidth.current = panel.getSize().asPercentage + "%";
+      panel.resize(Math.max(260, Math.min(sideWidths[tab], Math.round(window.innerWidth * 0.34))) + "px");
+    } else if (!isMobile && wasSidePanel) {
       panel?.resize(marketWidth.current);
     } else panel?.expand();
   }
 
   function hideMarket() {
+    alerts.setDraft(null);
     setMobileMarket(false);
     if (!window.matchMedia("(max-width: 700px)").matches) marketPanel.current?.collapse();
   }
@@ -138,7 +155,9 @@ export default function TerminalGrid({
   const order = useOrderDraft(activeSymbol, quotes, estimateAccount, trades.openFeedback);
 
   return (
-    <div className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={mobileMarket}>
+    <SettingsContext.Provider value={settings}>
+    <div ref={terminal} className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={mobileMarket}
+      data-editor-open={marketVisible && (activeTab === "scripts" || activeTab === "settings")}>
       <div className="topbar">
         <TopBar
           accountDetails={details}
@@ -156,28 +175,45 @@ export default function TerminalGrid({
       <div className="settings-bar">
         <SettingsBar
           activeTab={marketVisible ? activeTab : null}
-          onTabChange={showTab}
-          onFavorites={() => { setCategory("favorite"); showTab("market-watch"); }}
-          onToggleOrder={() => { setMobileMarket(false); setOrderHidden(!orderHidden); }}
-          onTogglePortfolio={togglePortfolio}
-          orderHidden={orderHidden}
-          onToggleTheme={toggleTheme}
+          onTabChange={tab => tab === activeTab && marketVisible ? hideMarket() : showTab(tab)}
         />
       </div>
+      <AlertNotice alerts={alerts} onHistory={() => {
+        showTab("alarm");
+        alerts.setHistoryOpen(true);
+        alerts.dismiss();
+      }} />
+      <ChartAlertsContext.Provider value={{
+        alerts,
+        showDraft: activeTab === "alarm" && marketVisible && !alerts.historyOpen,
+        openPanel: () => showTab("alarm"),
+        createAt: price => {
+          showTab("alarm");
+          alerts.begin(Number(price.toFixed(priceUnits(activeSymbol).precision)));
+        },
+      }}>
+      <ScriptWorkspace accountId={accountId} symbol={activeSymbol} showPanel={() => showTab("scripts")}>
       <div className="market-chart-wrapper">
-        <Group orientation="horizontal" className="market-chart-panels">
+        <Group orientation="horizontal" className="market-chart-panels" disabled={isMobile}>
           <Panel
             panelRef={marketPanel}
-            defaultSize="26%"
-            minSize="260px"
-            maxSize="448px"
-            onResize={({ inPixels }) => setMarketCollapsed(inPixels === 0)}
+            defaultSize={instrumentsWidth}
+            minSize={instrumentsWidth}
+            maxSize="760px"
+            onResize={({ inPixels }) => {
+              setMarketCollapsed(inPixels === 0);
+              terminal.current?.style.setProperty("--market-width", inPixels + "px");
+            }}
             collapsible
             collapsedSize={0}
           >
             <div className="market-watch">
               {activeTab === "market-watch" ? (
                 <MarketWatch
+                  closed={livePositions.closed}
+                  currency={currency}
+                  positions={livePositions.positions}
+                  previews={previews}
                   category={category}
                   setCategory={setCategory}
                   onCollapse={hideMarket}
@@ -188,17 +224,21 @@ export default function TerminalGrid({
                 />
               ) : activeTab === "calendar" ? (
                 marketVisible && <EconomicCalendar theme={theme} onClose={hideMarket} />
+              ) : activeTab === "alarm" ? (
+                marketVisible && <PriceAlertsPanel alerts={alerts} symbol={activeSymbol} label={displaySymbol}
+                  quotes={quotes} onClose={hideMarket} onSymbol={topbarInstruments.setActiveSymbol} />
+              ) : activeTab === "scripts" ? (
+                marketVisible && <ScriptPanel onClose={hideMarket} />
               ) : (
-                <div className="terminal-tab-placeholder">
-                  <div className="grid justify-items-center gap-3">
-                    {TAB_LABELS[activeTab]}
-                    {activeTab === "settings" && (
-                      <button className="underline" onClick={toggleTheme}>Switch to {theme === "dark" ? "light" : "dark"} mode</button>
-                    )}
-                    <button className="underline" onClick={() => showTab("market-watch")}>Back to instruments</button>
-                    <button className="underline" onClick={hideMarket}>Close</button>
-                  </div>
-                </div>
+                marketVisible && <SettingsPanel onClose={hideMarket}>
+                    <TerminalShortcuts
+                      onFavorites={() => { setCategory("Favorites"); showTab("market-watch"); }}
+                      onToggleOrder={() => { setMobileMarket(false); setOrderHidden(!orderHidden); }}
+                      onTogglePortfolio={togglePortfolio}
+                      orderHidden={orderHidden}
+                      onToggleTheme={toggleTheme}
+                    />
+                </SettingsPanel>
               )}
             </div>
           </Panel>
@@ -212,6 +252,7 @@ export default function TerminalGrid({
                   <div className="chart-panel-content">
                     {activeSymbol ? (
                       <ChartArea
+                        onChartHistory={onChartHistory}
                         key={activeSymbol}
                         accountId={accountId}
                         symbol={activeSymbol}
@@ -252,6 +293,8 @@ export default function TerminalGrid({
           </Panel>
         </Group>
       </div>
+      </ScriptWorkspace>
+      </ChartAlertsContext.Provider>
       <div className="order-panel">
         <OrderPanel
           key={accountId}
@@ -275,5 +318,6 @@ export default function TerminalGrid({
         <BottomBar details={details} hidden={privacy.hideBalance !== false} isConnected={isTradeSocketConnected} />
       </div>
     </div>
+    </SettingsContext.Provider>
   );
 }

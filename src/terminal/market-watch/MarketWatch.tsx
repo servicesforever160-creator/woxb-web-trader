@@ -7,33 +7,44 @@ import Skeleton from "@/src/components/ui/skeleton";
 import { TooltipProvider } from "@/src/components/ui/tooltip";
 import type { MarketQuotes } from "@/src/types/market";
 import type { useMarketSymbols } from "../hooks/useMarketSymbols";
-import { PanelLeftClose, Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import type { Trade } from "@/src/services/api/trade/trade.types";
+import { symbolProfits, type DayPreview } from "./quotePreview";
 import SearchBox from "./SearchBox";
 import MarketTabs from "./MarketTabs";
+import { instrumentGroup, type MarketCategory } from "./marketCategories";
+import { getBaseSymbol } from "./symbols.data";
 import SymbolRow from "./SymbolRow";
-import QuoteTableHeader, { QUOTE_COLUMNS } from "./QuoteTableHeader";
+import QuoteTableHeader, { InstrumentOptions, useQuoteColumns } from "./QuoteTableHeader";
 
 type MarketWatchProps = {
   market: ReturnType<typeof useMarketSymbols>;
   quotes: MarketQuotes;
+  currency?: string;
+  positions: ReadonlyMap<string, Trade>;
+  closed: ReadonlyMap<string, Trade>;
+  previews: Record<string, DayPreview>;
   activeSymbol: string;
-  category: string;
-  setCategory: (value: string) => void;
+  category: MarketCategory;
+  setCategory: (value: MarketCategory) => void;
   onCollapse: () => void;
   onSelect: (symbol: string) => void;
 };
 
-export default function MarketWatch({ market, quotes, activeSymbol, onSelect, onCollapse, category, setCategory }: MarketWatchProps) {
+export default function MarketWatch({
+  market, quotes, currency, positions, closed, previews, activeSymbol, onSelect, onCollapse, category, setCategory,
+}: MarketWatchProps) {
   const [search, setSearch] = useState("");
-  const [widths, setWidths] = useState(() => QUOTE_COLUMNS.map(({ width }) => width));
+  const columns = useQuoteColumns(currency);
+  const profits = useMemo(() => symbolProfits(positions, quotes, currency), [positions, quotes, currency]);
+  const today = new Date().toISOString().slice(0, 10);
   const [rowOrder, setRowOrder] = useState<string[]>([]);
   const { symbols, favorites, loading, marketError, favoritesError, pendingFavorite, retry, toggleFavorite } = market;
 
-  const categories = [...new Set(symbols.map((symbol) => symbol.category))];
-  const activeCategory = categories.includes(category) ? category : "favorite";
   const query = search.trim().replaceAll("/", "").toUpperCase();
   const rows = useMemo(() => symbols.map((symbol) => ({
     id: `${symbol.category}:${symbol.accountSymbol}`,
+    group: instrumentGroup(symbol),
     symbol,
   })), [symbols]);
   const orderedRows = useMemo(() => {
@@ -53,56 +64,88 @@ export default function MarketWatch({ market, quotes, activeSymbol, onSelect, on
     setRowOrder(order);
   }, [orderedRows]);
 
-  const visibleRows = orderedRows.filter(({ symbol: { category, baseSymbol, accountSymbol } }) => {
-    const matchesCategory = activeCategory === "favorite"
-      ? favorites?.has(baseSymbol)
-      : category === activeCategory;
-    return matchesCategory && accountSymbol.replaceAll("/", "").toUpperCase().includes(query);
+  const ranked = category === "Most traded" || category === "Top movers";
+  const localRanking = ranked && !rows.some(row => row.group === category);
+  const scores = useMemo(() => {
+    const scores = new Map<string, number>();
+    if (!localRanking) return scores;
+    if (category === "Most traded") {
+      for (const trade of [...positions.values(), ...closed.values()]) {
+        const base = getBaseSymbol(trade.symbol);
+        scores.set(base, (scores.get(base) ?? 0) + 1);
+      }
+    } else {
+      for (const [symbol, preview] of Object.entries(previews)) {
+        if (preview.day !== today) continue;
+        const price = quotes[symbol]?.bid?.price ?? preview.closes.at(-1);
+        if (price !== undefined) scores.set(getBaseSymbol(symbol), Math.abs(price / preview.open - 1));
+      }
+    }
+    return scores;
+  }, [localRanking, category, positions, closed, previews, quotes, today]);
+  const seen = new Set<string>();
+  const visibleRows = orderedRows.filter(({ group, symbol: { baseSymbol, accountSymbol } }) => {
+    if (seen.has(accountSymbol) || !accountSymbol.replaceAll("/", "").toUpperCase().includes(query)) return false;
+    const matches = category === "All" || (category === "Favorites" ? favorites?.has(baseSymbol)
+      : localRanking ? scores.has(baseSymbol) : group === category);
+    if (matches) seen.add(accountSymbol);
+    return matches;
   });
-  const error = marketError || (activeCategory === "favorite" ? favoritesError : "");
+  if (localRanking) visibleRows.sort((a, b) =>
+    (scores.get(b.symbol.baseSymbol) ?? 0) - (scores.get(a.symbol.baseSymbol) ?? 0));
+  const error = marketError || (category === "Favorites" ? favoritesError : "");
 
   return (
     <div className="market-watch-panel">
       <div className="market-watch-header">
         <span className="market-watch-title">Instruments</span>
-        <button className="icon-button" type="button" aria-label="Collapse instruments" title="Collapse instruments" onClick={onCollapse}><PanelLeftClose size={16} /></button>
+        <InstrumentOptions columns={columns} />
+        <button className="icon-button" type="button" aria-label="Collapse instruments" title="Close instruments" onClick={onCollapse}><X size={16} /></button>
       </div>
 
-      <div className="search-wrapper">
-        <Search size={16} aria-hidden="true" />
-        <SearchBox value={search} onChange={setSearch} />
+      <div className="market-filters">
+        <div className="search-wrapper">
+          <Search size={16} aria-hidden="true" />
+          <SearchBox value={search} onChange={setSearch} />
+        </div>
+        <MarketTabs value={category} onChange={setCategory} />
       </div>
+      {localRanking && !loading && !marketError && (
+        <p className="market-ranking-source">
+          {category === "Most traded" ? "Your open trades and trades closed this session" : "By absolute 1D change for loaded charts"}
+        </p>
+      )}
 
-      <div className="market-tabs">
-        <MarketTabs categories={categories} value={activeCategory} onChange={setCategory} />
-      </div>
-
-      <div className="symbol-list" aria-busy={loading}>
+      <div className="symbol-list" aria-busy={loading} key={category}>
         <DndProvider backend={HTML5Backend}>
           <TooltipProvider delay={250}>
-            <table className="quote-table" aria-label="Market Watch quotes" style={{ minWidth: widths.reduce((sum, width) => sum + width, 0) }}>
+            <table className="quote-table" aria-label="Market Watch quotes">
               <colgroup>
-                {QUOTE_COLUMNS.map(({ label }, index) => <col key={label} style={{ width: widths[index] }} />)}
+                {columns.visible.map(({ id, width, resized }) => (
+                  <col key={id} data-column={id} data-resized={resized} style={{ width }} />
+                ))}
               </colgroup>
-              <QuoteTableHeader widths={widths} onResize={setWidths} />
+              <QuoteTableHeader columns={columns} />
               <tbody>
                 {loading ? (
                   Array.from({ length: 5 }, (_, index) => (
                     <tr className="symbol-row" key={index}>
-                      {QUOTE_COLUMNS.map(({ label }) => (
+                      {columns.visible.map(({ label }) => (
                         <td key={label}><Skeleton className="h-4 w-4/5" /></td>
                       ))}
                     </tr>
                   ))
                 ) : error || !visibleRows.length ? (
                   <tr>
-                    <td colSpan={QUOTE_COLUMNS.length} className="market-empty-state">
-                      {error ? (
-                        <div role="status">
-                          <p>{error}</p>
-                          <Button variant="unstyled" type="button" className="mt-2 underline" onClick={retry}>Retry</Button>
-                        </div>
-                      ) : activeCategory === "favorite" && !query ? "No favorite symbols yet." : "No symbols found."}
+                    <td colSpan={columns.visible.length} className="market-empty-state">
+                      <div className="market-empty-content">
+                        {error ? (
+                          <div role="status">
+                            <p>{error}</p>
+                            <Button variant="unstyled" type="button" className="mt-2 underline" onClick={retry}>Retry</Button>
+                          </div>
+                        ) : category === "Favorites" && !query ? "No favorite symbols yet." : "No symbols found."}
+                      </div>
                     </td>
                   </tr>
                 ) : visibleRows.map(({ id, symbol }, index) => (
@@ -112,6 +155,9 @@ export default function MarketWatch({ market, quotes, activeSymbol, onSelect, on
                     rowIndex={index}
                     symbol={symbol}
                     quote={quotes[symbol.symbol]}
+                    columns={columns.visible}
+                    preview={previews[symbol.symbol]?.day === today ? previews[symbol.symbol] : undefined}
+                    profit={profits.get(symbol.symbol)}
                     active={activeSymbol === symbol.symbol}
                     favorite={favorites?.has(symbol.baseSymbol) ?? false}
                     favoriteDisabled={!favorites || pendingFavorite !== undefined}

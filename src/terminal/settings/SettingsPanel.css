@@ -1,0 +1,114 @@
+.terminal-settings {
+  --settings-accent: #6c8798;
+  --settings-caption: #69777f;
+  --settings-border: #e0e4e6;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--terminal-card);
+  color: var(--terminal-text);
+  font: 14px/20px Arial, sans-serif;
+}
+.dark .terminal-settings {
+  --settings-accent: #799aae;
+  --settings-caption: var(--terminal-muted-text);
+  --settings-border: var(--terminal-divider);
+}
+.terminal-settings header, .terminal-settings h3, .settings-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.terminal-settings header { flex: 0 0 48px; padding-inline: 16px; }
+.terminal-settings h2, .terminal-settings h3, .settings-choice, .terminal-settings p {
+  font: 12px/16px Arial, sans-serif;
+  letter-spacing: .02em;
+  color: var(--settings-caption);
+}
+.terminal-settings h2 { text-transform: uppercase; }
+.terminal-settings h3 { font-weight: 500; }
+.terminal-settings h3 button { display: grid; place-items: center; height: 16px; }
+.terminal-settings p { margin: 7px 0; }
+.terminal-settings .settings-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 16px 20px;
+  scrollbar-gutter: stable;
+  scrollbar-color: #92a6b3 var(--terminal-muted);
+  overscroll-behavior: contain;
+}
+.settings-switch, .terminal-settings fieldset label {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.settings-switch span {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 32px;
+  height: 20px;
+  border-radius: 12px;
+  border: 1px solid var(--settings-border);
+  padding: 1px;
+}
+.settings-switch span::before {
+  content: "";
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--settings-accent);
+  transition: transform .14s;
+}
+.settings-switch[aria-checked=true] span { background: var(--settings-accent); border-color: var(--settings-accent); }
+.settings-switch[aria-checked=true] span::before { transform: translateX(12px); background: white; }
+.settings-scroll > section + section { margin-top: 20px; }
+.settings-choice { display: grid; gap: 8px; margin-top: 24px; }
+.settings-scroll section .settings-choice {
+  margin: 10px 0 8px;
+  gap: 14px;
+  font: inherit;
+  color: inherit;
+  letter-spacing: normal;
+}
+.settings-choice span { position: relative; }
+.settings-choice select {
+  height: 40px;
+  width: 100%;
+  appearance: none;
+  border: 1px solid var(--settings-border);
+  background: var(--terminal-card);
+  color: var(--terminal-text);
+  font: 14px Arial, sans-serif;
+  padding: 0 32px 0 11px;
+  border-radius: 4px;
+}
+.settings-choice svg { position: absolute; right: 12px; top: 13px; pointer-events: none; }
+.settings-choice select:hover, .settings-switch:hover span { border-color: var(--settings-accent); }
+.terminal-settings fieldset { border: 0; padding-left: 16px; min-width: 0; }
+.terminal-settings fieldset:disabled { opacity: .45; }
+.terminal-settings fieldset label { position: relative; gap: 12px; cursor: pointer; }
+.terminal-settings fieldset input {
+  cursor: inherit;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid var(--settings-border);
+}
+.terminal-settings fieldset input:checked { background: var(--settings-accent); border-color: var(--settings-accent); }
+.terminal-settings fieldset svg { display: none; pointer-events: none; position: absolute; left: 4px; color: white; }
+.terminal-settings fieldset input:checked + svg { display: block; }
+.terminal-settings details { margin-top: 22px; }
+.terminal-settings summary { cursor: pointer; }
+.terminal-settings .settings-reset {
+  background: var(--terminal-muted);
+  width: 100%;
+  border-radius: 4px;
+  margin-top: 20px;
+  padding: 10px;
+}

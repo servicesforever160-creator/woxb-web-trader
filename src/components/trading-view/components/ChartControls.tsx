@@ -4,8 +4,9 @@ import { CHART_TYPES } from "../constants/chart";
 import type { ChartSettings } from "../types/chart";
 import IndicatorPicker from "./IndicatorPicker";
 
-export default function ChartControls({ settings, onChange }: {
+export default function ChartControls({ settings, onChange, onOpenScript }: {
   settings: ChartSettings;
+  onOpenScript: (id?: string) => void;
   onChange: (settings: ChartSettings) => void;
 }) {
   return (
@@ -23,7 +24,7 @@ export default function ChartControls({ settings, onChange }: {
         </SelectContent>
       </Select>
 
-      <IndicatorPicker settings={settings} onChange={onChange} />
+      <IndicatorPicker settings={settings} onChange={onChange} onOpenScript={onOpenScript} />
     </div>
   );
 }

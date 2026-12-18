@@ -27,8 +27,11 @@ import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types
 import type { ChartNavigation } from "./utils/chartNavigation";
 import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 import { useChartPreference } from "./useChartStorage";
+import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
+import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 
 type ChartAreaProps = {
+  onChartHistory: (symbol: string, candles: Candle[]) => void;
   accountId?: string;
   symbol: string;
   displaySymbol: string;
@@ -43,6 +46,7 @@ type ChartAreaProps = {
 };
 
 export default function ChartArea({
+  onChartHistory,
   accountId,
   symbol,
   displaySymbol,
@@ -63,6 +67,7 @@ export default function ChartArea({
 
   return (
     <ChartSession
+      onChartHistory={onChartHistory}
       key={drawingKey}
       drawingKey={drawingKey}
       symbol={symbol}
@@ -84,6 +89,7 @@ export default function ChartArea({
 }
 
 function ChartSession({
+  onChartHistory,
   drawingKey,
   symbol,
   displaySymbol,
@@ -108,6 +114,12 @@ function ChartSession({
 }) {
   const chart = useRef<ChartHandle>(null);
   const [expanded, setExpanded] = useState(false);
+  const scripts = useScripts();
+  const { prefs, update } = usePreferences();
+  function openScript(id?: string) {
+    setExpanded(false);
+    scripts.open(id);
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showPrices, setShowPrices] = useState(true);
   const [showRanges, setShowRanges] = useState(false);
@@ -130,6 +142,9 @@ function ChartSession({
   }, [expanded]);
 
   const [history, setHistory] = useState<ChartHistory>();
+  useEffect(() => {
+    if (history && "candles" in history) onChartHistory(symbol, history.candles);
+  }, [history, symbol, onChartHistory]);
   const [liveCandles, setLiveCandles] = useState<LiveCandle[]>([]);
   const [pageError, setPageError] = useState("");
   const requestRef = useRef<AbortController | null>(null);
@@ -321,7 +336,7 @@ function ChartSession({
               ))}
             </SelectContent>
           </Select>
-          <ChartControls settings={settings} onChange={changeSettings} />
+          <ChartControls settings={settings} onChange={changeSettings} onOpenScript={openScript} />
           <button className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
             onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></button>
           <button className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!past.length}
@@ -356,6 +371,9 @@ function ChartSession({
           )}
           <button className="icon-button" title="Expand or restore chart" aria-label="Expand or restore chart"
             aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize /> : <Maximize />}</button>
+        <button type="button" className="chart-source" aria-label="Switch chart price source"
+          title={prefs.source === "Ask" ? "Live Ask line. Candles use Bid." : "Bid price"}
+          onClick={() => update({ source: prefs.source === "Bid" ? "Ask" : "Bid" })}>{prefs.source}</button>
           <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
             <PopoverTrigger className="icon-button" title="Chart settings" aria-label="Chart settings"><Settings /></PopoverTrigger>
             <PopoverContent align="end" className="w-56 text-sm">
@@ -367,7 +385,10 @@ function ChartSession({
                 <input type="checkbox" checked={showRanges} onChange={() => setShowRanges(!showRanges)} />
                 Show time ranges
               </label>
-              <button className="text-left underline" onClick={() => changeSettings(DEFAULT_CHART_SETTINGS)}>Reset chart and indicators</button>
+              <button className="text-left underline" onClick={() => {
+                if (scripts.applied.length) scripts.remove();
+                changeSettings(DEFAULT_CHART_SETTINGS);
+              }}>Reset chart and indicators</button>
             </PopoverContent>
           </Popover>
       </div>
@@ -375,6 +396,7 @@ function ChartSession({
       <div className="chart-body">
         <TradingChart
           ref={chart}
+          onOpenScript={openScript}
           drawingKey={drawingKey}
           intervalSeconds={intervalSeconds}
           symbol={symbol}
@@ -391,7 +413,9 @@ function ChartSession({
           onChangeProtection={onChangeProtection}
           onLoadOlder={loadOlder}
         >
-          <ChartHeader symbol={displaySymbol} timeframe={TIMEFRAMES[interval].label} candle={showPrices ? latest : undefined} />
+          <ChartHeader symbol={displaySymbol} timeframe={TIMEFRAMES[interval].label} candle={showPrices ? latest : undefined}
+            signal={prefs.signals ? quotes[symbol]?.bid?.direction ?? "waiting" : undefined}
+            ask={prefs.source === "Ask" ? quotes[symbol]?.ask?.price ?? null : undefined} />
           {status && (
             <div className="chart-status" role="status">
               {status}

@@ -17,14 +17,15 @@ import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import ProtectionInput from "./ProtectionInput";
 import { defaultVolume, type OrderDraft } from "./useOrderDraft";
 
-const orderForms = ["Regular form", "One-click form", "Risk calculator form"] as const;
+import { orderForms } from "../settings/preferences";
+import { usePreferences } from "../settings/useTerminalSettings";
 
 function OrderFormSelect() {
-  const [form, setForm] = useState<(typeof orderForms)[number]>(orderForms[0]);
+  const { prefs: { form }, update } = usePreferences();
 
   return (
     <div className="order-form-picker">
-      <Select value={form} onValueChange={(value) => { if (value) setForm(value); }}>
+      <Select value={form} onValueChange={(value) => { if (value) update({ form: value }); }}>
         <SelectTrigger type="button" aria-label="Order form">
           <SelectValue />
         </SelectTrigger>

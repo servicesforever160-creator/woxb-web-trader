@@ -5,6 +5,8 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/src/compone
 import { CHART_RANGES, getChartRange } from "../utils/chartNavigation";
 import type { ChartNavigation } from "../utils/chartNavigation";
 import GoToRange from "./GoToRange";
+import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
+import { chartDate, zoneLabel } from "@/src/terminal/settings/preferences";
 
 export default function ChartFooter({ latest, loading, message, onNavigate, onCancel }: {
   latest?: number;
@@ -65,15 +67,16 @@ export default function ChartFooter({ latest, loading, message, onNavigate, onCa
 }
 
 function ChartClock() {
+  const { prefs: { offset } } = usePreferences();
   const [time, setTime] = useState("");
 
   useEffect(() => {
-    const update = () => setTime(new Date().toISOString().slice(11, 19));
+    const update = () => setTime(chartDate(Date.now(), offset).slice(11, 19));
     update();
     const timer = window.setInterval(update, 1000);
 
     return () => window.clearInterval(timer);
-  }, []);
+  }, [offset]);
 
-  return <span className="chart-clock">{time && `${time} UTC`}</span>;
+  return <span className="chart-clock">{time && `${time} ${zoneLabel(offset)}`}</span>;
 }

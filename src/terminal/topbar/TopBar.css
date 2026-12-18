@@ -228,11 +228,11 @@
   flex-shrink: 0;
 }
 .ticker-card .instrument-icon { --icon-size: 24px; }
-:is(.ticker-card, .order-header) :is(.instrument-flags, .metal-pair) {
+:is(.ticker-card, .order-header, .symbol-info) :is(.instrument-flags, .metal-pair) {
   position: relative;
   width: var(--icon-size);
 }
-:is(.ticker-card, .order-header) :is(.instrument-flags, .metal-pair) > * {
+:is(.ticker-card, .order-header, .symbol-info) :is(.instrument-flags, .metal-pair) > * {
   position: absolute;
   width: 67%;
   height: 67%;
@@ -240,18 +240,18 @@
   top: 0;
   right: 0;
 }
-:is(.ticker-card, .order-header) :is(.instrument-flags, .metal-pair) > :first-child {
+:is(.ticker-card, .order-header, .symbol-info) :is(.instrument-flags, .metal-pair) > :first-child {
   inset: auto auto 0 0;
   z-index: 1;
   box-shadow: 0 0 0 1px var(--terminal-card);
 }
-:is(.ticker-card, .order-header) .instrument-flags > svg:only-child { width: 100%; height: 100%; }
-:is(.ticker-card, .order-header) .metal-pair > :first-child {
+:is(.ticker-card, .order-header, .symbol-info) .instrument-flags > svg:only-child { width: 100%; height: 100%; }
+:is(.ticker-card, .order-header, .symbol-info) .metal-pair > :first-child {
   padding: 2px;
   background: #f0b84a;
   fill: #68440b;
 }
-:is(.ticker-card, .order-header) .metal-pair[data-metal="XAG"] > :first-child { background: #bfc8d0; fill: #404854; }
+:is(.ticker-card, .order-header, .symbol-info) .metal-pair[data-metal="XAG"] > :first-child { background: #bfc8d0; fill: #404854; }
 .ticker-card .asset-icon[data-asset="oil"] { background: #030303; border: 1px solid #3c4148; }
 .ticker-card .asset-icon[data-asset="oil"] svg { fill: white; width: 70%; }
 .ticker-card .asset-icon[data-asset="index"] {

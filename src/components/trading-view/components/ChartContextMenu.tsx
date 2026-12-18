@@ -1,6 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { RotateCcw } from "lucide-react";
-import { useRef, useState, type ReactElement } from "react";
+import { useContext, useRef, useState, type ReactElement } from "react";
+import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import type { Candle } from "@/src/types/market";
 import type { DrawingPoint } from "../types/chartDrawings";
@@ -29,6 +30,7 @@ type Props = {
 };
 
 export default function ChartContextMenu(props: Props) {
+  const alerts = useContext(ChartAlertsContext);
   const trigger = useRef<HTMLDivElement>(null);
   const actions = useRef<ContextMenu.Root.Actions>(null);
   const [boundary, setBoundary] = useState<Element>();
@@ -96,6 +98,10 @@ export default function ChartContextMenu(props: Props) {
             </ContextMenu.Item>
             <ContextMenu.Separator />
             <ContextMenu.Item disabled={!target} onClick={copyPrice}>Copy price {target?.price}</ContextMenu.Item>
+            {alerts && <ContextMenu.Item disabled={!target || target.point.price <= 0}
+              onClick={() => target && alerts.createAt(target.point.price)}>
+              Add price alert at {target?.price}
+            </ContextMenu.Item>}
             <ContextMenu.Item disabled={!target} onClick={paste}>Paste <kbd>Ctrl + V</kbd></ContextMenu.Item>
             <ContextMenu.Separator />
             <ContextMenu.Item disabled={!target && !cursorLocked}

@@ -21,12 +21,12 @@ function position(long = false) {
 const bar = (time, high, low, open = 100) => ({ time, high, low, open, close: 100 });
 const resolve = (drawing, ...bars) => updatePositionExits([drawing], bars, 300)[0];
 
-function layout(drawing, current) {
+function layout(drawing, current, fromX = 0) {
   const result = {
     handles: drawing.points.map((point, i) => ({ x: i ? 200 : 0, y: 150 - point.price })),
     bands: [], segments: [],
   };
-  layoutPosition(drawing, result, current, 150 - current, { fromX: 0, toX: 120 });
+  layoutPosition(drawing, result, current, 150 - current, { fromX, toX: 120 });
   return result;
 }
 
@@ -66,6 +66,32 @@ test("before a hit, partial fill follows the current price inside the drawing's 
   assert.equal(progress(92, TARGET_COLOR).points[2].y, 58);
   assert.equal(progress(102, STOP_COLOR).points[2].y, 48);
   assert.equal(resolve(position(), bar(600, 112, 79)).positionExit, undefined);
+});
+
+test("progress starts at the entry candle, leaving the earlier part of the box light", () => {
+  for (const long of [false, true]) {
+    const drawing = resolve(position(long), bar(300, 98, 96, 97), bar(600, 101, 99));
+    assert.equal(drawing.positionEntryTime, 600);
+    for (const [price, color] of [[long ? 105 : 95, TARGET_COLOR], [long ? 98 : 102, STOP_COLOR]]) {
+      const { bands, segments } = layout(drawing, price, 64);
+      const [base, fill] = bands.filter(band => band.color === color);
+      assert.deepEqual(base.points.map(p => p.x), [0, 200, 200, 0]);
+      assert.deepEqual(fill.points.map(p => p.x), [64, 200, 200, 64]);
+      assert.deepEqual(fill.points[0], segments.at(-1).a);
+      assert.equal(fill.points[2].y, 150 - price);
+    }
+  }
+});
+
+test("a later TP or SL fills to the hit level without darkening the pre-entry area", () => {
+  for (const [hit, color, price] of [[bar(900, 101, 79), TARGET_COLOR, 80], [bar(900, 112, 99), STOP_COLOR, 110]]) {
+    const drawing = resolve(position(), bar(300, 98, 96, 97), bar(600, 101, 99), hit);
+    const { bands } = layout(drawing, 100, 64);
+    const [base, fill] = bands.filter(band => band.color === color);
+    assert.equal(base.opacity, 0.2);
+    assert.deepEqual(fill.points.map(p => p.x), [64, 200, 200, 64]);
+    assert.equal(fill.points[2].y, 150 - price);
+  }
 });
 
 test("moving a level or shortening the drawing recalculates the result", () => {

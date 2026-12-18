@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Eye, EyeOff, Settings2, X } from "lucide-react";
+import { Braces, Eye, EyeOff, Settings2, X } from "lucide-react";
+import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { Button } from "@/src/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
 import { Input } from "@/src/components/ui/input";
@@ -16,14 +17,28 @@ type IndicatorLegendProps = {
   onChange: (settings: ChartSettings) => void;
 };
 
-export default function IndicatorLegend({ settings, onChange }: IndicatorLegendProps) {
-  if (!settings.indicators.length) return null;
+export default function IndicatorLegend({ settings, onChange, onOpenScript }: IndicatorLegendProps & {
+  onOpenScript: (id: string) => void;
+}) {
+  const scripts = useScripts();
+  if (!settings.indicators.length && !scripts.applied.length) return null;
 
   const hiddenIndicators = settings.hiddenIndicators ?? [];
   const macd = settings.macdInputs ?? DEFAULT_MACD_INPUTS;
 
   return (
     <ul className="chart-indicator-legend" aria-label="Applied indicators">
+      {scripts.applied.map(({ id, definition, hidden }) => (
+        <li key={id} className="chart-indicator-row">
+          <span className="truncate" data-hidden={hidden}>{definition.label}</span>
+          <Button variant="ghost" size="icon-xs" aria-label={(hidden ? "Show " : "Hide ") + definition.label}
+            onClick={() => scripts.toggle(id)}>{hidden ? <EyeOff /> : <Eye />}</Button>
+          <Button variant="ghost" size="icon-xs" aria-label={"Edit " + definition.label}
+            onClick={() => onOpenScript(id)}><Braces /></Button>
+          <Button variant="ghost" size="icon-xs" aria-label={"Remove " + definition.label}
+            onClick={() => scripts.remove(id)}><X /></Button>
+        </li>
+      ))}
       {settings.indicators.map((id) => {
         const { label, period } = INDICATORS[id];
         const length = settings.indicatorPeriods?.[id] ?? period;

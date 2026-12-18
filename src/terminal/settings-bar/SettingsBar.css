@@ -3,9 +3,10 @@
   flex-direction: column;
   align-items: center;
   height: 100%;
-  gap: 13px;
-  padding: 11px 0 6px;
+  gap: 16px;
+  padding: 15px 0 10px;
   overflow-y: auto;
+  scrollbar-width: none;
 }
 .settings-nav-icon, .terminal .icon-button {
   display: grid;
@@ -16,9 +17,20 @@
   border: 1px solid transparent;
   border-radius: 4px;
 }
-.settings-nav-icon:last-child { margin-top: auto; }
-.settings-nav-icon:hover, .terminal .icon-button:hover { background: var(--terminal-muted); color: var(--terminal-primary); }
-.settings-nav-icon[aria-pressed="true"]:not([aria-label="Toggle order panel"]) {
-  border-color: var(--terminal-divider);
-  background: var(--terminal-muted);
+.terminal .icon-button:hover { background: var(--terminal-muted); color: var(--terminal-primary); }
+.settings-nav-icon {
+  width: 32px;
+  height: 32px;
+  color: #151e23;
+}
+.settings-nav-icon:hover { background: var(--terminal-muted); }
+.settings-nav-icon:is([aria-pressed="true"], [aria-expanded="true"]) {
+  color: #455760;
+  border-color: #90a4ae;
+  background: #edf0f2;
+}
+.terminal.dark .settings-nav-icon { color: var(--terminal-text); }
+.terminal.dark .settings-nav-icon:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: #283239;
+  border-color: #637784;
 }

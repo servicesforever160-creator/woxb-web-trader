@@ -3,6 +3,7 @@ import type { Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade
 import { getBaseSymbol } from "@/src/terminal/market-watch/symbols.data";
 import type { MarketQuotes } from "@/src/types/market";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
+import type { Preferences } from "@/src/terminal/settings/preferences";
 import { protectionEstimate } from "@/src/terminal/order-panel/protectionEstimate";
 import { positionMark } from "@/src/terminal/positions/positionMark";
 import { CANDLE_COLORS } from "../constants/chart";
@@ -62,6 +63,7 @@ export function createTradeLineLayer(
   const dark = theme === "dark";
   const background = dark ? "#090f12" : "#ffffff";
   const compact = new Set<string>();
+  let alignment: Preferences["alignment"] = "Right";
   let market = "";
   let quotes: MarketQuotes = {};
   let currency: string | undefined;
@@ -96,7 +98,8 @@ export function createTradeLineLayer(
       + " lots · " + (level || mark?.estimated ? "Estimated " : "") + amount;
     const inset = Math.min(64, Math.round(paneWidth * 0.05));
     const width = Math.min(paneWidth - inset, small ? 44 : 156);
-    const x = Math.floor(paneWidth - width - inset);
+    const x = Math.floor(alignment === "Left" ? inset : alignment === "Center"
+      ? (paneWidth - width) / 2 : paneWidth - width - inset);
     if (x < 0 || width <= 0) return;
     labels.push({ line, x, y, width, title });
     ctx.save();
@@ -198,9 +201,12 @@ export function createTradeLineLayer(
   });
 
   return {
-    setPositions(symbol: string, positions: ReadonlyMap<string, Trade>, marksHidden: boolean) {
+    setPositions(symbol: string, positions: ReadonlyMap<string, Trade>, marksHidden: boolean,
+      display: Pick<Preferences, "alignment" | "levels" | "positions">) {
       market = symbol;
-      lines = getTradeLines(symbol, positions, dark);
+      alignment = display.alignment;
+      labels = [];
+      lines = getTradeLines(symbol, positions, dark).filter(line => line.level ? display.levels : display.positions);
       for (const key of compact) if (!lines.some(line => line.key === key)) compact.delete(key);
       const format = series.options().priceFormat;
       const digits = symbol.startsWith("XAU/") ? 3 : format.type === "price" ? format.precision : 5;
@@ -216,7 +222,7 @@ export function createTradeLineLayer(
         };
       });
       marks = [];
-      if (!marksHidden) {
+      if (!marksHidden && display.positions) {
         for (const trade of positions.values()) {
           if (!trade.open_time || typeof trade.symbol !== "string" || getBaseSymbol(trade.symbol) !== getBaseSymbol(symbol)) continue;
           const opened = Date.parse(trade.open_time);

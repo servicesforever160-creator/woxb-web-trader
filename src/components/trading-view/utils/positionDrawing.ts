@@ -102,22 +102,26 @@ export function layoutPosition(
   const exit = drawing.positionExit?.level;
   const mark = exit === "SL" ? points[2].price : exit === "TP" ? points[1].price : current;
   const markY = exit === "SL" ? c.y : exit === "TP" ? b.y : currentY;
-  const active = drawing.positionEntryTime !== undefined;
   const target = style.targetColor ?? TARGET_COLOR;
   const stop = style.stopColor ?? STOP_COLOR;
   const end = { x: b.x, y: a.y };
+  const clampX = (x: number) => Math.max(a.x, Math.min(end.x, x));
+  const entry = drawing.positionEntryTime !== undefined && progress
+    ? { x: clampX(progress.fromX), y: a.y } : null;
   const targetHandle = { x: a.x, y: b.y };
   const stopHandle = { x: a.x, y: c.y };
   layout.handles = [a, targetHandle, stopHandle, end];
   if (style.fill !== false) {
     const zone = (level: "TP" | "SL", limit: Point, color: string, opacity: number) => {
-      // A completed zone has the same tint as two overlapping progress layers.
-      const fill = exit === level ? 1 - (1 - opacity) ** 2 : opacity;
-      layout.bands.push({ points: [a, end, limit, { x: a.x, y: limit.y }], color, opacity: fill });
-      if (exit || !active) return;
-      if (currentY === null || (currentY - a.y) * (limit.y - a.y) <= 0) return;
-      const y = limit.y < a.y ? Math.max(limit.y, currentY) : Math.min(limit.y, currentY);
-      layout.bands.push({ points: [a, end, { x: end.x, y }, { x: a.x, y }], color, opacity });
+      // The plan spans the box. Only the part from the first entry touch earns a darker tint.
+      const full = exit === level && entry?.x === a.x;
+      layout.bands.push({
+        points: [a, end, limit, { x: a.x, y: limit.y }], color,
+        opacity: full ? 1 - (1 - opacity) ** 2 : opacity,
+      });
+      if (full || !entry || entry.x >= end.x || markY === null || (markY - a.y) * (limit.y - a.y) <= 0) return;
+      const y = limit.y < a.y ? Math.max(limit.y, markY) : Math.min(limit.y, markY);
+      layout.bands.push({ points: [entry, end, { x: end.x, y }, { x: entry.x, y }], color, opacity });
     };
     zone("TP", b, target, style.targetOpacity ?? 0.2);
     zone("SL", c, stop, style.stopOpacity ?? 0.2);
@@ -128,10 +132,9 @@ export function layoutPosition(
     { a: stopHandle, b: c, color: stop + "66", width: 1, dash: [] },
     { a, b: end, color: grey, width: 1, dash: [] },
   );
-  if (active && progress && markY !== null) {
-    const clampX = (x: number) => Math.max(a.x, Math.min(end.x, x));
+  if (entry && progress && markY !== null) {
     layout.segments.push({
-      a: { x: clampX(progress.fromX), y: a.y },
+      a: entry,
       b: { x: clampX(progress.toX), y: markY },
       color: grey, width: 1, dash: [5, 5],
     });

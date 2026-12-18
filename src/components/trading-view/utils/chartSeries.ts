@@ -3,6 +3,7 @@ import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import { CANDLE_COLORS } from "../constants/chart";
 import type { ChartCandle, ChartSettings } from "../types/chart";
 import { createIndicatorSeries } from "./indicatorSeries";
+import type { AppliedIndicator } from "@/src/terminal/scripts/ScriptWorkspace";
 
 export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candlestick">) {
   const priceFormat = primary.options().priceFormat;
@@ -16,7 +17,7 @@ export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candles
   const updateIndicators = createIndicatorSeries(chart, priceFormat);
   let previousSettings: ChartSettings | undefined;
 
-  return (candles: ChartCandle[], settings: ChartSettings) => {
+  return (candles: ChartCandle[], settings: ChartSettings, scripts: AppliedIndicator[]) => {
     if (previousSettings !== settings) {
       const showCandles = settings.type === "candles";
       const colors = showCandles ? CANDLE_COLORS : {
@@ -35,6 +36,6 @@ export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candles
     if (settings.type === "bars") bars.setData(candles);
     if (settings.type === "line") line.setData(candles.map(({ time, close }) => ({ time, value: close })));
 
-    updateIndicators(candles, settings);
+    updateIndicators(candles, settings, scripts);
   };
 }
