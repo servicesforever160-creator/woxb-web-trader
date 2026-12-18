@@ -9,8 +9,10 @@ import {
 } from "@/src/components/ui/select";
 import "./ChartArea.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Candle, MarketQuote, MarketTick } from "@/src/types/market";
-import type { Trade, TradeProtectionLevel, TradeSide } from "@/src/services/api/trade/trade.types";
+import type { Candle, MarketQuote, MarketQuotes, MarketTick } from "@/src/types/market";
+import type { Trade, ChangeProtection, TradeSide } from "@/src/services/api/trade/trade.types";
+import type { EstimateAccount } from "@/src/terminal/order-panel/protectionEstimate";
+import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import { orderPrices } from "@/src/terminal/order-panel/orderPrices";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
@@ -24,37 +26,53 @@ import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
 import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
 import type { ChartNavigation } from "./utils/chartNavigation";
 import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
+import { useChartPreference } from "./useChartStorage";
 
 type ChartAreaProps = {
+  accountId?: string;
   symbol: string;
   displaySymbol: string;
+  order?: OrderDraft;
   orderShortcut?: { quote?: MarketQuote; onShow: (side?: TradeSide) => void };
   theme: Theme;
+  account: EstimateAccount;
+  quotes: MarketQuotes;
   positions: ReadonlyMap<string, Trade>;
-  onChangeProtection: (id: string, level: TradeProtectionLevel, price: number) => Promise<void>;
+  onChangeProtection: ChangeProtection;
   subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
 };
 
 export default function ChartArea({
+  accountId,
   symbol,
   displaySymbol,
+  order,
   orderShortcut,
   theme,
   positions,
+  account,
+  quotes,
   onChangeProtection,
   subscribeToTicks,
 }: ChartAreaProps) {
-  const [interval, setInterval] = useState<Timeframe>("5min");
+  const scope = JSON.stringify([accountId, symbol]);
+  const [savedInterval, setInterval] = useChartPreference(`woxb.chart.interval:${scope}`, "5min");
+  const interval = Object.hasOwn(TIMEFRAMES, savedInterval) ? savedInterval as Timeframe : "5min";
+  const drawingKey = `woxb.chart.drawings.v1:${scope}:${interval}`;
   const [settings, setSettings] = useState(DEFAULT_CHART_SETTINGS);
 
   return (
     <ChartSession
-      key={`${symbol}:${interval}`}
+      key={drawingKey}
+      drawingKey={drawingKey}
       symbol={symbol}
       displaySymbol={displaySymbol}
+      order={order}
       orderShortcut={orderShortcut}
       theme={theme}
       positions={positions}
+      account={account}
+      quotes={quotes}
       onChangeProtection={onChangeProtection}
       subscribeToTicks={subscribeToTicks}
       interval={interval}
@@ -66,11 +84,15 @@ export default function ChartArea({
 }
 
 function ChartSession({
+  drawingKey,
   symbol,
   displaySymbol,
+  order,
   orderShortcut,
   theme,
   positions,
+  account,
+  quotes,
   onChangeProtection,
   interval,
   onIntervalChange,
@@ -78,6 +100,7 @@ function ChartSession({
   onSettingsChange,
   subscribeToTicks,
 }: ChartAreaProps & {
+  drawingKey: string;
   interval: Timeframe;
   onIntervalChange: (interval: Timeframe) => void;
   settings: ChartSettings;
@@ -85,6 +108,7 @@ function ChartSession({
 }) {
   const chart = useRef<ChartHandle>(null);
   const [expanded, setExpanded] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [showPrices, setShowPrices] = useState(true);
   const [showRanges, setShowRanges] = useState(false);
   const [past, setPast] = useState<ChartSettings[]>([]);
@@ -332,7 +356,7 @@ function ChartSession({
           )}
           <button className="icon-button" title="Expand or restore chart" aria-label="Expand or restore chart"
             aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize /> : <Maximize />}</button>
-          <Popover>
+          <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
             <PopoverTrigger className="icon-button" title="Chart settings" aria-label="Chart settings"><Settings /></PopoverTrigger>
             <PopoverContent align="end" className="w-56 text-sm">
               <label className="flex items-center gap-2">
@@ -351,14 +375,19 @@ function ChartSession({
       <div className="chart-body">
         <TradingChart
           ref={chart}
+          drawingKey={drawingKey}
           intervalSeconds={intervalSeconds}
           symbol={symbol}
           theme={theme}
           candles={candles}
           settings={settings}
           onSettingsChange={changeSettings}
+          order={order}
+          onOpenSettings={() => setSettingsOpen(true)}
           navigation={navigation}
           positions={positions}
+          account={account}
+          quotes={quotes}
           onChangeProtection={onChangeProtection}
           onLoadOlder={loadOlder}
         >

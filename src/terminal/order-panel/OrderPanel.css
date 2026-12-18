@@ -102,6 +102,25 @@
 }
 .order-number button:hover:not(:disabled) { background: var(--terminal-muted); color: var(--terminal-text); }
 .order-number button:disabled { opacity: .55; }
+.order-number button.clear-level { width: 20px; border: 0; font-size: 17px; }
+.protection-estimate {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  color: var(--terminal-muted-text);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.protection-estimate span { white-space: nowrap; }
+.protection-estimate span:not(:last-child)::after {
+  content: "";
+  display: inline-block;
+  border-right: 1px solid var(--terminal-divider);
+  height: 13px;
+  vertical-align: middle;
+  margin-inline: 7px;
+}
 .order-quotes {
   position: relative;
   display: grid;

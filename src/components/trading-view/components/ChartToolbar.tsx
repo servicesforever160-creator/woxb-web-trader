@@ -5,16 +5,18 @@ import { ChevronIcon } from "./ToolBarIcons";
 import { TOOL_GROUPS } from "../constants/chartToolbar";
 import { isLineTool, isProjectionTool } from "../constants/chartDrawings";
 import LineToolMenu from "./LineToolMenu";
+import CursorMenu, { type CursorSettings } from "./CursorMenu";
 import type { ToolbarAction } from "../types/chartDrawings";
 
 type ChartToolbarProps = {
+  cursor: CursorSettings;
   active: Partial<Record<ToolbarAction, boolean>>;
   locked: boolean;
   onAction: (action: ToolbarAction) => void;
   onProjectionOpen: (open: boolean) => void;
 };
 
-export default function ChartToolbar({ active, locked, onAction, onProjectionOpen }: ChartToolbarProps) {
+export default function ChartToolbar({ cursor, active, locked, onAction, onProjectionOpen }: ChartToolbarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
@@ -58,7 +60,9 @@ export default function ChartToolbar({ active, locked, onAction, onProjectionOpe
       >
         {TOOL_GROUPS.map((group, gi) => (
           <div key={gi} className="chart-tool-group flex flex-col items-center">
-            {group.items.map(({ icon, label }) => label === "Trend Line" || label === "Long Position" ? (
+            {group.items.map(({ icon, label }) => label === "Cross" ? (
+              <CursorMenu key={label} active={!!active.Cross} settings={cursor} />
+            ) : label === "Trend Line" || label === "Long Position" ? (
               <LineToolMenu key={label} projection={label === "Long Position"}
                 onOpenChange={label === "Long Position" ? onProjectionOpen : undefined}
                 active={Object.keys(active).some(label === "Long Position" ? isProjectionTool : isLineTool)} onSelect={onAction} />

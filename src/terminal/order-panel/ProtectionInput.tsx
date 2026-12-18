@@ -1,27 +1,35 @@
-import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { InfoTooltip } from "@/src/components/ui/info-tooltip";
 import type { TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import NumberStepper from "./NumberStepper";
+import { direction, type OrderDraft } from "./useOrderDraft";
 
-export type ProtectionUnit = "pips" | "price";
+type ProtectionFields = Pick<OrderDraft, "side" | "entry" | "reference" | "pipSize" | "precision" |
+  "take_profit" | "stop_loss" | "setLevel" | "errorFor" | "priceAt" | "estimate">;
 
-type ProtectionInputProps = {
-  level: TradeProtectionLevel;
-  label: string;
-  unit: ProtectionUnit;
-  onUnitChange: (unit: ProtectionUnit) => void;
-  priceStep: number;
-  defaultPrice: string;
-};
-
-export default function ProtectionInput({
-  level, label, unit, onUnitChange, priceStep, defaultPrice,
-}: ProtectionInputProps) {
-  const [pips, setPips] = useState("");
-  const [customPrice, setCustomPrice] = useState<string>();
-  const [focusedPrice, setFocusedPrice] = useState<string>();
-  const isPrice = unit === "price";
+export default function ProtectionInput({ level, order }: { level: TradeProtectionLevel; order: ProtectionFields }) {
+  const label = level === "take_profit" ? "Take Profit" : "Stop Loss";
+  const { side, reference, pipSize, precision } = order;
+  const field = order[level];
+  const isPrice = field.unit === "price";
+  const error = side && order.errorFor(level, side);
+  const estimate = order.estimate(level);
+  const missingReference = !!field.value && (!side || order.entry === undefined);
+  const canConvert = !isPrice || !field.value || !side || order.entry === undefined ||
+    direction(side, level) * (Number(field.value) - order.entry) > 0;
+  const convert = () => {
+    const unit = isPrice ? "pips" : "price";
+    let value = "";
+    if (field.value) {
+      if (!side || order.entry === undefined || error) return;
+      const converted = isPrice
+        ? direction(side, level) * (Number(field.value) - order.entry) / pipSize
+        : order.priceAt(level, order.entry);
+      if (!converted || converted <= 0) return;
+      value = String(Number(converted.toFixed(8)));
+    }
+    order.setLevel(level, { unit, value });
+  };
 
   return (
     <div className="order-protection">
@@ -32,38 +40,35 @@ export default function ProtectionInput({
       <NumberStepper
         name={isPrice ? level : level + "_pips"}
         label={label}
-        increment={isPrice ? priceStep : 1}
-        placeholder={isPrice && customPrice === undefined ? "Waiting for quote" : "Not set"}
-        required={isPrice && customPrice === undefined}
-        value={isPrice ? customPrice ?? focusedPrice ?? defaultPrice : pips}
-        onFocus={() => {
-          if (isPrice) setFocusedPrice(defaultPrice);
-        }}
-        onBlur={() => setFocusedPrice(undefined)}
-        onValueChange={isPrice ? setCustomPrice : setPips}
-        disableStep={isPrice && !customPrice && !defaultPrice}
+        increment={isPrice ? pipSize : 1}
+        placeholder="Not set"
+        value={field.value}
+        aria-invalid={!!error}
+        stepBase={isPrice && reference ? Number(reference.toFixed(precision)) : 0}
+        onValueChange={value => order.setLevel(level, { ...field, value })}
+        disableStep={isPrice && !field.value && !reference}
       >
+        {field.value && <button type="button" aria-label={"Clear " + label} className="clear-level"
+          onClick={() => order.setLevel(level, { ...field, value: "" })}>×</button>}
         <div className="order-unit">
-          <select
-            aria-label={label + " unit"}
-            value={unit}
-            onChange={(event) => {
-              setCustomPrice(undefined);
-              setFocusedPrice(undefined);
-              onUnitChange(event.target.value === "price" ? "price" : "pips");
-            }}
-          >
+          <select aria-label={label + " unit"} value={field.unit} onChange={convert} disabled={missingReference || !!error || !canConvert}>
             <option value="price">Price</option>
             <option value="pips">Pips</option>
           </select>
           <ChevronDown size={13} aria-hidden="true" />
         </div>
       </NumberStepper>
-      {isPrice && customPrice !== undefined && (
-        <button type="button" className="text-xs underline" onClick={() => setCustomPrice(undefined)}>
-          Reset {label.toLowerCase()} to live price
-        </button>
+      {estimate && !error && (
+        <div className="protection-estimate" title={estimate.hint} aria-label={label + " estimate"}>
+          <span>{estimate.pips}</span>
+          {estimate.amount && <span>{estimate.amount}</span>}
+          {estimate.percent && <span>{estimate.percent}</span>}
+        </div>
       )}
+      {error && <p className="text-xs" role="alert">{error}</p>}
+      {missingReference && !error && <p className="text-xs" role="status">
+        {side ? "Waiting for a quote to convert units." : "Select Buy or Sell to convert units."}
+      </p>}
     </div>
   );
 }

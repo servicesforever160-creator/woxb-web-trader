@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import type { MarketQuotes } from "@/src/types/market";
 import { DEFAULT_TOPBAR_SYMBOLS, INSTRUMENTS } from "./instruments.data";
 import type { Instrument } from "./instruments.data";
@@ -9,9 +10,21 @@ const getInstrument = (symbol: string) => INSTRUMENTS.find((instrument) => instr
 export function useTopbarInstruments(
   marketSymbols: MarketSymbol[],
   quotes: MarketQuotes,
+  accountId?: string,
 ) {
-  const [symbols, setSymbols] = useState(DEFAULT_TOPBAR_SYMBOLS);
-  const [selectedSymbol, setActiveSymbol] = useState(DEFAULT_TOPBAR_SYMBOLS[0]);
+  const [selectedSymbol, selectSymbol] = useChartPreference(`woxb.chart.symbol:${accountId ?? ""}`, DEFAULT_TOPBAR_SYMBOLS[0]);
+  const [savedTabs, saveTabs] = useChartPreference(
+    `woxb.chart.tabs:${accountId ?? ""}`,
+    JSON.stringify([...new Set([...DEFAULT_TOPBAR_SYMBOLS, selectedSymbol])]),
+  );
+  const symbols = useMemo(() => {
+    try {
+      const list: unknown = JSON.parse(savedTabs);
+      return Array.isArray(list) && list.every(item => typeof item === "string") ? list : DEFAULT_TOPBAR_SYMBOLS;
+    } catch {
+      return DEFAULT_TOPBAR_SYMBOLS;
+    }
+  }, [savedTabs]);
 
   const availableInstruments = useMemo(() => {
     const available = new Map<string, Instrument>();
@@ -36,17 +49,27 @@ export function useTopbarInstruments(
     const instrument = availableInstruments.get(symbol);
     return instrument ? [instrument] : [];
   });
-  const activeSymbol = availableInstruments.has(selectedSymbol)
+  // An empty saved list means the user explicitly closed the last chart.
+  if (symbols.length && !instruments.length) {
+    const first = availableInstruments.values().next().value;
+    if (first) instruments.push(first);
+  }
+  const addedSymbols = instruments.map(instrument => instrument.symbol);
+  const activeSymbol = addedSymbols.includes(selectedSymbol)
     ? selectedSymbol
-    : instruments[0]?.symbol ?? marketSymbols[0]?.symbol ?? "";
+    : addedSymbols[0] ?? "";
 
-  const addInstrument = (instrument: Instrument) => {
-    setSymbols((currentSymbols) => (
-      currentSymbols.includes(instrument.symbol)
-        ? currentSymbols
-        : [...currentSymbols, instrument.symbol]
-    ));
-    setActiveSymbol(instrument.symbol);
+  const setActiveSymbol = (symbol: string) => {
+    if (!addedSymbols.includes(symbol)) saveTabs(JSON.stringify([...addedSymbols, symbol]));
+    selectSymbol(symbol);
+  };
+
+  const closeInstrument = (symbol: string) => {
+    const index = addedSymbols.indexOf(symbol);
+    if (index < 0) return;
+    const remaining = addedSymbols.filter(item => item !== symbol);
+    saveTabs(JSON.stringify(remaining));
+    if (symbol === activeSymbol) selectSymbol(remaining[index] ?? remaining[index - 1] ?? "");
   };
 
   return {
@@ -54,7 +77,7 @@ export function useTopbarInstruments(
     availableInstruments: [...availableInstruments.values()],
     activeSymbol,
     setActiveSymbol,
-    addInstrument,
-    addedSymbols: symbols,
+    closeInstrument,
+    addedSymbols,
   };
 }

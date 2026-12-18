@@ -1,4 +1,5 @@
 import type { Trade } from "@/src/services/api/trade/trade.types";
+import { positionMark } from "./positionMark";
 
 export type PositionTabId = "positions" | "orders" | "history" | "accountHistory";
 
@@ -32,7 +33,7 @@ function formatTradeDecimal(value: string, format = tradeDecimalFormat) {
   return value?.trim() && Number.isFinite(number) ? format.format(number) : value;
 }
 
-export function getTradeCells(tab: TradeTabId, trade: Trade): string[] {
+export function getTradeCells(tab: TradeTabId, trade: Trade, mark?: ReturnType<typeof positionMark>): string[] {
   const lots = tab === "history" ? trade.lots : formatTradeDecimal(trade.lots);
   const tradeDetails = [trade.symbol, trade.type, lots, trade.open_price];
 
@@ -50,12 +51,14 @@ export function getTradeCells(tab: TradeTabId, trade: Trade): string[] {
     ];
   }
 
+  const current = mark ?? positionMark(trade, {});
   return [
     ...tradeDetails,
-    trade.current_price ?? "-",
+    current.price > 0 && current.price !== Number(trade.current_price)
+      ? current.price.toFixed(8) : trade.current_price ?? "-",
     trade.take_profit ?? "—",
     trade.stop_loss ?? "—",
-    (Number(trade.pnl) > 0 ? "+" : "") + formatTradeDecimal(trade.pnl),
+    current.pnl,
     formatTradeDecimal(trade.risk_score ?? "-", riskScoreFormat),
   ];
 }

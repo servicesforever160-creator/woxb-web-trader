@@ -5,7 +5,7 @@ import type {
   ISeriesApi,
 } from "lightweight-charts";
 import { DRAWING_BLUE, FIB_LEVELS, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
-import { drawBands, drawLineTool, hitLine, layoutLineTool, type LineLayout } from "./lineDrawings";
+import { drawBands, drawLineTool, hitLine, layoutLineTool, nearSegment, type LineLayout } from "./lineDrawings";
 import { createCandleIndex } from "./projectionData";
 import { createRegressionCache } from "./regression";
 import type { ChartDrawing, DrawingPoint } from "../types/chartDrawings";
@@ -22,7 +22,7 @@ function drawingPrices(drawing: ChartDrawing) {
   if (drawing.style?.showCoordinates === false) return [];
   if (tool === "Ghost Feed" || tool === "Vertical Line" || tool === "Regression Trend" || tool === "Date Range"
     || tool === "Fixed Range Volume Profile" || tool === "Anchored VWAP" || tool === "Bars Pattern") return [];
-  if (isEditorTool(tool) && !drawing.selected && drawing.id >= 0 && drawing.activeAnchor === undefined
+  if (isEditorTool(tool) && !isPositionTool(tool) && !drawing.selected && drawing.id >= 0 && drawing.activeAnchor === undefined
     && tool !== "Horizontal Ray" && tool !== "Horizontal Line" && tool !== "Cross Line") return [];
   if (tool === "Fib Retracement" && points.length === 2) {
     const [first, last] = points;
@@ -92,6 +92,7 @@ export function createDrawingLayer(
   let timeViews: ISeriesPrimitiveAxisView[] = [];
   const candles = createCandleIndex();
   const layouts = new Map<number, LineLayout>();
+  const textWidths = new Map<number, number>();
   const regression = createRegressionCache(chart, series);
   const axisHighlight = (axis: "x" | "y"): IPrimitivePaneView => ({
     zOrder: () => "bottom",
@@ -146,6 +147,7 @@ export function createDrawingLayer(
         target.useMediaCoordinateSpace(({ context }) => {
           context.lineWidth = 2;
           context.font = "12px sans-serif";
+          textWidths.clear();
 
           for (const drawing of drawings) {
             if (isEditorTool(drawing.tool)) {
@@ -159,6 +161,7 @@ export function createDrawingLayer(
             context.strokeStyle = drawingColor(drawing);
             context.fillStyle = drawingColor(drawing);
             const projected = points.filter((point) => point !== null);
+            if (drawing.text) textWidths.set(drawing.id, context.measureText(drawing.text).width);
             drawDrawing(context, drawing, projected);
 
             const anchor = drawing.activeAnchor === undefined ? null : points[drawing.activeAnchor];
@@ -234,6 +237,27 @@ export function createDrawingLayer(
   return {
     render,
     candles,
+    drawingAt(x: number, y: number) {
+      return drawings.findLast(drawing => {
+        if (drawing.id < 0) return false;
+        const layout = layouts.get(drawing.id);
+        if (layout) return hitLine(layout, x, y) !== null;
+        const points = drawing.points.map(point => projectDrawingPoint(chart, series, point));
+        const [start, end] = points;
+        if (!start || isEditorTool(drawing.tool)) return false;
+        if (drawing.text) return x >= start.x - 4 && x <= start.x + (textWidths.get(drawing.id) ?? 0) + 4
+          && y >= start.y - 15 && y <= start.y + 5;
+        if (!end) return Math.hypot(x - start.x, y - start.y) <= 8;
+        if (drawing.tool === "Fib Retracement") return FIB_LEVELS.some(({ level }) => {
+          const lineY = end.y + (start.y - end.y) * level;
+          return nearSegment({ x: start.x, y: lineY }, { x: end.x, y: lineY }, x, y);
+        });
+        return points.some((point, i) => {
+          const previous = points[i - 1];
+          return point && previous && nearSegment(previous, point, x, y);
+        });
+      });
+    },
     hitTest(id: number, x: number, y: number) {
       const layout = layouts.get(id);
       return layout ? hitLine(layout, x, y) : null;

@@ -30,6 +30,13 @@ export type UpdatedTradeProtection = {
   take_profit: string | null;
 };
 
+export type ProtectionChange = { trade_id: string } & (
+  | { stop_loss: number; take_profit?: number }
+  | { stop_loss?: number; take_profit: number }
+);
+
+export type ChangeProtection = (change: ProtectionChange) => Promise<string | null>;
+
 export type CloseTradeRequest = {
   trade_id: string;
   price?: number;
@@ -50,6 +57,8 @@ export type Trade = {
   open_price: string;
   current_price?: string | null;
   stop_loss?: string | null;
+  last_stop_loss_fill?: "unfilled" | "partial";
+  last_take_profit_fill?: "unfilled" | "partial";
   take_profit?: string | null;
   open_time?: string | null;
   close_price: string | null;

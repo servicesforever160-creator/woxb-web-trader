@@ -156,6 +156,14 @@ export function layoutLineTool(
   return layout;
 }
 
+export function nearSegment(a: Point, b: Point, x: number, y: number) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1);
+  const p = mix(a, b, Math.min(1, Math.max(0, t)));
+  return Math.hypot(x - p.x, y - p.y) <= 5;
+}
+
 export function hitLine({ handles, segments, position, ghost }: LineLayout, x: number, y: number) {
   const index = handles.findIndex(p => Math.hypot(x - p.x, y - p.y) <= 8);
   if (index >= 0) return index;
@@ -165,11 +173,7 @@ export function hitLine({ handles, segments, position, ghost }: LineLayout, x: n
     if (x >= entry.x && x <= end.x && y >= Math.min(target.y, stop.y) && y <= Math.max(target.y, stop.y)) return -1;
   }
   for (const { a, b } of segments) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const t = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1);
-    const p = mix(a, b, Math.min(1, Math.max(0, t)));
-    if (Math.hypot(x - p.x, y - p.y) <= 5) return -1; // Drag the entire drawing.
+    if (nearSegment(a, b, x, y)) return -1; // Drag the entire drawing.
   }
   return null;
 }

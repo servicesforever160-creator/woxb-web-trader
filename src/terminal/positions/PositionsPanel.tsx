@@ -6,10 +6,22 @@ import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import { getTradeHistory } from "@/src/services/api/trade/get-trade-history.api";
 import type { Trade, TradePage } from "@/src/services/api/trade/trade.types";
+import type { MarketQuotes } from "@/src/types/market";
+import { positionMark } from "./positionMark";
 import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
 import "./Positions.css";
 import { EXTRA_POSITION_TABS, TRADE_COLUMNS, getTradeCells } from "./positions.data";
 import type { PositionTabId } from "./positions.data";
+
+function protectionWarning(column: string, trade: Trade) {
+  const fill = column === "TP" ? trade.last_take_profit_fill : column === "SL" ? trade.last_stop_loss_fill : undefined;
+  if (!fill) return null;
+  return (
+    <span className="protection-fill-warning" role="alert">
+      {fill === "partial" ? `Last ${column} partially filled` : `Last ${column} unfilled`}
+    </span>
+  );
+}
 
 function getCellClass(value: string, column: string) {
   if (column === "Type") {
@@ -25,6 +37,7 @@ type PositionsPanelProps = {
   accountId?: string;
   openPhase?: PendingOpenTrade["phase"];
   currency?: string;
+  quotes: MarketQuotes;
   live: ReturnType<typeof useLivePositions>;
   busy: boolean;
   onClose: (tradeId: string) => Promise<{ success: boolean; message: string }>;
@@ -43,7 +56,7 @@ type TradeLoad = {
   error?: string;
 };
 
-function TradeTable({ tab, accountId, live, busy, onClose, currency, showRisk }: TradeTableProps) {
+function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, showRisk }: TradeTableProps) {
   const [requestedPage, setPage] = useState(1);
   const [loaded, setLoaded] = useState<TradeLoad>();
   const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
@@ -127,30 +140,35 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, showRisk }:
           <tr>{columns.map((column) => <th key={column} scope="col" data-column={column}>{headings[column] ?? column}</th>)}</tr>
         </thead>
         <tbody>
-          {trades.map((trade) => (
-            <tr key={trade.id}>
-              {getTradeCells(tab, trade).map((value, index) => (
-                <td key={columns[index]} data-column={columns[index]} className={getCellClass(value, columns[index])}>
-                  {columns[index] === "Symbol"
-                    ? <span className="trade-symbol"><InstrumentIcon symbol={trade.symbol} />{value}</span>
-                    : value}
-                </td>
-              ))}
-              {tab === "positions" && (
-                <td>
-                  <Button variant="unstyled"
-                    type="button"
-                    className="table-action"
-                    disabled={busy}
-                    aria-label={`Close trade ${trade.order_number}`}
-                    onClick={() => void closePosition(trade)}
-                  >
-                    <CircleX size={16} />
-                  </Button>
-                </td>
-              )}
-            </tr>
-          ))}
+          {trades.map((trade) => {
+            const mark = tab === "positions" ? positionMark(trade, quotes, currency) : undefined;
+            return (
+              <tr key={trade.id}>
+                {getTradeCells(tab, trade, mark).map((value, index) => (
+                  <td key={columns[index]} data-column={columns[index]} className={getCellClass(value, columns[index])}
+                    title={columns[index] === "P/L" && mark?.estimated ? "Estimated from the latest quote" : undefined}>
+                    {columns[index] === "Symbol"
+                      ? <span className="trade-symbol"><InstrumentIcon symbol={trade.symbol} />{value}</span>
+                      : value}
+                    {protectionWarning(columns[index], trade)}
+                  </td>
+                ))}
+                {tab === "positions" && (
+                  <td>
+                    <Button variant="unstyled"
+                      type="button"
+                      className="table-action"
+                      disabled={busy}
+                      aria-label={`Close trade ${trade.order_number}`}
+                      onClick={() => void closePosition(trade)}
+                    >
+                      <CircleX size={16} />
+                    </Button>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
           {trades.length === 0 && (
             <tr>
               <td className="positions-empty" colSpan={columns.length}>

@@ -5,14 +5,15 @@ type NumberStepperProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   increment: number;
   disableStep?: boolean;
+  stepBase?: number;
   value: string;
   onValueChange: (value: string) => void;
   children?: ReactNode;
 };
 
-export default function NumberStepper({ label, increment, disableStep, children, value, onValueChange, ...input }: NumberStepperProps) {
+export default function NumberStepper({ label, increment, disableStep, stepBase = 0, children, value, onValueChange, ...input }: NumberStepperProps) {
   function adjust(direction: number) {
-    const next = Number((Number(value) + direction * increment).toFixed(8));
+    const next = Number(((value ? Number(value) : stepBase) + direction * increment).toFixed(8));
     if (next > 0) onValueChange(String(next));
   }
   const disabled = input.disabled || disableStep;

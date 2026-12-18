@@ -17,6 +17,10 @@ export function createCandleIndex() {
       if (first < 0 || last < 0) return [];
       return bars.slice(Math.min(first, last), Math.max(first, last) + 1);
     },
+    positionBar(end: DrawingPoint) {
+      const last = Math.min(index(end) + Math.round(end.barOffset), bars.length - 1);
+      return bars[last];
+    },
     recent: () => bars.slice(-32),
     last: () => bars.at(-1),
   };

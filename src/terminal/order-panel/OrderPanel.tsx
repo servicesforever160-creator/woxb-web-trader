@@ -10,15 +10,14 @@ import NumberStepper from "./NumberStepper";
 import { orderPrices } from "./orderPrices";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import type { OpenTradeRequest, TradeSide } from "@/src/services/api/trade/trade.types";
+import type { OpenTradeRequest } from "@/src/services/api/trade/trade.types";
 import type { MarketQuote } from "@/src/types/market";
 import { loadOpenTrade, readOpenTradeBody } from "../utils/openTradeSubmission";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import ProtectionInput from "./ProtectionInput";
-import type { ProtectionUnit } from "./ProtectionInput";
+import { defaultVolume, type OrderDraft } from "./useOrderDraft";
 
 const orderForms = ["Regular form", "One-click form", "Risk calculator form"] as const;
-const defaultVolume = "0.10";
 
 function OrderFormSelect() {
   const [form, setForm] = useState<(typeof orderForms)[number]>(orderForms[0]);
@@ -49,8 +48,7 @@ type OrderPanelProps = {
   symbol: string;
   displaySymbol: string;
   quote?: MarketQuote;
-  selectedSide?: TradeSide;
-  onSideChange: (side?: TradeSide) => void;
+  order: OrderDraft;
   leverage?: string;
   hideBalance: boolean;
   busy: boolean;
@@ -64,11 +62,6 @@ type OrderPanelProps = {
 function readOptionalLevel(values: FormData, name: string) {
   const value = values.get(name);
   return typeof value === "string" && value !== "" ? Number(value) : undefined;
-}
-
-function getPipSize(symbol: string) {
-  if (symbol.endsWith("/JPY") || /^(BTC|XAU)\//.test(symbol)) return 0.01;
-  return 0.0001;
 }
 
 function OriginalOrderStatus({ accountId }: { accountId?: string }) {
@@ -91,8 +84,7 @@ export default function OrderPanel({
   symbol,
   displaySymbol,
   quote,
-  selectedSide,
-  onSideChange,
+  order,
   leverage,
   hideBalance,
   busy,
@@ -103,34 +95,13 @@ export default function OrderPanel({
   onRetryOpen,
 }: OrderPanelProps) {
   const [validationError, setValidationError] = useState("");
-  const [stopLossUnit, setStopLossUnit] = useState<ProtectionUnit>("pips");
-  const [takeProfitUnit, setTakeProfitUnit] = useState<ProtectionUnit>("pips");
-  const [draft, setDraft] = useState(0);
-  const [volume, setVolume] = useState(defaultVolume);
+  const { side: confirmationSide, volume, setVolume } = order;
+  const stopLossUnit = order.stop_loss.unit;
+  const takeProfitUnit = order.take_profit.unit;
   const prices = orderPrices(quote);
   const [base] = symbol.split("/");
-  const executionPending = openPhase === "pending";
-  const usesPrice = stopLossUnit === "price" || takeProfitUnit === "price";
-  const priceSide = selectedSide ?? "Buy";
-  const confirmationSide = usesPrice ? priceSide : selectedSide;
-  const openingQuote = priceSide === "Buy"
-    ? quote?.ask?.price ?? quote?.bid?.price
-    : quote?.bid?.price ?? quote?.ask?.price;
-  const pipSize = getPipSize(symbol);
-
-  function defaultLevel(direction: number) {
-    if (openingQuote === undefined) return "";
-    const price = openingQuote + direction * (priceSide === "Buy" ? pipSize : -pipSize);
-    return price > 0 ? Number(price.toFixed(8)).toString() : "";
-  }
-
-  function cancelDraft() {
-    onSideChange(undefined);
-    setStopLossUnit("pips");
-    setTakeProfitUnit("pips");
-    setValidationError("");
-    setDraft((current) => current + 1);
-  }
+  const executionPending = !!openPhase;
+  const invalid = confirmationSide && (order.errorFor("stop_loss", confirmationSide) || order.errorFor("take_profit", confirmationSide));
 
   function submitTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,8 +112,13 @@ export default function OrderPanel({
 
     const side = submitter.value;
     if (side !== "Buy" && side !== "Sell") return;
-    if (confirmationSide && side !== confirmationSide) return;
+    if (side !== confirmationSide) return;
 
+    const levelError = order.errorFor("stop_loss", side) || order.errorFor("take_profit", side);
+    if (levelError) {
+      setValidationError(levelError);
+      return;
+    }
     const values = new FormData(event.currentTarget);
     const lots = Number(values.get("lots"));
     const stopLoss = readOptionalLevel(values, stopLossUnit === "price" ? "stop_loss" : "stop_loss_pips");
@@ -181,7 +157,10 @@ export default function OrderPanel({
         <OrderFormSelect />
         <fieldset disabled={executionPending || !accountId || !symbol}>
           <BuySellPanel prices={prices} selectedSide={confirmationSide}
-            currency={symbol.split("/")[1]} onSelect={onSideChange} />
+            currency={symbol.split("/")[1]} onSelect={side => {
+              setValidationError("");
+              order.selectSide(side);
+            }} />
 
           <div className="order-types" role="group" aria-label="Order type">
             <span aria-current="true">Market</span>
@@ -194,54 +173,27 @@ export default function OrderPanel({
             </NumberStepper>
           </div>
 
-          {usesPrice && (
-            <label>
-              <span className="order-label">Order side</span>
-              <span className="order-form-mode block">
-                <select value={priceSide} onChange={(event) => onSideChange(event.target.value === "Sell" ? "Sell" : "Buy")}>
-                  <option value="Buy">Buy</option>
-                  <option value="Sell">Sell</option>
-                </select>
-                <ChevronDown size={15} aria-hidden="true" />
-              </span>
-            </label>
-          )}
-
-          <ProtectionInput
-            key={`tp:${symbol}:${draft}:${takeProfitUnit === "price" ? priceSide : ""}`}
-            level="take_profit"
-            label="Take Profit"
-            unit={takeProfitUnit}
-            onUnitChange={setTakeProfitUnit}
-            priceStep={pipSize}
-            defaultPrice={defaultLevel(1)}
-          />
-          <ProtectionInput
-            key={`sl:${symbol}:${draft}:${stopLossUnit === "price" ? priceSide : ""}`}
-            level="stop_loss"
-            label="Stop Loss"
-            unit={stopLossUnit}
-            onUnitChange={setStopLossUnit}
-            priceStep={pipSize}
-            defaultPrice={defaultLevel(-1)}
-          />
+          <ProtectionInput level="take_profit" order={order} />
+          <ProtectionInput level="stop_loss" order={order} />
 
           <div className="order-actions">
             {confirmationSide ? (
               <>
-                <Button variant="unstyled" type="submit" className="order-confirm" value={confirmationSide} disabled={busy}>
+                <Button variant="unstyled" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
                   Confirm {confirmationSide} {volume || "—"} lots
                 </Button>
-                <Button variant="unstyled" type="button" className="order-cancel" onClick={cancelDraft}>
+                <Button variant="unstyled" type="button" className="order-cancel" onClick={() => { setValidationError(""); order.cancel(); }}>
                   Cancel
                 </Button>
               </>
             ) : (
               <div className="order-direct">
-                <Button variant="unstyled" type="submit" className="order-confirm" value="Buy" disabled={busy}>
+                <Button variant="unstyled" type="button" className="order-confirm" value="Buy" disabled={busy}
+                  onClick={() => order.selectSide("Buy")}>
                   Buy {base}
                 </Button>
-                <Button variant="unstyled" type="submit" className="order-confirm" value="Sell" disabled={busy}>
+                <Button variant="unstyled" type="button" className="order-confirm" value="Sell" disabled={busy}
+                  onClick={() => order.selectSide("Sell")}>
                   Sell {base}
                 </Button>
               </div>

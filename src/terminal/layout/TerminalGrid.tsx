@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "../terminal.css";
 
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
@@ -9,7 +9,9 @@ import TopBar from "../topbar/TopBar";
 import type { AccountDetail } from "../topbar/accountDetails";
 import { applyAccountUpdate } from "../topbar/accountDetails";
 import MarketWatch from "../market-watch/MarketWatch";
+import EconomicCalendar from "../calendar/EconomicCalendar";
 import ChartArea from "@/src/components/trading-view/ChartArea";
+import { useOrderDraft } from "../order-panel/useOrderDraft";
 import OrderPanel from "../order-panel/OrderPanel";
 import type { TradeSide } from "@/src/services/api/trade/trade.types";
 import PositionsPanel from "../positions/PositionsPanel";
@@ -24,7 +26,6 @@ import { useTheme } from "../hooks/useTheme";
 import { useTopbarInstruments } from "../topbar/useTopbarInstruments";
 
 const TAB_LABELS: Partial<Record<TerminalTab, string>> = {
-  calendar: "Calendar",
   alarm: "Alarm",
   settings: "Settings",
 };
@@ -39,10 +40,13 @@ export default function TerminalGrid({
   const [activeTab, setActiveTab] = useState<TerminalTab>("market-watch");
   const [category, setCategory] = useState("favorite");
   const marketPanel = usePanelRef();
+  const marketWidth = useRef("26%");
+  const [marketCollapsed, setMarketCollapsed] = useState(false);
   const portfolioPanel = usePanelRef();
   const [orderHidden, setOrderHidden] = useState(() => window.matchMedia("(max-width: 940px)").matches);
-  const [orderSelection, setOrderSelection] = useState<{ symbol: string; side: TradeSide }>();
   const [mobileMarket, setMobileMarket] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 700px)").matches);
+  const marketVisible = isMobile ? mobileMarket : !marketCollapsed;
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 940px)");
     const adapt = () => {
@@ -52,6 +56,7 @@ export default function TerminalGrid({
     const mobile = window.matchMedia("(max-width: 700px)");
     let resizeFrame = 0;
     const restoreMarket = () => {
+      setIsMobile(mobile.matches);
       setMobileMarket(false);
       cancelAnimationFrame(resizeFrame);
       // Wait for the horizontal group to measure its desktop width.
@@ -75,16 +80,26 @@ export default function TerminalGrid({
   const market = useMarketSymbols();
   const { quotes, accountUpdate, subscribeToTicks, subscribeToTrades, isTradeSocketConnected } = useMarketSocket(market.symbols, accountId);
   const livePositions = useLivePositions(accountId, subscribeToTrades);
-  const topbarInstruments = useTopbarInstruments(market.symbols, quotes);
+  const topbarInstruments = useTopbarInstruments(market.symbols, quotes, accountId);
   const { activeSymbol } = topbarInstruments;
   const displaySymbol = market.symbols.find(({ symbol }) => symbol === activeSymbol)?.displaySymbol ?? activeSymbol;
   const details = accountUpdate ? applyAccountUpdate(accountDetails, accountUpdate) : accountDetails;
 
   function showTab(tab: TerminalTab) {
+    const panel = marketPanel.current;
+    if (tab === "calendar" && activeTab === tab && marketVisible) {
+      hideMarket();
+      return;
+    }
     setActiveTab(tab);
-    setMobileMarket(window.matchMedia("(max-width: 700px)").matches);
+    setMobileMarket(isMobile);
     if (window.matchMedia("(max-width: 940px)").matches) setOrderHidden(true);
-    marketPanel.current?.expand();
+    if (!isMobile && panel && tab === "calendar") {
+      if (activeTab !== "calendar" && !panel.isCollapsed()) marketWidth.current = panel.getSize().asPercentage + "%";
+      panel.resize(Math.max(260, Math.min(448, Math.round(window.innerWidth * 0.34))) + "px");
+    } else if (!isMobile && activeTab === "calendar") {
+      panel?.resize(marketWidth.current);
+    } else panel?.expand();
   }
 
   function hideMarket() {
@@ -92,12 +107,8 @@ export default function TerminalGrid({
     if (!window.matchMedia("(max-width: 700px)").matches) marketPanel.current?.collapse();
   }
 
-  function selectOrderSide(side?: TradeSide) {
-    setOrderSelection(side ? { symbol: activeSymbol, side } : undefined);
-  }
-
   function showOrderPanel(side?: TradeSide) {
-    if (side) selectOrderSide(side);
+    if (side && !trades.openPhase) order.selectSide(side);
     setMobileMarket(false);
     setOrderHidden(false);
   }
@@ -111,10 +122,20 @@ export default function TerminalGrid({
   const accountMode = accountDetails.find(({ label }) => label === "Mode")?.value.trim().toUpperCase();
   const trades = useTradeActions({
     accountId,
+    onConfirmedOpen: livePositions.confirmedOpen,
     isRealAccount: accountMode === "REAL",
     subscribeToTrades,
     isTradeSocketConnected,
   });
+
+  const currency = details.find(detail => detail.label === "Currency")?.value;
+  const displayedBalance = details.find(detail => detail.label === "Balance")?.value;
+  const estimateAccount = {
+    currency,
+    balance: privacy.hideBalance === false && displayedBalance
+      ? Number(displayedBalance.split(" ")[0].replaceAll(",", "")) : undefined,
+  };
+  const order = useOrderDraft(activeSymbol, quotes, estimateAccount, trades.openFeedback);
 
   return (
     <div className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={mobileMarket}>
@@ -134,7 +155,7 @@ export default function TerminalGrid({
       </div>
       <div className="settings-bar">
         <SettingsBar
-          activeTab={activeTab}
+          activeTab={marketVisible ? activeTab : null}
           onTabChange={showTab}
           onFavorites={() => { setCategory("favorite"); showTab("market-watch"); }}
           onToggleOrder={() => { setMobileMarket(false); setOrderHidden(!orderHidden); }}
@@ -149,7 +170,8 @@ export default function TerminalGrid({
             panelRef={marketPanel}
             defaultSize="26%"
             minSize="260px"
-            maxSize="400px"
+            maxSize="448px"
+            onResize={({ inPixels }) => setMarketCollapsed(inPixels === 0)}
             collapsible
             collapsedSize={0}
           >
@@ -164,6 +186,8 @@ export default function TerminalGrid({
                   activeSymbol={activeSymbol}
                   onSelect={(symbol) => { topbarInstruments.setActiveSymbol(symbol); setMobileMarket(false); }}
                 />
+              ) : activeTab === "calendar" ? (
+                marketVisible && <EconomicCalendar theme={theme} onClose={hideMarket} />
               ) : (
                 <div className="terminal-tab-placeholder">
                   <div className="grid justify-items-center gap-3">
@@ -189,11 +213,15 @@ export default function TerminalGrid({
                     {activeSymbol ? (
                       <ChartArea
                         key={activeSymbol}
+                        accountId={accountId}
                         symbol={activeSymbol}
                         displaySymbol={displaySymbol}
+                        order={accountId && order.side && !trades.openPhase ? order : undefined}
                         orderShortcut={orderHidden ? { quote: quotes[activeSymbol], onShow: showOrderPanel } : undefined}
                         theme={theme}
                         positions={livePositions.positions}
+                        quotes={quotes}
+                        account={estimateAccount}
                         onChangeProtection={livePositions.changeProtection}
                         subscribeToTicks={subscribeToTicks}
                       />
@@ -211,8 +239,9 @@ export default function TerminalGrid({
                       key={accountId}
                       accountId={accountId}
                       live={livePositions}
+                      quotes={quotes}
                       openPhase={trades.openPhase}
-                      currency={details.find(({ label }) => label === "Currency")?.value}
+                      currency={currency}
                       busy={trades.busy}
                       onClose={trades.close}
                     />
@@ -230,8 +259,7 @@ export default function TerminalGrid({
           symbol={activeSymbol}
           displaySymbol={displaySymbol}
           quote={quotes[activeSymbol]}
-          selectedSide={orderSelection?.symbol === activeSymbol ? orderSelection.side : undefined}
-          onSideChange={selectOrderSide}
+          order={order}
           leverage={details.find(({ label }) => label === "Leverage")?.value}
           hideBalance={privacy.hideBalance !== false}
           busy={trades.busy}

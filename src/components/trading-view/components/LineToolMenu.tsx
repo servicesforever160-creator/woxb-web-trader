@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { useToolMenu } from "./useToolMenu";
 import { ChevronRight, Star } from "lucide-react";
 import { isLineTool, isProjectionTool, LINE_GROUPS, PROJECTION_GROUPS, LINE_SHORTCUTS, type EditorTool } from "../constants/chartDrawings";
 import LineToolIcon from "./LineToolIcon";
@@ -24,10 +25,7 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
   const name = projection ? "Projection and measurement tools" : "Line tools";
   const groups = projection ? PROJECTION_GROUPS : LINE_GROUPS;
   const favoritesKey = projection ? "woxb.chart.favoriteProjections" : "woxb.chart.favoriteLines";
-  const menuId = useId();
-  const menu = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const { menuId, menu, trigger, open, setOpen, navigate } = useToolMenu();
   const [selected, setSelected] = useState<EditorTool>(projection ? "Long Position" : "Trend Line");
   const [favorites, setFavorites] = useState(() => readFavorites(favoritesKey, projection));
 
@@ -46,35 +44,6 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
       // Keep favorites available in this chart when storage is disabled.
     }
   }
-
-  // The top layer escapes both the scrolling tool rail and the resizable chart panels.
-  useLayoutEffect(() => {
-    const panel = menu.current;
-    const button = trigger.current;
-    const chart = button?.closest(".chart-container");
-    if (!open || !panel || !button || !chart) return;
-
-    const position = () => {
-      const rect = chart.getBoundingClientRect();
-      const left = button.getBoundingClientRect().right;
-      panel.style.left = Math.min(left, Math.max(0, window.innerWidth - panel.offsetWidth)) + "px";
-      panel.style.maxHeight = rect.height + "px";
-      panel.style.top = Math.max(rect.top, Math.min(button.getBoundingClientRect().top, rect.bottom - panel.offsetHeight)) + "px";
-    };
-
-    position();
-    const current = panel.querySelector<HTMLButtonElement>('[aria-current="true"]');
-    current?.focus({ preventScroll: true });
-    current?.scrollIntoView({ block: "nearest" });
-    const observer = new ResizeObserver(position);
-    observer.observe(chart);
-    observer.observe(panel);
-    window.addEventListener("resize", position);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", position);
-    };
-  }, [open]);
 
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented
@@ -124,15 +93,7 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
           setOpen(next);
           onOpenChange?.(next);
         }}
-        onKeyDown={event => {
-          if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-          event.preventDefault();
-          const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".line-tool-option"));
-          const index = rows.indexOf(document.activeElement as HTMLButtonElement);
-          const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1
-            : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
-          rows[next]?.focus();
-        }}
+        onKeyDown={navigate}
       >
         {favorites.length > 0 && (
           <div className="line-tool-favorites" role="group" aria-label={"Favorite " + name.toLowerCase()}>

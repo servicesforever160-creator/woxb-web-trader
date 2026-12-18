@@ -93,4 +93,4 @@ export const FIB_LEVELS = [
   { level: 1, color: "#787b86" },
 ];
 export const DRAWING_BLUE = "#2962ff";
-export const POSITION_COLORS = ["#787b86", "#089981", "#f23645"];
+export const POSITION_COLORS = ["#808080", "#089981", "#f23645"];

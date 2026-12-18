@@ -1,7 +1,9 @@
 import "./TopBar.css";
+import { Poppins } from "next/font/google";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Blend, CircleArrowDown, Grip, Moon, Plus, Sun } from "lucide-react";
+import { Blend, CircleArrowDown, Grip, Moon, Plus, Sun, X } from "lucide-react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { PairSearchModal } from "./PairSearchModal";
@@ -14,6 +16,8 @@ import type { AccountDetail } from "./accountDetails";
 import type { Theme, ThemePreference } from "../hooks/useTheme";
 import type { TerminalTab } from "../settings-bar/SettingsBar";
 import AccountCard, { type BalancePrivacy } from "./AccountCard";
+
+const brandFont = Poppins({ subsets: ["latin"], weight: ["500", "600"] });
 
 const themeOptions = [
   { value: "light", label: "Light", Icon: Sun },
@@ -33,13 +37,11 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
 
 export default function TopBar({
   accountDetails, privacy, onDownloadLog, instruments, availableInstruments, activeSymbol,
-  setActiveSymbol, addInstrument, addedSymbols, theme, themePreference, onThemeChange, onShowTab,
+  setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange, onShowTab,
 }: TopBarProps) {
   const [isInstrumentModalOpen, setIsInstrumentModalOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
-  const selected = useRef<HTMLButtonElement>(null);
-  const active = availableInstruments.find((pair) => pair.symbol === activeSymbol);
-  const tabs = active && !addedSymbols.includes(activeSymbol) ? [...instruments, active] : instruments;
+  const selected = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const tab = selected.current;
@@ -52,18 +54,19 @@ export default function TopBar({
   }, [activeSymbol]);
 
   const addPair = (pair: Instrument) => {
-    addInstrument(pair);
+    setActiveSymbol(pair.symbol);
     setIsInstrumentModalOpen(false);
   };
 
   return (
     <header className="top-bar-panel">
       <div className="terminal-header">
-        <Link className="terminal-logo" href="/" aria-label="WOXB home">
-          <svg viewBox="0 0 42 22" width="41" height="22" aria-hidden="true">
-            <path fill="currentColor" d="M0 2h8l5 10 5-10h6l5 10h-5l-3-5-6 13h-5zM31 2h10l-4 8h-9zM22 12h8l3 8h-8z" />
-          </svg>
-          <span>WOXB</span>
+        <Link className={`terminal-logo ${brandFont.className}`} href="/" aria-label="Woxb home">
+          <Image src={`/assets/logos-${theme}/woxb-mark.png`} alt="" width={62} height={62} loading="eager" />
+          <span className="terminal-brand">
+            Woxb
+            <span>Trading Platform</span>
+          </span>
         </Link>
         <AccountCard
           details={accountDetails}
@@ -115,17 +118,22 @@ export default function TopBar({
             }
           }}
         >
-          {tabs.map((ticker) => {
+          {instruments.map((ticker) => {
             const name = ticker.displaySymbol ?? ticker.symbol;
             const current = ticker.symbol === activeSymbol;
             return (
-              <button key={ticker.symbol} ref={current ? selected : undefined}
-                type="button" className="ticker-card" aria-pressed={current}
-                aria-label={name} title={name + " · " + ticker.price}
-                onClick={() => setActiveSymbol(ticker.symbol)}>
-                <InstrumentIcon symbol={ticker.symbol} tab />
-                <span>{name}</span>
-              </button>
+              <div key={ticker.symbol} ref={current ? selected : undefined} className="ticker-tab">
+                <button type="button" className="ticker-card" aria-pressed={current}
+                  aria-label={name} title={name + " · " + ticker.price}
+                  onClick={() => setActiveSymbol(ticker.symbol)}>
+                  <InstrumentIcon symbol={ticker.symbol} tab />
+                  <span>{name}</span>
+                </button>
+                <button type="button" className="ticker-close" aria-label={`Close ${name} tab`}
+                  title={`Close ${name} tab`} onClick={() => closeInstrument(ticker.symbol)}>
+                  <X size={12} strokeWidth={2.25} aria-hidden="true" />
+                </button>
+              </div>
             );
           })}
         </div>

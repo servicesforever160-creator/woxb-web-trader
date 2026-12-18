@@ -9,13 +9,30 @@
   border-bottom: 1px solid var(--terminal-divider);
 }
 .terminal-logo {
-  gap: 6px;
+  gap: 10px;
   flex-shrink: 0;
   margin-right: auto;
-  font: 900 24px/1 var(--font-geist-sans), Arial, sans-serif;
-  letter-spacing: -.6px;
 }
-.terminal-logo svg { color: var(--terminal-primary); }
+.terminal-logo img { width: 36px; height: 36px; object-fit: contain; }
+.terminal-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  color: var(--foreground);
+}
+.terminal-brand > span {
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
 .pairs-bar {
   height: calc(var(--pairs-height) - 1px);
   width: 100%;
@@ -28,6 +45,29 @@
   scrollbar-width: none;
 }
 .ticker-list::-webkit-scrollbar { display: none; }
+.ticker-tab { position: relative; flex: none; height: 100%; }
+.ticker-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--terminal-text);
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+}
+.ticker-tab:is(:hover, :focus-within) .ticker-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ticker-close:focus-visible { outline-offset: -2px; }
+@media (any-pointer: coarse) {
+  .ticker-tab .ticker-card { padding-right: 26px; }
+  .ticker-close { width: 24px; height: 24px; opacity: 1; pointer-events: auto; }
+}
 .ticker-card {
   flex: none;
   position: relative;
@@ -40,7 +80,7 @@
 .terminal.dark .ticker-card[aria-pressed="false"]:not(:hover) { color: #9da6ae; }
 .ticker-card[aria-pressed="false"]:not(:hover) .instrument-icon { opacity: .65; }
 .ticker-card:hover, .ticker-card[aria-pressed="true"] { color: var(--terminal-text); }
-.ticker-card:hover { background: var(--terminal-muted); }
+.ticker-tab:hover { background: var(--terminal-muted); }
 .ticker-card[aria-pressed="true"]::after {
   content: "";
   position: absolute;
@@ -243,6 +283,7 @@
 .asset-icon[data-asset="BTC"] { background: #f7931a; }
 .asset-icon[data-asset="ETH"] { background: #333947; font-size: 16px; }
 @media (max-width: 840px) {
+  .terminal-brand > span { display: none; }
   .terminal-header { padding-inline: 10px; }
   .topbar-actions { padding-left: 6px; gap: 2px; }
   .deposit-button { padding-inline: 9px; }
@@ -253,8 +294,8 @@
   .deposit-button { width: 32px; padding: 0; margin-right: 0; }
 }
 @media (max-width: 580px) {
-  .terminal-logo span { display: none; }
-  .terminal-logo svg { width: 29px; }
+  .terminal-brand { display: none; }
+  .terminal-logo img { width: 28px; height: 28px; }
   .terminal-header { padding: 0 6px; }
   .ticker-card .instrument-icon { --icon-size: 21px; }
 }

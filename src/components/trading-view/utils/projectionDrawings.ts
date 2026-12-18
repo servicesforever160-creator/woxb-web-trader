@@ -1,4 +1,4 @@
-import type { IChartApi, ISeriesApi } from "lightweight-charts";
+import type { IChartApi, ISeriesApi, UTCTimestamp } from "lightweight-charts";
 import { isPositionTool } from "../constants/chartDrawings";
 import { GHOST, ghostLayout } from "./ghostFeed";
 import { layoutPosition } from "./positionDrawing";
@@ -94,7 +94,13 @@ export function layoutProjection(
   const right = Math.max(a.x, b.x);
 
   if (isPositionTool(tool) && c) {
-    layoutPosition(drawing, layout, candles.last()?.close);
+    const bar = candles.positionBar(last);
+    const from = drawing.positionEntryTime;
+    const to = drawing.positionExit?.time ?? bar?.time;
+    const fromX = from === undefined ? null : scale.timeToCoordinate(from as UTCTimestamp);
+    const toX = to === undefined ? null : scale.timeToCoordinate(to as UTCTimestamp);
+    layoutPosition(drawing, layout, bar?.close, bar ? series.priceToCoordinate(bar.close) : null,
+      fromX !== null && toX !== null ? { fromX, toX } : undefined);
   } else if (tool === "Forecast") {
     const [source, target, from, to] = dx >= 0 ? [first, last, a, b] as const : [last, first, b, a] as const;
     const move = target.price - source.price;

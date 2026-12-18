@@ -237,3 +237,39 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.chart-context-menu {
+  width: min(266px, 100vw - 10px);
+  max-height: min(100dvh - 8px, var(--available-height));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  background: #fff;
+  color: #172033;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px #0002, 0 0 0 1px #0001;
+  padding-block: 6px;
+  outline: none;
+  font: 500 14px/1.2 Arial, sans-serif;
+  --menu-divider: #dce0e6;
+  --menu-hover: #f2f4f7;
+}
+.dark .chart-context-menu {
+  background: #2a3237;
+  color: #eaedef;
+  --menu-divider: #51595e;
+  --menu-hover: #37434a;
+}
+.chart-context-menu [role=menuitem] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 18px 4px 42px;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.chart-context-menu [role=menuitem][data-highlighted] { background: var(--menu-hover); }
+.chart-context-menu [data-disabled] { opacity: .5; cursor: default; }
+.chart-context-menu [role=separator] { margin-block: 6px; height: 1px; background: var(--menu-divider); }
+.chart-context-menu svg { position: absolute; left: 11px; width: 22px; height: 22px; stroke-width: 1.1; }
+.chart-context-menu kbd { margin-left: auto; font: 12px Arial, sans-serif; opacity: .64; }

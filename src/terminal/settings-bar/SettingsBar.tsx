@@ -4,7 +4,7 @@ import "./SettingsBar.css";
 export type TerminalTab = "market-watch" | "calendar" | "alarm" | "settings";
 
 type SettingsBarProps = {
-  activeTab: TerminalTab;
+  activeTab: TerminalTab | null;
   onTabChange: (tab: TerminalTab) => void;
   onFavorites: () => void;
   onToggleOrder: () => void;
@@ -16,9 +16,9 @@ type SettingsBarProps = {
 export default function SettingsBar({ activeTab, onTabChange, onFavorites, onToggleOrder, onTogglePortfolio, orderHidden, onToggleTheme }: SettingsBarProps) {
   const tools = [
     { label: "Instruments", icon: List, run: () => onTabChange("market-watch"), active: activeTab === "market-watch" },
+    { label: "Calendar", icon: Calendar, run: () => onTabChange("calendar"), active: activeTab === "calendar" },
     { label: "Toggle order panel", icon: ChartCandlestick, run: onToggleOrder, active: !orderHidden },
     { label: "Toggle positions", icon: BriefcaseBusiness, run: onTogglePortfolio },
-    { label: "Calendar", icon: Calendar, run: () => onTabChange("calendar"), active: activeTab === "calendar" },
     { label: "Favorites", icon: Star, run: onFavorites },
     { label: "Switch color theme", icon: SlidersHorizontal, run: onToggleTheme },
     { label: "Alarm", icon: AlarmClock, run: () => onTabChange("alarm"), active: activeTab === "alarm" },

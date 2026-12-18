@@ -25,11 +25,11 @@ function finitePrice(price: number | undefined) {
   return typeof price === "number" && Number.isFinite(price) ? price : undefined;
 }
 
-function updateSide(previous: MarketQuoteSide | undefined, price: number | undefined): MarketQuoteSide | undefined {
+function updateSide(previous: MarketQuoteSide | undefined, price: number | undefined, receivedAt: number): MarketQuoteSide | undefined {
   if (price === undefined || previous?.price === price) return previous;
 
   const direction = previous ? (price > previous.price ? "up" : "down") : undefined;
-  return { price, direction };
+  return { price, direction, receivedAt };
 }
 
 export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
@@ -114,7 +114,9 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
       const symbol = symbolsByKey.get(getBaseSymbol(tick.symbol));
       if (!symbol) return;
 
-      const { timestamp } = tick;
+      // Candle intervals are in seconds. Preserve sub-second ordering for millisecond feeds.
+      const timestamp = tick.timestamp !== undefined && tick.timestamp >= 1e12
+        ? tick.timestamp / 1000 : tick.timestamp;
       const ask = finitePrice(tick.ask);
       const bid = finitePrice(tick.bid) ?? (ask === undefined ? finitePrice(tick.price) : undefined);
       if (bid === undefined && ask === undefined) return;
@@ -124,10 +126,11 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
         if (typeof timestamp === "number" && Number.isFinite(timestamp)) {
           latestTimes.set(symbol, timestamp);
         }
+        const receivedAt = performance.now();
         setQuotes((current) => {
           const previous = current[symbol];
-          const nextBid = updateSide(previous?.bid, bid);
-          const nextAsk = updateSide(previous?.ask, ask);
+          const nextBid = updateSide(previous?.bid, bid, receivedAt);
+          const nextAsk = updateSide(previous?.ask, ask, receivedAt);
           if (previous?.bid === nextBid && previous?.ask === nextAsk) return current;
 
           return { ...current, [symbol]: { bid: nextBid, ask: nextAsk } };

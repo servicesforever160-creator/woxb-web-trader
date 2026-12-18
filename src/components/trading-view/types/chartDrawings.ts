@@ -22,6 +22,8 @@ export type ChartDrawing = {
   style?: LineStyle;
   pattern?: ChartCandle[];
   position?: PositionInputs;
+  positionEntryTime?: number;
+  positionExit?: { level: "SL" | "TP"; time: number; start: number; entry: number; target: number; stop: number };
   ghost?: GhostInputs;
 };
 

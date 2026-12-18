@@ -42,6 +42,7 @@ export type MarketTick = {
 
 export type MarketQuoteSide = {
   price: number;
+  receivedAt?: number;
   direction?: "up" | "down";
 };
 

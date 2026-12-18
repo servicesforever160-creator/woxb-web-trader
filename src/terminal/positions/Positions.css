@@ -38,6 +38,7 @@
 .positions-table .trade-symbol, .positions-panel .table-action { display: flex; align-items: center; gap: 6px; }
 .positions-table .cell-positive[data-column="P/L"] { color: var(--terminal-positive); }
 .positions-table .cell-negative[data-column="P/L"] { color: var(--terminal-negative); }
+.positions-table .protection-fill-warning { display: block; color: var(--terminal-negative); font-size: 11px; font-weight: 600; }
 .positions-panel .table-action { padding: 5px; margin-left: auto; border-radius: 3px; }
 .positions-panel .table-action:hover { color: var(--terminal-negative); background: var(--terminal-border); }
 .positions-panel .positions-empty { text-align: center; color: var(--terminal-muted-text); padding: 20px 8px; white-space: normal; }

@@ -39,6 +39,7 @@ async function findOpenPosition(tradeId: string, signal: AbortSignal) {
 
 type TradeActionsOptions = {
   accountId?: string;
+  onConfirmedOpen: (trade?: Trade, id?: string) => void;
   isRealAccount: boolean;
   subscribeToTrades: SubscribeToTradeEvents;
   isTradeSocketConnected: () => boolean;
@@ -46,6 +47,7 @@ type TradeActionsOptions = {
 
 export function useTradeActions({
   accountId,
+  onConfirmedOpen,
   isRealAccount,
   subscribeToTrades,
   isTradeSocketConnected,
@@ -68,7 +70,10 @@ export function useTradeActions({
     setSubmission(next);
   }
 
-  function finishOpen(execution: TradeExecution) {
+  function finishOpen(execution: TradeExecution, confirmedTrade?: Trade) {
+    if (execution.success && execution.tradeId && !openedTrades.current.has(execution.tradeId)) {
+      onConfirmedOpen(confirmedTrade, execution.tradeId);
+    }
     if (!execution.success) handledExecutions.current.add(execution.orderLinkId);
     openedTrades.current.clear();
     executionsByTradeId.current.clear();
@@ -131,7 +136,7 @@ export function useTradeActions({
     if (!signal.aborted && submissionRef.current?.key === current.key
       && !submissionRef.current.orderLinkId
       && trade && matchesOpenTrade(trade, original)) {
-      finishOpen(execution);
+      finishOpen(execution, trade);
     }
   });
 
@@ -184,6 +189,10 @@ export function useTradeActions({
         executionsByTradeId.current.clear();
         remember(null);
         setOpenFeedback({ success: result.success, message: result.message });
+        if (result.success) {
+          const { data } = result;
+          onConfirmedOpen(data && typeof data === "object" && "id" in data ? data : undefined);
+        }
         if (result.success && audio.current) void playTradeSound(audio.current);
       }
     } finally {

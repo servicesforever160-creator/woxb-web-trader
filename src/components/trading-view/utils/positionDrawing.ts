@@ -1,5 +1,6 @@
 import type { ChartDrawing, LineStyle, PositionInputs } from "../types/chartDrawings";
 import type { LineLayout, Point } from "./lineDrawings";
+import type { ChartCandle } from "../types/chart";
 
 export const TARGET_COLOR = "#089981";
 export const STOP_COLOR = "#f23645";
@@ -9,9 +10,62 @@ export const DEFAULT_POSITION: PositionInputs = {
 
 const ticksFormat = new Intl.NumberFormat("en-US");
 
+// A drawing simulates a position from its left anchor to its right edge.
+// Keep the first observed touch even if the same live candle later hits both levels.
+function positionTouches(drawing: ChartDrawing, bars: ChartCandle[], intervalSeconds: number): {
+  entryTime?: number;
+  exit?: ChartDrawing["positionExit"];
+} {
+  const [entry, targetPoint, stopPoint] = drawing.points;
+  const start = Number(entry.time) + Math.round(entry.barOffset) * intervalSeconds;
+  const end = Number(targetPoint.time) + Math.round(targetPoint.barOffset) * intervalSeconds;
+  const long = drawing.tool === "Long Position";
+  const target = targetPoint.price;
+  const stop = stopPoint.price;
+  const saved = drawing.positionExit;
+  if (saved && saved.start === start && saved.entry === entry.price && saved.target === target && saved.stop === stop
+    && saved.time >= start && saved.time <= end && (saved.level === "SL" || saved.level === "TP")) {
+    return { entryTime: drawing.positionEntryTime, exit: saved };
+  }
+
+  // Wait for the anchor's history before deciding which level was reached first.
+  if (!bars.length) return { entryTime: drawing.positionEntryTime, exit: saved };
+  if (bars[0].time > start || bars[bars.length - 1].time < start) return {};
+  let entryTime: number | undefined;
+  for (const bar of bars) {
+    if (bar.time < start) continue;
+    if (bar.time > end) break;
+    if (entryTime === undefined) {
+      if (bar.low > entry.price || bar.high < entry.price) continue;
+      entryTime = bar.time;
+    }
+    const hitStop = long ? bar.low <= stop : bar.high >= stop;
+    const hitTarget = long ? bar.high >= target : bar.low <= target;
+    if (!hitStop && !hitTarget) continue;
+    // A gap can establish TP first. Otherwise a historical double touch has
+    // no intrabar sequence, so use the conservative SL result.
+    const openedAtTarget = long ? bar.open >= target : bar.open <= target;
+    const level = hitStop && !(hitTarget && openedAtTarget) ? "SL" : "TP";
+    return { entryTime, exit: { level, time: bar.time, start, entry: entry.price, target, stop } };
+  }
+  return { entryTime };
+}
+
+export function updatePositionExits(drawings: ChartDrawing[], bars: ChartCandle[], intervalSeconds: number) {
+  let next = drawings;
+  drawings.forEach((drawing, index) => {
+    if (!drawing.position) return;
+    const { entryTime, exit } = positionTouches(drawing, bars, intervalSeconds);
+    if (exit === drawing.positionExit && entryTime === drawing.positionEntryTime) return;
+    if (next === drawings) next = drawings.slice();
+    next[index] = { ...drawing, positionEntryTime: entryTime, positionExit: exit };
+  });
+  return next;
+}
+
 export function positionStats(
   entry: number, target: number, stop: number, current: number | undefined,
-  inputs: PositionInputs, long: boolean,
+  inputs: PositionInputs, long: boolean, exit?: "SL" | "TP",
 ) {
   const { precision, balance, risk, quantityPrecision } = inputs;
   // Do price arithmetic in ticks so labels and the simulated result use the same levels.
@@ -33,15 +87,22 @@ export function positionStats(
   return {
     target: formatLevel("Target", rewardTicks, balance + risk * ratio),
     stop: formatLevel("Stop", riskTicks, balance - risk),
-    pnl: "Open P&L: " + (pnl === null ? "—" : pnl.toFixed(precision)) + ", Qty: " + quantity.toFixed(quantityPrecision),
+    pnl: (exit ? exit + " hit · P&L: " : "Open P&L: ") + (pnl === null ? "—" : pnl.toFixed(precision)) + ", Qty: " + quantity.toFixed(quantityPrecision),
     ratio: "Risk/Reward Ratio: " + Number(ratio.toFixed(2)),
     positive: pnl === null || pnl >= 0,
   };
 }
 
-export function layoutPosition(drawing: ChartDrawing, layout: LineLayout, current: number | undefined) {
+export function layoutPosition(
+  drawing: ChartDrawing, layout: LineLayout, current: number | undefined, currentY: number | null,
+  progress?: { fromX: number; toX: number },
+) {
   const [a, b, c] = layout.handles;
   const { style = {}, points } = drawing;
+  const exit = drawing.positionExit?.level;
+  const mark = exit === "SL" ? points[2].price : exit === "TP" ? points[1].price : current;
+  const markY = exit === "SL" ? c.y : exit === "TP" ? b.y : currentY;
+  const active = drawing.positionEntryTime !== undefined;
   const target = style.targetColor ?? TARGET_COLOR;
   const stop = style.stopColor ?? STOP_COLOR;
   const end = { x: b.x, y: a.y };
@@ -49,14 +110,34 @@ export function layoutPosition(drawing: ChartDrawing, layout: LineLayout, curren
   const stopHandle = { x: a.x, y: c.y };
   layout.handles = [a, targetHandle, stopHandle, end];
   if (style.fill !== false) {
-    layout.bands.push(
-      { points: [a, end, b, targetHandle], color: target, opacity: style.targetOpacity ?? 0.2 },
-      { points: [a, end, c, stopHandle], color: stop, opacity: style.stopOpacity ?? 0.2 },
-    );
+    const zone = (level: "TP" | "SL", limit: Point, color: string, opacity: number) => {
+      // A completed zone has the same tint as two overlapping progress layers.
+      const fill = exit === level ? 1 - (1 - opacity) ** 2 : opacity;
+      layout.bands.push({ points: [a, end, limit, { x: a.x, y: limit.y }], color, opacity: fill });
+      if (exit || !active) return;
+      if (currentY === null || (currentY - a.y) * (limit.y - a.y) <= 0) return;
+      const y = limit.y < a.y ? Math.max(limit.y, currentY) : Math.min(limit.y, currentY);
+      layout.bands.push({ points: [a, end, { x: end.x, y }, { x: a.x, y }], color, opacity });
+    };
+    zone("TP", b, target, style.targetOpacity ?? 0.2);
+    zone("SL", c, stop, style.stopOpacity ?? 0.2);
   }
-  layout.segments.push({ a, b: end, color: "#787b86", width: 1, dash: [] });
-  layout.position = positionStats(points[0].price, points[1].price, points[2].price, current,
-    drawing.position ?? DEFAULT_POSITION, drawing.tool === "Long Position");
+  const grey = "#808080";
+  layout.segments.push(
+    { a: targetHandle, b, color: target + "66", width: 1, dash: [] },
+    { a: stopHandle, b: c, color: stop + "66", width: 1, dash: [] },
+    { a, b: end, color: grey, width: 1, dash: [] },
+  );
+  if (active && progress && markY !== null) {
+    const clampX = (x: number) => Math.max(a.x, Math.min(end.x, x));
+    layout.segments.push({
+      a: { x: clampX(progress.fromX), y: a.y },
+      b: { x: clampX(progress.toX), y: markY },
+      color: grey, width: 1, dash: [5, 5],
+    });
+  }
+  layout.position = positionStats(points[0].price, points[1].price, points[2].price, mark,
+    drawing.position ?? DEFAULT_POSITION, drawing.tool === "Long Position", exit);
 }
 
 function drawStats(

@@ -13,13 +13,18 @@ export function getBaseSymbol(symbol: string) {
   return symbol.split(".")[0].replaceAll("/", "").toUpperCase();
 }
 
+export function getQuoteSymbol(symbol: string) {
+  const base = getBaseSymbol(symbol);
+  const known = INSTRUMENTS.find(instrument => getBaseSymbol(instrument.symbol) === base);
+  const pair = /^(.*?)(USDT|USDC|USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD|BTC|ETH)$/.exec(base);
+  return known?.symbol ?? (pair?.[1] ? pair[1] + "/" + pair[2] : base);
+}
+
 export function toMarketSymbols(categories: MarketSymbols): MarketSymbol[] {
   return Object.entries(categories).flatMap(([category, symbols]) =>
     [...new Set(symbols)].map((accountSymbol) => {
       const baseSymbol = getBaseSymbol(accountSymbol);
-      const known = INSTRUMENTS.find((instrument) => getBaseSymbol(instrument.symbol) === baseSymbol);
-      const pair = /^(.*?)(USDT|USDC|USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD|BTC|ETH)$/.exec(baseSymbol);
-      const symbol = known?.symbol ?? (pair && pair[1] ? `${pair[1]}/${pair[2]}` : baseSymbol);
+      const symbol = getQuoteSymbol(accountSymbol);
       const suffixStart = accountSymbol.indexOf(".");
       const displaySymbol = suffixStart === -1 ? symbol : symbol + accountSymbol.slice(suffixStart);
 
