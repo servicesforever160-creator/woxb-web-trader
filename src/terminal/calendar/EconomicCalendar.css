@@ -1,11 +1,12 @@
 .economic-calendar {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-width: 0;
   background: var(--terminal-card);
   color: var(--terminal-text);
-  font: 14px/1.4 Arial, sans-serif;
+  font: 14px/20px var(--woxb-font);
   container-type: inline-size;
 }
 .economic-calendar header {
@@ -15,12 +16,6 @@
   gap: 6px;
   height: 48px;
   padding: 0 12px 0 16px;
-}
-.economic-calendar h2 {
-  text-transform: uppercase;
-  font-size: 12px;
-  letter-spacing: .02em;
-  color: var(--terminal-muted-text);
 }
 .calendar-help, .calendar-source { color: var(--terminal-muted-text); }
 .calendar-source { font-size: 11px; font-weight: bold; margin-left: auto; }
@@ -35,7 +30,7 @@
   height: 32px;
   margin: 0 16px 22px;
   padding: 0 10px;
-  border-radius: 20px;
+  border-radius: var(--woxb-radius-control);
   background: var(--terminal-muted);
 }
 .calendar-filter-trigger:hover, .calendar-filter-trigger[aria-expanded=true] {
@@ -47,7 +42,7 @@
   padding: 1px 6px;
   background: var(--terminal-text);
   color: var(--terminal-card);
-  border-radius: 10px;
+  border-radius: var(--woxb-radius-card);
 }
 .calendar-key {
   display: grid;
@@ -75,19 +70,21 @@
   padding: 3px;
   max-height: min(460px, var(--available-height, 70dvh) - 30px);
   overflow-y: auto;
-  font: 14px/1.4 Arial, sans-serif;
+  font: 14px/20px var(--woxb-font);
 }
 .calendar-filters label { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; }
-.calendar-filters input { width: 15px; height: 15px; accent-color: var(--foreground); }
 .calendar-filters fieldset { min-width: 0; border-top: 1px solid var(--border); }
 .calendar-filters legend { font-weight: 600; padding-right: 8px; }
 .calendar-filters p { font-size: 12px; color: var(--muted-foreground); margin-block: 4px; }
 .calendar-filters fieldset > div { max-height: min(30dvh, 242px); overflow-y: auto; overscroll-behavior: contain; }
 .calendar-filters footer { display: flex; justify-content: space-between; gap: 8px; }
-.calendar-filters button { cursor: pointer; border-radius: 5px; padding: 6px 18px; background: var(--muted); }
-.calendar-filters button[type=submit] { background: var(--foreground); color: var(--background); }
 @container (max-width: 310px) {
-  .calendar-source { display: none; }
+  .calendar-source {
+    position: absolute;
+    top: 48px;
+    right: 16px;
+    line-height: 32px;
+  }
   .economic-calendar header .icon-button { margin-left: auto; }
   .calendar-key { font-size: 12px; padding-left: 80px; }
 }

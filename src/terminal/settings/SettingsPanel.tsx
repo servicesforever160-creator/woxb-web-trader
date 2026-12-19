@@ -1,5 +1,10 @@
+import { OptionSelect } from "@/src/components/ui/option-select";
+import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-checkbox";
+import { Label } from "@/src/components/ui/label";
 import { useState, type ReactNode } from "react";
-import { Check, ChevronDown, CircleHelp, X } from "lucide-react";
+import { Button } from "@/src/components/ui/button";
+import { Switch as Toggle } from "@/src/components/ui/switch";
+import { CircleHelp, X } from "lucide-react";
 import { alignments, defaults, impacts, orderForms, sources, timeZones, zoneLabel, type Preferences } from "./preferences";
 import { usePreferences } from "./useTerminalSettings";
 import "./SettingsPanel.css";
@@ -8,35 +13,30 @@ type SwitchKey = { [K in keyof Preferences]: Preferences[K] extends boolean ? K 
 
 function Switch({ name, children, title }: { name: SwitchKey; children: string; title?: string }) {
   const { prefs, update, play } = usePreferences();
-  return <button className="settings-switch" type="button" role="switch" aria-checked={prefs[name]} title={title}
-    onClick={() => {
-      update({ [name]: !prefs[name] });
-      if (!prefs[name] && (name === "alertSound" || name === "closeSound")) play(name === "closeSound");
-    }}>
-    {children}<span aria-hidden="true" />
-  </button>;
+  return <Label inline className="settings-switch" title={title}>
+    {children}
+    <Toggle aria-label={children} checked={prefs[name]} onCheckedChange={checked => {
+      update({ [name]: checked });
+      if (checked && (name === "alertSound" || name === "closeSound")) play(name === "closeSound");
+    }} />
+  </Label>;
 }
 
 function Choice<T extends string>({ label, value, options, onSelect }: {
   label: string; value: T; options: readonly T[]; onSelect: (value: T) => void;
 }) {
-  return <label className="settings-choice">
+  return <Label inline className="settings-choice">
     {label}
-    <span>
-      <select value={value} onChange={e => onSelect(e.currentTarget.value as T)}>
-        {options.map(option => <option key={option}>{option}</option>)}
-      </select>
-      <ChevronDown size={14} aria-hidden />
-    </span>
-  </label>;
+    <OptionSelect label={label} options={options} value={value} onChange={onSelect} />
+  </Label>;
 }
 
 export default function SettingsPanel({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const { prefs, update, unsaved } = usePreferences();
   const [help, setHelp] = useState(false);
   return <section className="terminal-settings" aria-label="Terminal settings">
-    <header><h2>Settings</h2>
-      <button className="icon-button" aria-label="Close settings" onClick={onClose}><X size={16} /></button>
+    <header><h2 className="woxb-panel-title">Settings</h2>
+      <Button variant="ghost" size="icon-sm" className="icon-button" aria-label="Close settings" onClick={onClose}><X size={16} /></Button>
     </header>
     <div className="settings-scroll">
       {unsaved && <p role="alert">Storage unavailable. Changes only apply to this tab.</p>}
@@ -51,15 +51,15 @@ export default function SettingsPanel({ onClose, children }: { onClose: () => vo
           onSelect={alignment => update({ alignment })} />
         <Switch name="calendar" title="Calendar preferences for chart events">Economic calendar</Switch>
         <fieldset disabled={!prefs.calendar} aria-label="Event impact">
-          {impacts.map(level => <label key={level}>
-            <input type="checkbox" checked={prefs[level]} onChange={e => update({ [level]: e.currentTarget.checked })} />
-            <Check size={12} strokeWidth={3} aria-hidden />{level} impact
-          </label>)}
+          {impacts.map(level => <Label inline key={level}>
+            <SelectionCheckbox checked={prefs[level]} onCheckedChange={checked => update({ [level]: checked })} />
+            {level} impact
+          </Label>)}
         </fieldset>
       </section>
       <section aria-label="Sound effects">
         <h3>Sound effects
-          <button aria-label="About sound effects" aria-expanded={help} onClick={() => setHelp(!help)}><CircleHelp size={14} /></button>
+          <Button variant="unstyled" aria-label="About sound effects" aria-expanded={help} onClick={() => setHelp(!help)}><CircleHelp size={14} /></Button>
         </h3>
         {help && <p>Enabling a sound plays a sample. Keep Web Trader open. A closing sound requires a confirmed TP, SL or stop-out reason.</p>}
         <Switch name="alertSound">Price alerts</Switch>
@@ -84,7 +84,7 @@ export default function SettingsPanel({ onClose, children }: { onClose: () => vo
         <p>Signals show the latest bid movement. HMR schedules and individual calendar events are unavailable for chart markers. The calendar widget supports high impact or all events.</p>
         <p>Automatic TP/SL displays placement controls on the order preview. Set both prices yourself before confirming.</p>
       </details>
-      <button className="settings-reset" onClick={() => update(defaults)}>Reset settings</button>
+      <Button variant="outline" className="mt-5 h-10 w-full" onClick={() => update(defaults)}>Reset settings</Button>
     </div>
   </section>;
 }

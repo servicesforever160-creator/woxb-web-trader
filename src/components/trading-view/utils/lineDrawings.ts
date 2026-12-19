@@ -191,7 +191,7 @@ export function drawBands(ctx: CanvasRenderingContext2D, layout: LineLayout) {
   ctx.restore();
 }
 
-export function drawLineTool(ctx: CanvasRenderingContext2D, drawing: ChartDrawing, layout: LineLayout, background: string) {
+export function drawLineTool(ctx: CanvasRenderingContext2D, drawing: ChartDrawing, layout: LineLayout, background: string, fontFamily: string) {
   const { segments, labels, handles, color, pane } = layout;
   ctx.save();
   if (layout.ghost) drawGhost(ctx, layout.ghost, drawing.style ?? {});
@@ -206,7 +206,7 @@ export function drawLineTool(ctx: CanvasRenderingContext2D, drawing: ChartDrawin
   }
   ctx.setLineDash([]);
   ctx.textAlign = "center";
-  ctx.font = "11px Arial";
+  ctx.font = "11px " + fontFamily;
   for (const { at, text, badge, color: labelColor } of labels) {
     const half = ctx.measureText(text).width / 2 + 6;
     if (at.x < -half || at.x > pane.width + half) continue;
@@ -224,12 +224,12 @@ export function drawLineTool(ctx: CanvasRenderingContext2D, drawing: ChartDrawin
   if (drawing.caption) {
     const [first, second] = layout.position !== undefined ? [handles[0], handles[3]] : handles;
     const anchor = second ? mix(first, second) : first;
-    ctx.font = (drawing.style?.textSize ?? 14) + "px Arial";
+    ctx.font = (drawing.style?.textSize ?? 14) + "px " + fontFamily;
     ctx.fillStyle = drawing.style?.textColor ?? color;
     ctx.fillText(drawing.caption, anchor.x, anchor.y + (layout.position !== undefined ? 4 : -12), pane.width - 8);
   }
   if (layout.position !== undefined) {
-    drawPosition(ctx, drawing, layout, background);
+    drawPosition(ctx, drawing, layout, background, fontFamily);
   } else if (!drawing.locked && (drawing.id < 0 || drawing.selected || drawing.activeAnchor !== undefined)) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = color;

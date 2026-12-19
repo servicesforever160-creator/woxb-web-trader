@@ -9,7 +9,7 @@
   overflow: clip;
   pointer-events: none;
   z-index: 3;
-  font: 12px/1 Arial, sans-serif;
+  font: 12px/1 var(--woxb-font);
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
@@ -69,7 +69,7 @@
   border-right: 2px solid;
   white-space: nowrap;
 }
-.dark .preview-axis { background: #090f12; }
+.dark .preview-axis { background: var(--terminal-card); }
 
 .preview-volume, .preview-control {
   position: absolute;
@@ -81,11 +81,12 @@
   align-items: center;
   background: var(--terminal-card);
   border: 1px solid currentColor;
-  border-radius: 3px;
+  border-radius: var(--woxb-radius-inner);
+  box-shadow: 0 2px 6px #0c172414;
   pointer-events: auto;
   white-space: nowrap;
 }
-.dark .preview-volume, .dark .preview-control { background: #090f12; }
+.dark .preview-volume, .dark .preview-control { background: var(--terminal-card); }
 .preview-volume { width: var(--lots); }
 .preview-volume strong {
   color: white;

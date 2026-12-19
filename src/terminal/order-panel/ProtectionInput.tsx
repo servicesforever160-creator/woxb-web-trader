@@ -1,4 +1,5 @@
-import { ChevronDown } from "lucide-react";
+import { Button } from "@/src/components/ui/button";
+import { OptionSelect } from "@/src/components/ui/option-select";
 import { InfoTooltip } from "@/src/components/ui/info-tooltip";
 import type { TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import NumberStepper from "./NumberStepper";
@@ -48,14 +49,12 @@ export default function ProtectionInput({ level, order }: { level: TradeProtecti
         onValueChange={value => order.setLevel(level, { ...field, value })}
         disableStep={isPrice && !field.value && !reference}
       >
-        {field.value && <button type="button" aria-label={"Clear " + label} className="clear-level"
-          onClick={() => order.setLevel(level, { ...field, value: "" })}>×</button>}
+        {field.value && <Button variant="unstyled" type="button" aria-label={"Clear " + label} className="clear-level"
+          onClick={() => order.setLevel(level, { ...field, value: "" })}>×</Button>}
         <div className="order-unit">
-          <select aria-label={label + " unit"} value={field.unit} onChange={convert} disabled={missingReference || !!error || !canConvert}>
-            <option value="price">Price</option>
-            <option value="pips">Pips</option>
-          </select>
-          <ChevronDown size={13} aria-hidden="true" />
+          <OptionSelect label={label + " unit"} options={["price", "pips"]} value={field.unit}
+            format={unit => unit === "price" ? "Price" : "Pips"} onChange={convert}
+            disabled={missingReference || !!error || !canConvert} />
         </div>
       </NumberStepper>
       {estimate && !error && (

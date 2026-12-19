@@ -1,3 +1,4 @@
+import { InputGroupInput } from "@/src/components/ui/input-group";
 type SearchBoxProps = {
   value: string;
   onChange: (value: string) => void;
@@ -5,7 +6,7 @@ type SearchBoxProps = {
 
 export default function SearchBox({ value, onChange }: SearchBoxProps) {
   return (
-    <input
+    <InputGroupInput
       className="search-box"
       placeholder="Search"
       type="search"

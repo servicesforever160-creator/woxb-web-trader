@@ -1,3 +1,8 @@
+import { OptionSelect } from "@/src/components/ui/option-select";
+import { Slider } from "@/src/components/ui/data-table/number-slider";
+import { Label } from "@/src/components/ui/label";
+import { Input } from "@/src/components/ui/input";
+import { Button } from "@/src/components/ui/button";
 import { useState } from "react";
 import { PaintBucket } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
@@ -32,16 +37,16 @@ export default function PositionControls({ drawing, onChange }: Props) {
               <i className="position-swatch"><span style={{ background: color, opacity }} /></i>
             </PopoverTrigger>
             <PopoverContent className="line-editor-popover">
-              <label>{name} color<input type="color" value={color}
+              <Label inline>{name} color<Input embedded type="color" value={color}
                 onChange={event => update(target ? { targetColor: event.target.value } : { stopColor: event.target.value })} />
-              </label>
-              <label>Opacity {Math.round(opacity * 100)}%
-                <input type="range" aria-label={name + " opacity"} min={0} max={100} value={Math.round(opacity * 100)}
-                  onChange={event => {
-                    const fraction = Number(event.target.value) / 100;
+              </Label>
+              <Label inline>Opacity {Math.round(opacity * 100)}%
+                <Slider step={1} label={name + " opacity"} min={0} max={100} value={Math.round(opacity * 100)}
+                  onChange={value => {
+                    const fraction = value / 100;
                     update(target ? { targetOpacity: fraction } : { stopOpacity: fraction });
                   }} />
-              </label>
+              </Label>
             </PopoverContent>
           </Popover>
         );
@@ -74,18 +79,16 @@ export default function PositionControls({ drawing, onChange }: Props) {
             setOpen(false);
           }}>
             <strong>{drawing.tool} · Simulation</strong>
-            <label>Account size<input name="balance" type="number" min="0.01" step="0.01" required defaultValue={balance} /></label>
-            <label>Risk amount<input name="risk" type="number" min="0.01" step="0.01" required defaultValue={risk} /></label>
+            <Label inline>Account size<Input embedded name="balance" type="number" min="0.01" step="0.01" required defaultValue={balance} /></Label>
+            <Label inline>Risk amount<Input embedded name="risk" type="number" min="0.01" step="0.01" required defaultValue={risk} /></Label>
             {["Entry", "Target", "Stop"].map((name, i) => (
-              <label key={name}>{name}<input name={name} type="number" min={tick} step={tick}
-                required defaultValue={points[i].price.toFixed(precision)} /></label>
+              <Label inline key={name}>{name}<Input embedded name={name} type="number" min={tick} step={tick}
+                required defaultValue={points[i].price.toFixed(precision)} /></Label>
             ))}
-            <label>Qty decimals<select name="digits" defaultValue={quantityPrecision}>
-              {[0, 1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
-            </select></label>
+            <Label inline>Qty decimals<OptionSelect label="Qty decimals" name="digits" defaultValue={quantityPrecision} options={[0, 1, 2, 3, 4]} /></Label>
             <small>Qty is rounded down for display. Amounts use the full risk budget. P&amp;L shows the price change per unit.</small>
             {error && <p role="alert">{error}</p>}
-            <button type="submit">Apply to drawing</button>
+            <Button size="sm" type="submit">Apply to drawing</Button>
           </form>
         </PopoverContent>
       </Popover>

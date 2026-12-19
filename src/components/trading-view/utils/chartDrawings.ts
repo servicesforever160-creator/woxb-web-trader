@@ -86,6 +86,7 @@ function formatTime(point: DrawingPoint, intervalSeconds: number) {
 export function createDrawingLayer(
   chart: IChartApi, series: ISeriesApi<"Candlestick">, intervalSeconds: number, backgroundColor: string,
 ) {
+  const { fontFamily } = chart.options().layout;
   let drawings: ChartDrawing[] = [];
   let axisViews: ISeriesPrimitiveAxisView[] = [];
 
@@ -146,13 +147,13 @@ export function createDrawingLayer(
       draw(target) {
         target.useMediaCoordinateSpace(({ context }) => {
           context.lineWidth = 2;
-          context.font = "12px sans-serif";
+          context.font = "12px " + fontFamily;
           textWidths.clear();
 
           for (const drawing of drawings) {
             if (isEditorTool(drawing.tool)) {
               const layout = layouts.get(drawing.id);
-              if (layout) drawLineTool(context, drawing, layout, backgroundColor);
+              if (layout) drawLineTool(context, drawing, layout, backgroundColor, fontFamily);
               continue;
             }
             const points = drawing.points.map((point) => projectDrawingPoint(chart, series, point));

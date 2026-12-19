@@ -1,12 +1,18 @@
+import { Spinner } from "@/src/components/ui/spinner";
+import { Badge } from "@/src/components/ui/badge";
+import { Table, TableRow, TableHead, TableCell } from "@/src/components/ui/table";
+import { TabNav } from "@/src/components/ui/tabs";
 import { Button } from "@/src/components/ui/button";
 import { useEffect, useMemo, useState } from "react";
-import { CircleX, EllipsisVertical, Layers } from "lucide-react";
+import { ChevronDown, CircleX, EllipsisVertical, Filter, Layers, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
+import { FloatingProfit } from "../topbar/AccountPulse";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
-import type { PendingOpenTrade } from "../utils/openTradeSubmission";
+import { readOpenTradeBody, type PendingOpenTrade } from "../utils/openTradeSubmission";
 import { getTradeHistory } from "@/src/services/api/trade/get-trade-history.api";
 import type { Trade, TradePage } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
+import { getQuoteSymbol } from "../market-watch/symbols.data";
 import { positionMark } from "./positionMark";
 import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
 import "./Positions.css";
@@ -35,7 +41,11 @@ function getCellClass(value: string, column: string) {
 
 type PositionsPanelProps = {
   accountId?: string;
-  openPhase?: PendingOpenTrade["phase"];
+  floating?: string;
+  filterSymbol?: string;
+  onClearFilter: () => void;
+  hideBalance: boolean;
+  submissions: PendingOpenTrade[];
   currency?: string;
   quotes: MarketQuotes;
   live: ReturnType<typeof useLivePositions>;
@@ -48,6 +58,7 @@ type TradeTabId = Exclude<PositionTabId, "accountHistory">;
 type TradeTableProps = PositionsPanelProps & {
   tab: TradeTabId;
   showRisk: boolean;
+  openTrades: Trade[];
 };
 
 type TradeLoad = {
@@ -56,7 +67,26 @@ type TradeLoad = {
   error?: string;
 };
 
-function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, showRisk }: TradeTableProps) {
+function TradeSymbol({ trade, price }: { trade: Trade; price?: number }) {
+  const stop = Number(trade.stop_loss);
+  const target = Number(trade.take_profit);
+  const showProgress = price !== undefined && price > 0 && stop > 0 && target > 0 && target !== stop;
+  const progress = showProgress ? Math.max(0, Math.min(100, (price - stop) / (target - stop) * 100)) : 0;
+  return <details className="trade-detail">
+    <summary>
+      <span className="trade-symbol"><InstrumentIcon symbol={trade.symbol} />{trade.symbol}<ChevronDown size={12} /></span>
+      {showProgress ? <span className="trade-track" role="img" aria-label="Price between SL and TP"
+        title={"SL " + trade.stop_loss + " / TP " + trade.take_profit}>
+        <i style={{ left: progress + "%" }} />
+      </span> : null}
+    </summary>
+    <div>#{trade.order_number}</div>
+    {trade.open_time && <div>{trade.open_time}</div>}
+    {trade.close_time && <div>{trade.close_time}</div>}
+  </details>;
+}
+
+function TradeTable({ tab, accountId, live, openTrades, filterSymbol, busy, onClose, currency, quotes, showRisk }: TradeTableProps) {
   const [requestedPage, setPage] = useState(1);
   const [loaded, setLoaded] = useState<TradeLoad>();
   const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
@@ -66,10 +96,7 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
     TP: "T/P", SL: "S/L", "P/L": currency ? "P/L, " + currency : "P/L", Action: "",
   };
   const isHistory = tab === "history";
-  const { positions, closed, ready, error: positionsError, reconnects } = live;
-  const openTrades = useMemo(() => [...positions.values()].sort((first, second) =>
-    (second.open_time ?? "").localeCompare(first.open_time ?? ""),
-  ), [positions]);
+  const { closed, ready, error: positionsError, reconnects } = live;
   const totalOpenPages = Math.max(1, Math.ceil(openTrades.length / TRADE_PAGE_SIZE));
   const page = isHistory ? requestedPage : Math.min(requestedPage, totalOpenPages);
 
@@ -128,33 +155,33 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
     setFeedback(await onClose(trade.id));
   }
 
-  let message = tab === "history" ? "No closed trades." : "No open trades.";
+  let message = isHistory ? "No closed trades." : filterSymbol ? "No open trades for " + filterSymbol + "." : "No open trades.";
   if (!accountId) message = "Start an account session to view trades.";
   else if (error) message = error;
   else if (!loadedPage) message = "Loading trades…";
 
   return (
     <div className="positions-table-wrap">
-      <table className="positions-table" data-risk={showRisk}>
+      <Table className="positions-table" data-risk={showRisk}>
         <thead>
-          <tr>{columns.map((column) => <th key={column} scope="col" data-column={column}>{headings[column] ?? column}</th>)}</tr>
+          <TableRow>{columns.map((column) => <TableHead key={column} data-column={column}>{headings[column] ?? column}</TableHead>)}</TableRow>
         </thead>
         <tbody>
           {trades.map((trade) => {
             const mark = tab === "positions" ? positionMark(trade, quotes, currency) : undefined;
             return (
-              <tr key={trade.id}>
+              <TableRow key={trade.id}>
                 {getTradeCells(tab, trade, mark).map((value, index) => (
-                  <td key={columns[index]} data-column={columns[index]} className={getCellClass(value, columns[index])}
+                  <TableCell key={columns[index]} data-column={columns[index]} className={getCellClass(value, columns[index])}
                     title={columns[index] === "P/L" && mark?.estimated ? "Estimated from the latest quote" : undefined}>
                     {columns[index] === "Symbol"
-                      ? <span className="trade-symbol"><InstrumentIcon symbol={trade.symbol} />{value}</span>
-                      : value}
+                      ? <TradeSymbol trade={trade} price={mark?.price} />
+                      : columns[index] === "P/L" ? <Badge variant="outline" className="pnl-badge h-auto border-0 text-inherit">{value}</Badge> : value}
                     {protectionWarning(columns[index], trade)}
-                  </td>
+                  </TableCell>
                 ))}
                 {tab === "positions" && (
-                  <td>
+                  <TableCell>
                     <Button variant="unstyled"
                       type="button"
                       className="table-action"
@@ -164,20 +191,23 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
                     >
                       <CircleX size={16} />
                     </Button>
-                  </td>
+                  </TableCell>
                 )}
-              </tr>
+              </TableRow>
             );
           })}
           {trades.length === 0 && (
-            <tr>
-              <td className="positions-empty" colSpan={columns.length}>
-                <span role={error ? "alert" : "status"}>{message}</span>
-              </td>
-            </tr>
+            <TableRow>
+              <TableCell className="positions-empty" colSpan={columns.length}>
+                <span role={error ? "alert" : "status"}>
+                  {accountId && !loadedPage && !error && <Spinner aria-hidden className="mr-2 inline size-3.5" />}
+                  {message}
+                </span>
+              </TableCell>
+            </TableRow>
           )}
         </tbody>
-      </table>
+      </Table>
 
       {feedback && (
         <p className="px-3 py-2 text-xs" role={feedback.success ? "status" : "alert"}>
@@ -210,35 +240,77 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
   );
 }
 
+function PendingTrades({ submissions }: Pick<PositionsPanelProps, "submissions">) {
+  if (!submissions.length) return <p className="positions-empty" role="status">No pending submissions in this session.</p>;
+  return (
+    <div className="positions-table-wrap">
+      <Table className="positions-table" aria-label="Pending submissions">
+        <thead><TableRow>
+          <TableHead data-column="Symbol">Symbol</TableHead>
+          <TableHead data-column="Type">Type</TableHead>
+          <TableHead>Volume, lots</TableHead>
+          <TableHead>Status</TableHead>
+        </TableRow></thead>
+        <tbody>
+          {submissions.map(({ key, body, phase }) => {
+            const order = readOpenTradeBody(body);
+            if (!order) return null;
+            return <TableRow key={key}>
+              <TableCell data-column="Symbol">{order.symbol}</TableCell>
+              <TableCell data-column="Type" className={getCellClass(order.type, "Type")}>{order.type}</TableCell>
+              <TableCell>{order.lots}</TableCell>
+              <TableCell>{phase === "pending" ? "Pending execution" : phase === "sending"
+                ? "Submitting trade…" : "Trade outcome unknown. Check the order panel."}</TableCell>
+            </TableRow>;
+          })}
+        </tbody>
+      </Table>
+    </div>
+  );
+}
+
 export default function PositionsPanel(props: PositionsPanelProps) {
   const [activeTab, setActiveTab] = useState<PositionTabId | "pending">("positions");
   const [showRisk, setShowRisk] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const count = props.live.ready && !props.live.error ? " (" + props.live.positions.size + ")" : "";
+  const { filterSymbol, live: { positions } } = props;
+  const openTrades = useMemo(() => [...positions.values()]
+    .filter(trade => !filterSymbol || getQuoteSymbol(trade.symbol) === filterSymbol)
+    .sort((first, second) => (second.open_time ?? "").localeCompare(first.open_time ?? "")),
+    [positions, filterSymbol]);
+  const visibleCount = filterSymbol ? openTrades.length + "/" + positions.size : positions.size;
+  const count = props.live.ready && !props.live.error ? " (" + visibleCount + ")" : "";
   const tabs = [
-    { id: "positions", label: "Open" + count },
-    { id: "pending", label: "Pending" },
-    { id: "history", label: "Closed" },
+    { value: "positions", label: "Open" + count },
+    { value: "pending", label: props.submissions.length ? `Pending (${props.submissions.length})` : "Pending" },
+    { value: "history", label: "Closed" },
   ] as const;
 
   return (
     <section className="positions-panel" aria-label="Trading activity">
       <nav className="positions-tabs" aria-label="Trading activity tabs">
-        {tabs.map(({ id, label }) => (
-          <button type="button" className="positions-tab" key={id} aria-pressed={activeTab === id}
-            onClick={() => setActiveTab(id)}>{label}</button>
-        ))}
+        <TabNav label="Trade views" tabs={tabs} value={activeTab} onChange={setActiveTab}
+          className="shrink-0 bg-transparent p-0" buttonClassName="positions-tab flex-none" />
         {EXTRA_POSITION_TABS.filter(({ id }) => id === activeTab).map(({ id, label }) => <span key={id}>{label}</span>)}
-        <button className="icon-button" disabled={activeTab !== "positions"} title="Show risk score"
+        {activeTab === "positions" && filterSymbol && (
+          <Button size="sm" variant="outline" className="shrink-0 text-xs" onClick={props.onClearFilter}
+            aria-label="Show all open positions" title="Show all open positions">
+            <Filter />{filterSymbol}<X />
+          </Button>
+        )}
+        {activeTab === "positions" && !props.hideBalance && props.floating && (
+          <span className="positions-total">{filterSymbol ? "Account floating P/L" : "Floating P/L"} <FloatingProfit value={props.floating} currency={props.currency} /></span>
+        )}
+        <Button variant="ghost" size="icon-sm" className="icon-button" disabled={activeTab !== "positions"} title="Show risk score"
           aria-pressed={showRisk} aria-label="Show risk score" onClick={() => setShowRisk(!showRisk)}>
           <Layers size={16} />
-        </button>
+        </Button>
         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger aria-label="More activity views" className="icon-button"><EllipsisVertical size={17} /></PopoverTrigger>
           <PopoverContent align="end" className="w-44 p-1">
             {EXTRA_POSITION_TABS.map(({ id, label }) => (
-              <button type="button" key={id} className="rounded px-3 py-2 text-left text-sm hover:bg-muted"
-                onClick={() => { setActiveTab(id); setMenuOpen(false); }}>{label}</button>
+              <Button variant="ghost" size="sm" type="button" key={id} className="justify-start rounded px-3 py-2 text-left text-sm hover:bg-muted"
+                onClick={() => { setActiveTab(id); setMenuOpen(false); }}>{label}</Button>
             ))}
           </PopoverContent>
         </Popover>
@@ -246,13 +318,9 @@ export default function PositionsPanel(props: PositionsPanelProps) {
       {activeTab === "accountHistory" ? (
         <p className="positions-empty">Account transaction history is unavailable.</p>
       ) : activeTab === "pending" ? (
-        <p className="positions-empty" role="status">
-          {props.openPhase === "pending" ? "Pending execution" : props.openPhase === "sending"
-            ? "Submitting trade…" : props.openPhase === "uncertain"
-              ? "Trade outcome unknown. Check the order panel." : "No pending submissions in this session."}
-        </p>
+        <PendingTrades submissions={props.submissions} />
       ) : (
-        <TradeTable key={activeTab} tab={activeTab} showRisk={showRisk} {...props} />
+        <TradeTable key={activeTab === "positions" ? filterSymbol ?? activeTab : activeTab} openTrades={openTrades} tab={activeTab} showRisk={showRisk} {...props} />
       )}
     </section>
   );

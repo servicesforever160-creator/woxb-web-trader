@@ -1,3 +1,4 @@
+import { InputGroup, InputGroupInput, InputGroupButton } from "@/src/components/ui/input-group";
 import { Minus, Plus } from "lucide-react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 
@@ -18,11 +19,11 @@ export default function NumberStepper({ label, increment, disableStep, stepBase 
   }
   const disabled = input.disabled || disableStep;
   return (
-    <div className="order-number">
-      <input {...input} value={value} onChange={(event) => onValueChange(event.target.value)} aria-label={label} type="number" inputMode="decimal" min="0.00000001" step="any" />
+    <InputGroup className="order-number has-disabled:opacity-100" aria-label={label}>
+      <InputGroupInput {...input} value={value} onChange={(event) => onValueChange(event.target.value)} aria-label={label} type="number" inputMode="decimal" min="0.00000001" step="any" />
       {children}
-      <button type="button" disabled={disabled} aria-label={"Decrease " + label} onClick={() => adjust(-1)}><Minus size={15} /></button>
-      <button type="button" disabled={disabled} aria-label={"Increase " + label} onClick={() => adjust(1)}><Plus size={15} /></button>
-    </div>
+      <InputGroupButton className="rounded-none" type="button" size="icon-xs" disabled={disabled} aria-label={"Decrease " + label} onClick={() => adjust(-1)}><Minus size={15} /></InputGroupButton>
+      <InputGroupButton className="rounded-none" type="button" size="icon-xs" disabled={disabled} aria-label={"Increase " + label} onClick={() => adjust(1)}><Plus size={15} /></InputGroupButton>
+    </InputGroup>
   );
 }

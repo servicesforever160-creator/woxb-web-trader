@@ -5,6 +5,13 @@ import { getQuoteSymbol } from "./symbols.data";
 
 export type DayPreview = { day: string; open: number; closes: number[] };
 
+export function formatQuotePrice(symbol: string, price?: number) {
+  return price?.toLocaleString("en-US", {
+    minimumFractionDigits: symbol.startsWith("XAU/") || symbol.endsWith("/JPY") ? 3 : 2,
+    maximumFractionDigits: 8,
+  }) ?? "—";
+}
+
 // Use only the already loaded chart. A partial session must not become a daily return.
 export function dayPreview(candles: Candle[]): DayPreview | undefined {
   const day = new Date().toISOString().slice(0, 10);

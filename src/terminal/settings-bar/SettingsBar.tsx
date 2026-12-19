@@ -1,3 +1,4 @@
+import { Button } from "@/src/components/ui/button";
 import { AlarmClock, Braces, BriefcaseBusiness, Calendar, ChartCandlestick, List, Settings, SlidersHorizontal, Star } from "lucide-react";
 import "./SettingsBar.css";
 
@@ -24,18 +25,18 @@ export function TerminalShortcuts({ onFavorites, onToggleOrder, onTogglePortfoli
     { label: "Switch color theme", icon: SlidersHorizontal, run: onToggleTheme },
   ];
   return shortcuts.map(({ label, icon: Icon, run }) => (
-    <button key={label} type="button" className="flex w-full items-center gap-3 rounded px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted"
-      onClick={run}><Icon size={16} aria-hidden />{label}</button>
+    <Button variant="ghost" size="sm" key={label} type="button" className="justify-start flex w-full items-center gap-3 rounded px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted"
+      onClick={run}><Icon size={18} aria-hidden />{label}</Button>
   ));
 }
 
 export default function SettingsBar({ activeTab, onTabChange }: SettingsBarProps) {
   function tabButton(tab: TerminalTab, label: string, Icon: typeof List) {
     return (
-      <button className="settings-nav-icon" type="button" aria-label={label}
+      <Button variant="ghost" size="icon-sm" className="settings-nav-icon [&_svg]:size-[18px]" type="button" aria-label={label}
         aria-pressed={activeTab === tab} title={label} onClick={() => onTabChange(tab)}>
-        <Icon size={15} strokeWidth={2.2} aria-hidden />
-      </button>
+        <Icon size={18} strokeWidth={1.9} aria-hidden />
+      </Button>
     );
   }
 

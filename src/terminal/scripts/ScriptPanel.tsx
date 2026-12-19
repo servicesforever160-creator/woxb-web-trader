@@ -1,4 +1,8 @@
+import { Spinner } from "@/src/components/ui/spinner";
+import { Label } from "@/src/components/ui/label";
+import { Input } from "@/src/components/ui/input";
 import dynamic from "next/dynamic";
+import { Button } from "@/src/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, Pencil, Plus, Share2, SquareTerminal, Trash2, X, Zap } from "lucide-react";
 import { examples, starter } from "./compileIndicator";
@@ -6,7 +10,7 @@ import { useScripts } from "./ScriptWorkspace";
 import "./ScriptPanel.css";
 
 const CodeEditor = dynamic(() => import("./CodeEditor"), {
-  ssr: false, loading: () => <div className="script-loading">Loading editor…</div>,
+  ssr: false, loading: () => <div className="script-loading"><Spinner aria-hidden className="mr-2 inline" />Loading editor…</div>,
 });
 
 type Menu = "files" | "share" | "name" | "delete" | null;
@@ -91,55 +95,55 @@ function ScriptView({ onClose }: { onClose: () => void }) {
       if (event.key === "Enter") { event.preventDefault(); apply(); }
     }}>
       <header ref={header}>
-        <button className="script-title" aria-label="Indicator scripts" aria-expanded={menu === "files"}
+        <Button variant="unstyled" className="script-title" aria-label="Indicator scripts" aria-expanded={menu === "files"}
           onClick={() => setMenu(menu === "files" ? null : "files")}>
           <span>{title}{dirty && " *"}</span><ChevronDown size={16} />
-        </button>
-        <button className="icon-button" aria-label="Share script" aria-expanded={menu === "share"} title="Share script"
-          onClick={() => setMenu(menu === "share" ? null : "share")}><Share2 size={16} /></button>
-        <button className="icon-button" aria-label="Close indicator editor" onClick={onClose}><X size={16} /></button>
+        </Button>
+        <Button variant="ghost" size="icon-sm" className="icon-button" aria-label="Share script" aria-expanded={menu === "share"} title="Share script"
+          onClick={() => setMenu(menu === "share" ? null : "share")}><Share2 size={16} /></Button>
+        <Button variant="ghost" size="icon-sm" className="icon-button" aria-label="Close indicator editor" onClick={onClose}><X size={16} /></Button>
         {menu && <div className="script-menu">
           {menu === "files" && <>
-            <button onClick={() => openFile(() => scripts.create())}><Plus />New indicator</button>
-            <button onClick={rename}><Pencil />Rename and save</button>
+            <Button variant="ghost" className="h-auto justify-start" onClick={() => openFile(() => scripts.create())}><Plus />New indicator</Button>
+            <Button variant="ghost" className="h-auto justify-start" onClick={rename}><Pencil />Rename and save</Button>
             {dirty && current.saved !== undefined && (
-              <button onClick={() => openFile(() => scripts.create(current.saved, title + " saved copy"))}>
+              <Button variant="ghost" className="h-auto justify-start" onClick={() => openFile(() => scripts.create(current.saved, title + " saved copy"))}>
                 <FileCode2 />Open saved copy
-              </button>
+              </Button>
             )}
-            <button onClick={() => openFile(() => scripts.create(current.code, title + " copy"))}><Copy />Duplicate</button>
-            <button onClick={() => setMenu("delete")}><Trash2 />Delete indicator</button>
+            <Button variant="ghost" className="h-auto justify-start" onClick={() => openFile(() => scripts.create(current.code, title + " copy"))}><Copy />Duplicate</Button>
+            <Button variant="ghost" className="h-auto justify-start" onClick={() => setMenu("delete")}><Trash2 />Delete indicator</Button>
             <h3>My scripts</h3>
             {files.map(file => (
-              <button key={file.id} onClick={() => openFile(() => scripts.select(file))}>
+              <Button variant="ghost" className="h-auto justify-start" key={file.id} onClick={() => openFile(() => scripts.select(file))}>
                 <FileCode2 /><span>{file.name || "Untitled indicator"}{file.saved !== file.code && " · Draft"}</span>
                 {file.id === current.id && <Check />}
-              </button>
+              </Button>
             ))}
             <h3>Examples</h3>
             {Object.entries(examples).map(([label, code]) => (
-              <button key={label} onClick={() => openFile(() => scripts.create(code, label))}><Plus />{label}</button>
+              <Button variant="ghost" className="h-auto justify-start" key={label} onClick={() => openFile(() => scripts.create(code, label))}><Plus />{label}</Button>
             ))}
           </>}
           {menu === "share" && <>
-            <button onClick={copy}><Copy />Copy code</button>
-            <button onClick={download}><Download />Download script</button>
+            <Button variant="ghost" className="h-auto justify-start" onClick={copy}><Copy />Copy code</Button>
+            <Button variant="ghost" className="h-auto justify-start" onClick={download}><Download />Download script</Button>
           </>}
           {menu === "name" && <form onSubmit={event => { event.preventDefault(); save(name); }}>
-            <label>Indicator name
-              <input autoFocus onFocus={event => event.target.select()} value={name} required maxLength={80}
+            <Label inline>Indicator name
+              <Input embedded autoFocus onFocus={event => event.target.select()} value={name} required maxLength={80}
                 onChange={event => setName(event.target.value)} />
-            </label>
+            </Label>
             <div className="script-actions">
-              <button type="button" onClick={() => setMenu(null)}>Cancel</button>
-              <button className="script-run" disabled={!name.trim()}>Save</button>
+              <Button type="button" variant="outline" onClick={() => setMenu(null)}>Cancel</Button>
+              <Button type="submit" disabled={!name.trim()}>Save</Button>
             </div>
           </form>}
           {menu === "delete" && <div className="script-confirm">
             <p>Delete “{title}” and remove its plots from all charts in this account?</p>
             <div className="script-actions">
-              <button onClick={() => setMenu(null)}>Cancel</button>
-              <button className="script-delete" onClick={() => openFile(scripts.deleteFile)}>Delete</button>
+              <Button variant="outline" onClick={() => setMenu(null)}>Cancel</Button>
+              <Button variant="destructive_fill" onClick={() => openFile(scripts.deleteFile)}>Delete</Button>
             </div>
           </div>}
         </div>}
@@ -152,10 +156,10 @@ function ScriptView({ onClose }: { onClose: () => void }) {
         </a>
       </div>
       <div className="script-console">
-        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <Button variant="unstyled" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           <SquareTerminal size={16} />Console
           {expanded ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-        </button>
+        </Button>
         {expanded && <div className="script-output">
           {message.text && <p role={message.error ? "alert" : "status"}>{message.text}</p>}
           <p>Woxb supports a subset of Indie v5. Use OHLCV, hl2, hlc3, arithmetic, Sma, Ema, Wma, Rma or Rsi. Return up to four lines.</p>
@@ -164,10 +168,10 @@ function ScriptView({ onClose }: { onClose: () => void }) {
       </div>
       {scripts.storageError && <p role="alert">Browser storage unavailable. Download your code to keep it.</p>}
       <footer className="script-actions">
-        <button title="Save (Ctrl+S)" onClick={() => save(current.name)}>Save</button>
-        <button className="script-run" title="Apply (Ctrl+Enter)" disabled={!symbol} onClick={apply}>
+        <Button variant="outline" title="Save (Ctrl+S)" onClick={() => save(current.name)}>Save</Button>
+        <Button title="Apply (Ctrl+Enter)" disabled={!symbol} onClick={apply}>
           {attached ? "Update on chart" : "Add to chart"}
-        </button>
+        </Button>
       </footer>
     </section>
   );

@@ -1,10 +1,12 @@
+import { TabNav } from "@/src/components/ui/tabs";
 import { Button } from "@/src/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/src/components/ui/select";
+import { OptionSelect } from "@/src/components/ui/option-select";
 import "./OrderPanel.css";
 import { ChevronDown, X } from "lucide-react";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import HiddenAmount from "../HiddenAmount";
 import { InfoTooltip } from "@/src/components/ui/info-tooltip";
+import { RiskReward, VolumeSlider } from "./OrderInsights";
 import BuySellPanel from "./BuySellPanel";
 import NumberStepper from "./NumberStepper";
 import { orderPrices } from "./orderPrices";
@@ -12,7 +14,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import type { OpenTradeRequest } from "@/src/services/api/trade/trade.types";
 import type { MarketQuote } from "@/src/types/market";
-import { loadOpenTrade, readOpenTradeBody } from "../utils/openTradeSubmission";
+import { readOpenTradeBody } from "../utils/openTradeSubmission";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import ProtectionInput from "./ProtectionInput";
 import { defaultVolume, type OrderDraft } from "./useOrderDraft";
@@ -25,18 +27,7 @@ function OrderFormSelect() {
 
   return (
     <div className="order-form-picker">
-      <Select value={form} onValueChange={(value) => { if (value) update({ form: value }); }}>
-        <SelectTrigger type="button" aria-label="Order form">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="order-form-options" sideOffset={4}>
-          {orderForms.map((label) => (
-            <SelectItem key={label} value={label} className="data-[selected]:bg-muted! hover:bg-muted!">
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <OptionSelect label="Order form" options={orderForms} value={form} onChange={form => update({ form })} />
       {form !== orderForms[0] && (
         <p role="status">Preview only. Regular order controls remain active.</p>
       )}
@@ -55,7 +46,8 @@ type OrderPanelProps = {
   busy: boolean;
   onHide: () => void;
   onOpen: (payload: OpenTradeRequest) => void;
-  openPhase?: PendingOpenTrade["phase"];
+  activeSubmission?: PendingOpenTrade;
+  pendingCount: number;
   openFeedback?: { success: boolean; message: string };
   onRetryOpen: () => void;
 };
@@ -65,11 +57,8 @@ function readOptionalLevel(values: FormData, name: string) {
   return typeof value === "string" && value !== "" ? Number(value) : undefined;
 }
 
-function OriginalOrderStatus({ accountId }: { accountId?: string }) {
-  const [order] = useState(() => {
-    const saved = loadOpenTrade(accountId);
-    return saved && readOpenTradeBody(saved.body);
-  });
+function OriginalOrderStatus({ submission }: { submission: PendingOpenTrade }) {
+  const order = readOpenTradeBody(submission.body);
 
   return (
     <div className="order-unresolved" role="status">
@@ -91,7 +80,8 @@ export default function OrderPanel({
   busy,
   onHide,
   onOpen,
-  openPhase,
+  activeSubmission,
+  pendingCount,
   openFeedback,
   onRetryOpen,
 }: OrderPanelProps) {
@@ -101,12 +91,12 @@ export default function OrderPanel({
   const takeProfitUnit = order.take_profit.unit;
   const prices = orderPrices(quote);
   const [base] = symbol.split("/");
-  const executionPending = !!openPhase;
+  const controlsDisabled = !!activeSubmission || !accountId || !symbol;
   const invalid = confirmationSide && (order.errorFor("stop_loss", confirmationSide) || order.errorFor("take_profit", confirmationSide));
 
   function submitTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accountId || !symbol || executionPending) return;
+    if (!accountId || !symbol || activeSubmission || busy) return;
 
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     if (!(submitter instanceof HTMLButtonElement)) return;
@@ -151,49 +141,51 @@ export default function OrderPanel({
         }}>
         <div className="order-header">
           {symbol && <InstrumentIcon symbol={symbol} tab />}
-          <strong>{displaySymbol || "Order"}</strong>
-          <button type="button" className="icon-button" aria-label="Hide order panel" onClick={onHide}><X size={16} /></button>
+          <strong className="woxb-panel-title">{displaySymbol || "Order"}</strong>
+          <Button variant="ghost" size="icon-sm" type="button" className="icon-button" aria-label="Hide order panel" onClick={onHide}><X size={16} /></Button>
         </div>
 
         <OrderFormSelect />
-        <fieldset disabled={executionPending || !accountId || !symbol}>
+        <fieldset disabled={controlsDisabled}>
           <BuySellPanel prices={prices} selectedSide={confirmationSide}
             currency={symbol.split("/")[1]} onSelect={side => {
               setValidationError("");
               order.selectSide(side);
             }} />
 
-          <div className="order-types" role="group" aria-label="Order type">
-            <span aria-current="true">Market</span>
-            <button type="button" disabled title="Pending orders are unavailable">Pending</button>
-          </div>
+          <TabNav label="Order type" className="order-types" value="market" tabs={[
+            { value: "market", label: "Market" },
+            { value: "pending", label: "Pending", disabled: true, title: "Pending orders are unavailable" },
+          ]} />
           <div>
             <span className="order-label">Volume</span>
             <NumberStepper label="Volume (lots)" increment={0.01} name="lots" value={volume} onValueChange={setVolume} required>
               <span>Lots</span>
             </NumberStepper>
+            <VolumeSlider disabled={controlsDisabled} order={order} />
           </div>
 
           <ProtectionInput level="take_profit" order={order} />
           <ProtectionInput level="stop_loss" order={order} />
 
+          <RiskReward order={order} />
           <div className="order-actions">
             {confirmationSide ? (
               <>
-                <Button variant="unstyled" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
+                <Button variant="secondary" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
                   Confirm {confirmationSide} {volume || "—"} lots
                 </Button>
-                <Button variant="unstyled" type="button" className="order-cancel" onClick={() => { setValidationError(""); order.cancel(); }}>
+                <Button variant="outline" type="button" onClick={() => { setValidationError(""); order.cancel(); }}>
                   Cancel
                 </Button>
               </>
             ) : (
               <div className="order-direct">
-                <Button variant="unstyled" type="button" className="order-confirm" value="Buy" disabled={busy}
+                <Button variant="secondary" type="button" className="order-confirm" value="Buy" disabled={busy}
                   onClick={() => order.selectSide("Buy")}>
                   Buy {base}
                 </Button>
-                <Button variant="unstyled" type="button" className="order-confirm" value="Sell" disabled={busy}
+                <Button variant="secondary" type="button" className="order-confirm" value="Sell" disabled={busy}
                   onClick={() => order.selectSide("Sell")}>
                   Sell {base}
                 </Button>
@@ -203,11 +195,11 @@ export default function OrderPanel({
         </fieldset>
 
         {!accountId && <p className="mt-2 text-sm">Start an account session to trade.</p>}
-        {openPhase === "sending" && <p className="mt-2 text-sm" role="status">Submitting trade...</p>}
-        {openPhase === "pending" && <p className="mt-2 text-sm" role="status">Pending execution</p>}
-        {openPhase === "uncertain" && (
+        {activeSubmission?.phase === "sending" && <p className="mt-2 text-sm" role="status">Submitting trade...</p>}
+        {pendingCount > 0 && <p className="mt-2 text-sm" role="status">Pending execution ({pendingCount})</p>}
+        {activeSubmission?.phase === "uncertain" && (
           <div className="mt-2 grid gap-2 text-sm">
-            <OriginalOrderStatus accountId={accountId} />
+            <OriginalOrderStatus submission={activeSubmission} />
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRetryOpen}>
               Retry original order
             </Button>
@@ -222,22 +214,18 @@ export default function OrderPanel({
         )}
       </form>
 
-      <div className="order-details">
+      <details className="order-details">
+        <summary>Order details <ChevronDown size={14} aria-hidden /></summary>
         <dl>
           <dt>Fees</dt>
           <dd>— <InfoTooltip content="A fee estimate is unavailable for this order." /></dd>
           <dt>Leverage</dt>
           <dd>{hideBalance ? <HiddenAmount /> : leverage ?? "—"} <InfoTooltip content="Account leverage" /></dd>
           <dt>Margin</dt><dd title="Order margin estimate unavailable">—</dd>
+          <dt>Pip Value</dt><dd title="Pip value unavailable">—</dd>
+          <dt>Spread</dt><dd>{prices.spread}</dd>
         </dl>
-        <details>
-          <summary>More <ChevronDown size={12} aria-hidden="true" /></summary>
-          <dl>
-            <dt>Pip Value</dt><dd title="Pip value unavailable">—</dd>
-            <dt>Spread</dt><dd>{prices.spread}</dd>
-          </dl>
-        </details>
-      </div>
+      </details>
     </div>
   );
 }

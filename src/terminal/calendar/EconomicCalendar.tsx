@@ -1,9 +1,14 @@
+import { Spinner } from "@/src/components/ui/spinner";
+import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-checkbox";
+import { Label } from "@/src/components/ui/label";
 import Script from "next/script";
+import { Button } from "@/src/components/ui/button";
 import { createElement, useState } from "react";
 import { ChevronDown, CircleHelp, Funnel, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import type { Theme } from "../hooks/useTheme";
+import { usePreferences } from "../settings/useTerminalSettings";
 import "./EconomicCalendar.css";
 
 const widgetUrl = "https://widgets.tradingview-widget.com/w/en/tv-economic-calendar.js";
@@ -34,12 +39,12 @@ function CalendarWidget({ theme, countries, important }: { theme: Theme; countri
       ...(important && { "high-importance-only": "" }),
     }) : (
       <div className="calendar-status" role="status">
-        {status === "loading" ? "Loading economic calendar…" : <>
+        {status === "loading" ? <><Spinner aria-hidden className="mr-2 inline" />Loading economic calendar…</> : <>
           <p>TradingView calendar could not load.</p>
-          <button type="button" onClick={() => {
+          <Button variant="unstyled" type="button" onClick={() => {
             setStatus("loading");
             setAttempt(Date.now());
-          }}>Retry</button>
+          }}>Retry</Button>
           <a href={calendarUrl} target="_blank" rel="noopener noreferrer">Open on TradingView</a>
         </>}
       </div>
@@ -50,14 +55,16 @@ function CalendarWidget({ theme, countries, important }: { theme: Theme; countri
 export default function EconomicCalendar({ theme, onClose }: { theme: Theme; onClose: () => void }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [countries, setCountries] = useChartPreference("woxb.calendar.countries", "");
-  const [importance, setImportance] = useChartPreference("woxb.calendar.importance", "all");
-  const important = importance === "high";
+  const { prefs } = usePreferences();
+  const [importance, setImportance] = useChartPreference("woxb.calendar.importance", "auto");
+  const highOnly = prefs.calendar && prefs.High && !prefs.Middle && !prefs.Low && !prefs.Lowest;
+  const important = importance === "auto" ? highOnly : importance === "high";
   const selected = countries ? countries.split(",") : [];
 
   return (
     <section className="economic-calendar" aria-label="Economic calendar">
       <header>
-        <h2>Economic calendar</h2>
+        <h2 className="woxb-panel-title">Economic calendar</h2>
         <Popover>
           <PopoverTrigger className="calendar-help" aria-label="Economic calendar help">
             <CircleHelp size={14} />
@@ -68,9 +75,9 @@ export default function EconomicCalendar({ theme, onClose }: { theme: Theme; onC
           </PopoverContent>
         </Popover>
         <a className="calendar-source" href={calendarUrl} target="_blank" rel="noopener noreferrer">TradingView</a>
-        <button className="icon-button" type="button" aria-label="Close economic calendar" onClick={onClose}>
+        <Button variant="ghost" size="icon-sm" className="icon-button" type="button" aria-label="Close economic calendar" onClick={onClose}>
           <X size={16} />
-        </button>
+        </Button>
       </header>
       <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
         <PopoverTrigger className="calendar-filter-trigger">
@@ -87,26 +94,26 @@ export default function EconomicCalendar({ theme, onClose }: { theme: Theme; onC
             setFiltersOpen(false);
           }}>
             <PopoverTitle>Calendar filters</PopoverTitle>
-            <label><input type="checkbox" name="important" defaultChecked={important} /> High importance only</label>
+            <Label inline><SelectionCheckbox name="important" defaultChecked={important} /> High importance only</Label>
             <fieldset>
               <legend>Countries and regions</legend>
               <p>Leave empty for TradingView defaults.</p>
               <div>
                 {Object.entries(regions).map(([code, name]) => (
-                  <label key={code}>
-                    <input type="checkbox" name="region" value={code} defaultChecked={selected.includes(code)} />
+                  <Label inline key={code}>
+                    <SelectionCheckbox name="region" value={code} defaultChecked={selected.includes(code)} />
                     {name}
-                  </label>
+                  </Label>
                 ))}
               </div>
             </fieldset>
             <footer>
-              <button type="button" onClick={() => {
+              <Button variant="outline" type="button" onClick={() => {
                 setCountries("");
-                setImportance("all");
+                setImportance("auto");
                 setFiltersOpen(false);
-              }}>Reset</button>
-              <button type="submit">Apply</button>
+              }}>Reset</Button>
+              <Button type="submit">Apply</Button>
             </footer>
           </form>
         </PopoverContent>

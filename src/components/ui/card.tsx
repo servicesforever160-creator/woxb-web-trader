@@ -6,12 +6,12 @@ function Card({
   className,
   size = "default",
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & { size?: "default" | "sm" | "panel" }) {
   return (
     <div
       data-slot="card"
       data-size={size}
-      className={cn(
+      className={size === "panel" ? cn("min-h-0 min-w-0 overflow-hidden rounded-xl border border-border bg-card", className) : cn(
         "relative flex w-full flex-col overflow-hidden rounded-xl border border-border shadow-xl shadow-border/70  bg-card p-2 text-sm transition-all duration-300 ease-in-out",
         `overflow-hidden rounded-xl border border-border bg-card shadow transition-shadow duration-200 hover:border-primary/20 hover:shadow-lg`,
         className

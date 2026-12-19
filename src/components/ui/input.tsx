@@ -13,7 +13,27 @@ import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from ".
 
 type Country = (typeof countries)[number];
 
-function Input({
+const countryByCode = new Map(countries.map(country => {
+  const code = country.isoCode2.toUpperCase();
+  const Flag = Flags[code as keyof typeof Flags];
+  const flag = Flag && <Flag title={country.name} className="h-3.5 w-[21px] shrink-0 rounded-[2px] object-cover" />;
+  return [code, { ...country, flag }];
+}));
+
+type InputProps = React.ComponentProps<"input"> & {
+  countryCode?: string;
+  onCountryCodeChange?: (countryCode: string) => void;
+  isAuthInp?: boolean;
+  embedded?: boolean;
+};
+
+// Grouped controls provide their own border, sizing and focus ring.
+function Input({ embedded, ...props }: InputProps) {
+  if (embedded) return <InputPrimitive data-slot="input" {...props} />;
+  return <StandaloneInput {...props} />;
+}
+
+function StandaloneInput({
   className,
   type,
   countryCode = "PK",
@@ -21,7 +41,7 @@ function Input({
   onCountryCodeChange,
   disabled,
   ...props
-}: React.ComponentProps<"input"> & { countryCode?: string, onCountryCodeChange?: (countryCode: string) => void; isAuthInp?: boolean }) {
+}: InputProps) {
   const [showPassword, setShowPassword] = React.useState(false);
   const [countryOpen, setCountryOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
@@ -30,15 +50,7 @@ function Input({
   const isInvalid = props["aria-invalid"] === true || props["aria-invalid"] === "true";
   const inputType = isPassword && showPassword ? "text" : isPhone ? "tel" : type;
 
-  const selectedCountry = React.useMemo(
-    () => countries.find(
-      (country) =>
-        country.isoCode2.toUpperCase() === countryCode.toUpperCase()
-    ), [countryCode]
-  );
-
-
-  const Flag = selectedCountry && Flags[selectedCountry.isoCode2.toUpperCase() as keyof typeof Flags];
+  const selectedCountry = countryByCode.get(countryCode.toUpperCase());
 
   const selectCountry = (country: Country) => {
     onCountryCodeChange?.(country.isoCode2);
@@ -86,10 +98,10 @@ function Input({
                 aria-label="Select country"
                 aria-expanded={countryOpen} >
                 {
-                  selectedCountry && Flag
+                  selectedCountry?.flag
                     ?
                     <>
-                      <Flag title={selectedCountry.name} className="h-[14px] w-[21px] shrink-0 rounded-[2px] object-cover" />
+                      {selectedCountry.flag}
                       <span className="text-muted-foreground">
                         {selectedCountry.phoneCode}
                       </span>
@@ -207,11 +219,6 @@ function Input({
                 ) : (
                   <CommandGroup className="p-0">
                     {filteredCountries.map((country) => {
-                      const CountryFlag =
-                        Flags[
-                        country.isoCode2.toUpperCase() as keyof typeof Flags
-                        ];
-
                       const isSelected = selectedCountry ?
                         country.isoCode2.toUpperCase() ===
                         selectedCountry.isoCode2.toUpperCase()
@@ -257,16 +264,7 @@ function Input({
                         >
                           {/* Left: Flag + Country name */}
                           <div className="flex min-w-0 flex-1 items-center gap-3">
-                            {CountryFlag && (
-                              <CountryFlag
-                                className="
-          h-3.5
-          w-[21px]
-          shrink-0
-          rounded-[2px]
-        "
-                              />
-                            )}
+                            {countryByCode.get(country.isoCode2.toUpperCase())?.flag}
 
                             <span className="min-w-0 truncate">
                               {country.name}

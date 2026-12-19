@@ -1,3 +1,4 @@
+import { Button } from "@/src/components/ui/button";
 import { createContext, useContext, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import { GripVertical } from "lucide-react";
@@ -52,15 +53,15 @@ export function AlertLines({ ref, chart, series, symbol, interactive }: Props) {
   return <div className="chart-alerts" ref={root}>
     {lines.map(alert => (
       <div key={alert.id} data-alert-price={alert.price}>
-        <button type="button" disabled={!interactive || !!draft} title="Edit price alert"
+        <Button variant="unstyled" type="button" disabled={!interactive || !!draft} title="Edit price alert"
           onClick={() => { openPanel(); alerts.edit(alert); }}>
           {alert.side === "bid" ? "Bid" : "Ask"} {priceText(symbol, alert.price)}
-        </button>
+        </Button>
       </div>
     ))}
     {draft && Number(draft.price) > 0 && Number.isFinite(Number(draft.price)) && (
       <div className="chart-alert-draft" data-alert-price={draft.price}>
-        <button type="button" title="Drag to change alert price" disabled={!interactive}
+        <Button variant="unstyled" type="button" title="Drag to change alert price" disabled={!interactive}
           onPointerDown={event => {
             const y = series.current?.priceToCoordinate(Number(draft.price));
             if (!event.isPrimary || event.button !== 0 || y == null) return;
@@ -82,7 +83,7 @@ export function AlertLines({ ref, chart, series, symbol, interactive }: Props) {
             if (price > 0) alerts.setDraft({ ...draft, price: price.toFixed(precision) });
           }}>
           <GripVertical size={12} /> {draft.side === "bid" ? "Bid" : "Ask"} {priceText(symbol, Number(draft.price))}
-        </button>
+        </Button>
       </div>
     )}
   </div>;

@@ -1,3 +1,4 @@
+import { Button } from "@/src/components/ui/button";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useToolMenu } from "./useToolMenu";
 import { ChevronRight, Star } from "lucide-react";
@@ -67,7 +68,7 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
 
   return (
     <>
-      <button
+      <Button variant="unstyled"
         ref={trigger}
         className="line-tools-trigger"
         type="button"
@@ -79,7 +80,7 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
       >
         <LineToolIcon tool={selected} />
         <ChevronRight className="line-disclosure" />
-      </button>
+      </Button>
       <div
         ref={menu}
         id={menuId}
@@ -98,9 +99,9 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
         {favorites.length > 0 && (
           <div className="line-tool-favorites" role="group" aria-label={"Favorite " + name.toLowerCase()}>
             {favorites.map(tool => (
-              <button key={tool} type="button" aria-label={"Use favorite " + tool} title={tool} onClick={() => choose(tool)}>
+              <Button variant="unstyled" key={tool} type="button" aria-label={"Use favorite " + tool} title={tool} onClick={() => choose(tool)}>
                 <LineToolIcon tool={tool} />
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -112,7 +113,7 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
               const key = LINE_SHORTCUTS[tool];
               return (
                 <div key={tool} className="line-tool-row">
-                  <button
+                  <Button variant="unstyled"
                     type="button"
                     className="line-tool-option"
                     aria-label={tool}
@@ -123,8 +124,8 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
                     <LineToolIcon tool={tool} />
                     {tool}
                     {key && <kbd>Alt + {key}</kbd>}
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="unstyled"
                     type="button"
                     className="line-tool-star"
                     aria-label={"Favorite " + tool}
@@ -133,7 +134,7 @@ export default function LineToolMenu({ active, projection, onOpenChange, onSelec
                     onClick={() => toggleFavorite(tool)}
                   >
                     <Star size={16} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
-                  </button>
+                  </Button>
                 </div>
               );
             })}

@@ -1,3 +1,4 @@
+import { Button } from "@/src/components/ui/button";
 import { useImperativeHandle, useLayoutEffect, useRef, type PointerEvent, type Ref, type RefObject } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import type { TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
@@ -126,7 +127,7 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
         <div className="preview-volume" title={side + " " + volume + " lots · " + entry.toFixed(precision)}>
           {order.entry === undefined && <span title="Indicative chart price">≈</span>}
           <strong>{side === "Buy" ? "+" : "−"}{volume || "—"}</strong>
-          <button type="button" aria-label="Cancel market order draft" title="Cancel order draft" onClick={order.cancel}>×</button>
+          <Button variant="unstyled" type="button" aria-label="Cancel market order draft" title="Cancel order draft" onClick={order.cancel}>×</Button>
         </div>
       </div>
       {levels.map(level => {
@@ -141,7 +142,7 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
           <div className="preview-level" key={level} data-level={name} data-set={active}>
             {active && <span className="preview-axis">{priceText}</span>}
             <div className="preview-control">
-              <button type="button" className="preview-handle" aria-label={active ? "Move " + name : "Set " + name}
+              <Button variant="unstyled" type="button" className="preview-handle" aria-label={active ? "Move " + name : "Set " + name}
                 title={active ? `${name} · ${priceText} · ${volume} lots · ${label} ${estimate?.hint ?? ""} Drag to move.` : "Click or drag to set " + name}
                 onPointerDown={event => {
                   if (!event.isPrimary || event.button !== 0 || !root.current || drag.current) return;
@@ -173,9 +174,9 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
                   <span className="preview-amount">{label}</span>
                   <span className="preview-short-label">{name}</span>
                 </> : name}
-              </button>
-              {active && <button type="button" title={"Remove " + name} aria-label={"Remove draft " + name}
-                onClick={() => order.setLevel(level, { ...order[level], value: "" })}>×</button>}
+              </Button>
+              {active && <Button variant="unstyled" type="button" title={"Remove " + name} aria-label={"Remove draft " + name}
+                onClick={() => order.setLevel(level, { ...order[level], value: "" })}>×</Button>}
             </div>
           </div>
         );

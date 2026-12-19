@@ -3,6 +3,7 @@ import { useChartPreference } from "@/src/components/trading-view/useChartStorag
 import type { MarketQuotes } from "@/src/types/market";
 import { DEFAULT_TOPBAR_SYMBOLS, INSTRUMENTS } from "./instruments.data";
 import type { Instrument } from "./instruments.data";
+import { formatQuotePrice } from "../market-watch/quotePreview";
 import type { MarketSymbol } from "../market-watch/symbols.data";
 
 const getInstrument = (symbol: string) => INSTRUMENTS.find((instrument) => instrument.symbol === symbol);
@@ -36,7 +37,7 @@ export function useTopbarInstruments(
         displaySymbol,
         name: instrument?.name ?? symbol,
         icon: instrument?.icon ?? "coin",
-        price: bid?.price.toLocaleString("en-US", { maximumFractionDigits: 8 }) ?? "—",
+        price: formatQuotePrice(symbol, bid?.price),
         priceDirection: bid?.direction,
         change: "",
         trend: "up",

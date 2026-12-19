@@ -1,3 +1,9 @@
+import { OptionSelect } from "@/src/components/ui/option-select";
+import { Slider } from "@/src/components/ui/data-table/number-slider";
+import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-checkbox";
+import { Label } from "@/src/components/ui/label";
+import { Input } from "@/src/components/ui/input";
+import { Button } from "@/src/components/ui/button";
 import { useRef, useState } from "react";
 import { Ellipsis, GripVertical, LayoutGrid, LockKeyhole, LockKeyholeOpen, Pencil, Plus, Trash2, Type } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
@@ -69,7 +75,7 @@ export default function LineToolEditor({ drawing, onChange, onRemove, onClose, o
           <LayoutGrid /><Plus className="editor-plus" />
         </PopoverTrigger>
         <PopoverContent className="line-editor-popover">
-          <button type="button" onClick={() => {
+          <Button variant="unstyled" type="button" onClick={() => {
             setTemplate(style);
             try {
               localStorage.setItem(templateKey, JSON.stringify(style));
@@ -77,50 +83,44 @@ export default function LineToolEditor({ drawing, onChange, onRemove, onClose, o
             } catch {
               setSaved("Saved for this session");
             }
-          }}>Save current style</button>
-          <button type="button" disabled={locked || !template} onClick={() => template && onChange({ style: template })}>
+          }}>Save current style</Button>
+          <Button variant="unstyled" type="button" disabled={locked || !template} onClick={() => template && onChange({ style: template })}>
             Apply saved style
-          </button>
-          <button type="button" disabled={locked} onClick={() => onChange({ style: {} })}>Reset style</button>
+          </Button>
+          <Button variant="unstyled" type="button" disabled={locked} onClick={() => onChange({ style: {} })}>Reset style</Button>
           {saved && <small role="status">{saved}</small>}
         </PopoverContent>
       </Popover>
       {!compact && <>
-      {!position && <label title="Line color" className="editor-swatch">
+      {!position && <Label inline title="Line color" className="editor-swatch">
         <Pencil /><i style={{ background: color }} />
-        <input type="color" aria-label="Line color" disabled={locked} value={color}
+        <Input embedded type="color" aria-label="Line color" disabled={locked} value={color}
           onChange={event => update({ color: event.target.value })} />
-      </label>}
+      </Label>}
       <Popover>
         <PopoverTrigger aria-label="Drawing text" title="Drawing text" className="editor-swatch" disabled={locked}>
           <Type /><i style={{ background: textColor }} />
         </PopoverTrigger>
         <PopoverContent className="line-editor-popover">
-          <input aria-label="Drawing label" type="text" maxLength={120} value={drawing.caption ?? ""}
+          <Input embedded aria-label="Drawing label" type="text" maxLength={120} value={drawing.caption ?? ""}
             placeholder="Add text" onChange={event => onChange({ caption: event.target.value })} />
-          <label>Text color<input type="color" value={textColor} onChange={event => update({ textColor: event.target.value })} /></label>
-          <label>Text size<select value={style.textSize ?? (position ? 12 : 14)} onChange={event => update({ textSize: Number(event.target.value) })}>
-            {[10, 11, 12, 14, 16, 20, 24, 32].map(n => <option key={n} value={n}>{n}px</option>)}
-          </select></label>
+          <Label inline>Text color<Input embedded type="color" value={textColor} onChange={event => update({ textColor: event.target.value })} /></Label>
+          <Label inline>Text size<OptionSelect label="Text size" value={style.textSize ?? (position ? 12 : 14)}
+            options={[10, 11, 12, 14, 16, 20, 24, 32]} format={n => n + "px"} onChange={textSize => update({ textSize })} /></Label>
         </PopoverContent>
       </Popover>
       {position ? <PositionControls drawing={drawing} onChange={onChange} /> : <>
-      <label className="editor-thickness" title="Line width">
+      <Label inline className="editor-thickness" title="Line width">
         <i style={{ borderTopWidth: width }} />{width}px
-        <select aria-label="Line width" disabled={locked} value={width}
-          onChange={event => update({ width: Number(event.target.value) })}>
-          {[1, 2, 3, 4].map(value => <option key={value} value={value}>{value}px</option>)}
-        </select>
-      </label>
-      <label title="Line style">
+        <OptionSelect label="Line width" disabled={locked} value={width} options={[1, 2, 3, 4]}
+          format={n => n + "px"} onChange={width => update({ width })} />
+      </Label>
+      <Label inline title="Line style">
         <i style={{ borderTopStyle: style.dash ?? "solid", borderTopWidth: style.dash === "dotted" ? 2 : 1 }} />
-        <select aria-label="Line style" disabled={locked} value={style.dash ?? "solid"}
-          onChange={event => update({ dash: event.target.value as LineStyle["dash"] })}>
-          <option value="solid">Solid</option>
-          <option value="dashed">Dashed</option>
-          <option value="dotted">Dotted</option>
-        </select>
-      </label>
+        <OptionSelect label="Line style" disabled={locked} value={style.dash ?? "solid"}
+          options={["solid", "dashed", "dotted"] as const} format={dash => dash[0].toUpperCase() + dash.slice(1)}
+          onChange={dash => update({ dash })} />
+      </Label>
       </>}
       <Popover>
         <PopoverTrigger aria-label="Drawing settings" title="Drawing settings" disabled={locked}>
@@ -132,69 +132,65 @@ export default function LineToolEditor({ drawing, onChange, onRemove, onClose, o
         <PopoverContent className={ghost ? "line-editor-popover ghost-inputs" : "line-editor-popover"}>
           <strong>{tool}</strong>
           {ghost && <>
-            <label>Avg HL (ticks)<input type="number" min={1} max={10000000}
+            <Label inline>Avg HL (ticks)<Input embedded type="number" min={1} max={10000000}
               defaultValue={style.ghostRange ?? ghost.range}
               onChange={e => { if (e.target.validity.valid && e.target.value) update({ ghostRange: e.target.valueAsNumber }); }}
-              onBlur={e => { e.target.value = String(style.ghostRange ?? ghost.range); }} /></label>
-            <label>Variance (ticks)<input type="number" min={0} max={10000000}
+              onBlur={e => { e.target.value = String(style.ghostRange ?? ghost.range); }} /></Label>
+            <Label inline>Variance (ticks)<Input embedded type="number" min={0} max={10000000}
               defaultValue={style.ghostVariance ?? ghost.variance}
               onChange={e => { if (e.target.validity.valid && e.target.value) update({ ghostVariance: e.target.valueAsNumber }); }}
-              onBlur={e => { e.target.value = String(style.ghostVariance ?? ghost.variance); }} /></label>
+              onBlur={e => { e.target.value = String(style.ghostVariance ?? ghost.variance); }} /></Label>
             {([["ghostUp", "Up candles"], ["ghostDown", "Down candles"],
               ["ghostBorder", "Borders"], ["ghostWick", "Wicks"]] as const).map(([key, name]) => (
-              <label key={key}>{name}<input type="color" value={style[key] ?? GHOST[key]}
-                onChange={event => update({ [key]: event.target.value })} /></label>
+              <Label inline key={key}>{name}<Input embedded type="color" value={style[key] ?? GHOST[key]}
+                onChange={event => update({ [key]: event.target.value })} /></Label>
             ))}
-            <label>Opacity {style.ghostOpacity ?? GHOST.ghostOpacity}%
-              <input type="range" aria-label="Candle opacity" min={0} max={100} value={style.ghostOpacity ?? GHOST.ghostOpacity}
-                onChange={event => update({ ghostOpacity: event.target.valueAsNumber })} /></label>
+            <Label inline>Opacity {style.ghostOpacity ?? GHOST.ghostOpacity}%
+              <Slider label="Candle opacity" min={0} max={100} step={1} value={style.ghostOpacity ?? GHOST.ghostOpacity}
+                onChange={ghostOpacity => update({ ghostOpacity })} /></Label>
           </>}
           {position && (
-            <label>Always show stats<input type="checkbox" checked={!!style.alwaysShowStats}
-              onChange={event => update({ alwaysShowStats: event.target.checked })} /></label>
+            <Label inline>Always show stats<SelectionCheckbox checked={!!style.alwaysShowStats}
+              onCheckedChange={alwaysShowStats => update({ alwaysShowStats })} /></Label>
           )}
-          <label>{ghost ? "Highlight axes" : "Axis labels"}<input type="checkbox" checked={style.showCoordinates !== false}
-            onChange={event => update({ showCoordinates: event.target.checked })} /></label>
+          <Label inline>{ghost ? "Highlight axes" : "Axis labels"}<SelectionCheckbox checked={style.showCoordinates !== false}
+            onCheckedChange={showCoordinates => update({ showCoordinates })} /></Label>
           {tool === "Fixed Range Volume Profile" && (
-            <label>Rows<select aria-label="Rows" value={style.profileRows ?? 24}
-              onChange={event => update({ profileRows: Number(event.target.value) })}>
-              {[12, 24, 36, 48, 64].map(n => <option key={n} value={n}>{n}</option>)}
-            </select></label>
+            <Label inline>Rows<OptionSelect label="Rows" value={style.profileRows ?? 24}
+              options={[12, 24, 36, 48, 64]} onChange={profileRows => update({ profileRows })} /></Label>
           )}
           {tool === "Bars Pattern" && (
             <>
-              <label>Mirror vertically<input type="checkbox" checked={!!style.mirrored}
-                onChange={event => update({ mirrored: event.target.checked })} /></label>
-              <label>Flip horizontally<input type="checkbox" checked={!!style.flipped}
-                onChange={event => update({ flipped: event.target.checked })} /></label>
+              <Label inline>Mirror vertically<SelectionCheckbox checked={!!style.mirrored}
+                onCheckedChange={mirrored => update({ mirrored })} /></Label>
+              <Label inline>Flip horizontally<SelectionCheckbox checked={!!style.flipped}
+                onCheckedChange={flipped => update({ flipped })} /></Label>
             </>
           )}
           {(regression || DRAWING_POINTS[tool] === 3 || isPositionTool(tool) || tool.endsWith("Range")) && (
-            <label>Background fill<input type="checkbox" checked={style.fill !== false}
-              onChange={event => update({ fill: event.target.checked })} /></label>
+            <Label inline>Background fill<SelectionCheckbox checked={style.fill !== false}
+              onCheckedChange={fill => update({ fill })} /></Label>
           )}
           {regression && (
             <>
-              <label>Standard deviations<select value={style.deviation ?? 2}
-                onChange={event => update({ deviation: Number(event.target.value) })}>
-                {[0.5, 1, 1.5, 2, 2.5, 3].map(value => <option key={value} value={value}>{value}σ</option>)}
-              </select></label>
-              <label>Pearson&apos;s R<input type="checkbox" checked={style.showCorrelation !== false}
-                onChange={event => update({ showCorrelation: event.target.checked })} /></label>
+              <Label inline>Standard deviations<OptionSelect label="Standard deviations" value={style.deviation ?? 2}
+                options={[0.5, 1, 1.5, 2, 2.5, 3]} format={n => n + "\u03c3"} onChange={deviation => update({ deviation })} /></Label>
+              <Label inline>Pearson&apos;s R<SelectionCheckbox checked={style.showCorrelation !== false}
+                onCheckedChange={showCorrelation => update({ showCorrelation })} /></Label>
             </>
           )}
         </PopoverContent>
       </Popover>
-      <button type="button" aria-label={locked ? "Unlock drawing" : "Lock drawing"} aria-pressed={!!locked}
+      <Button variant="unstyled" type="button" aria-label={locked ? "Unlock drawing" : "Lock drawing"} aria-pressed={!!locked}
         title={locked ? "Unlock drawing" : "Lock drawing"} onClick={() => onChange({ locked: !locked })}>
         {locked ? <LockKeyhole /> : <LockKeyholeOpen />}
-      </button>
-      <button type="button" aria-label="Delete drawing" title="Delete drawing" disabled={locked} onClick={onRemove}><Trash2 /></button>
+      </Button>
+      <Button variant="unstyled" type="button" aria-label="Delete drawing" title="Delete drawing" disabled={locked} onClick={onRemove}><Trash2 /></Button>
       <Popover key={drawing.id}>
         <PopoverTrigger aria-label="More drawing actions" title="More"><Ellipsis /></PopoverTrigger>
         <PopoverContent className="line-editor-popover">
-          <button type="button" onClick={onDuplicate}>Duplicate drawing</button>
-          <button type="button" onClick={onClose}>Close drawing settings</button>
+          <Button variant="unstyled" type="button" onClick={onDuplicate}>Duplicate drawing</Button>
+          <Button variant="unstyled" type="button" onClick={onClose}>Close drawing settings</Button>
         </PopoverContent>
       </Popover>
       </>}

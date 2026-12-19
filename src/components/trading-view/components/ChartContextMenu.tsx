@@ -1,7 +1,12 @@
+import { Table, TableRow, TableHead, TableCell } from "@/src/components/ui/table";
+import { Input } from "@/src/components/ui/input";
+import { Button } from "@/src/components/ui/button";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { RotateCcw } from "lucide-react";
 import { useContext, useRef, useState, type ReactElement } from "react";
 import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
+import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
+import { chartDate, zoneLabel } from "@/src/terminal/settings/preferences";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import type { Candle } from "@/src/types/market";
 import type { DrawingPoint } from "../types/chartDrawings";
@@ -138,7 +143,7 @@ export default function ChartContextMenu(props: Props) {
           <CandleTable candles={props.candles} formatPrice={props.formatPrice} />
         </> : dialog === "copy" ? <>
           <DialogTitle>Copy price</DialogTitle>
-          <input readOnly aria-label="Price" onFocus={event => event.target.select()} value={target?.price ?? ""} />
+          <Input embedded readOnly aria-label="Price" onFocus={event => event.target.select()} value={target?.price ?? ""} />
         </> : <>
           <DialogTitle>Paste on chart</DialogTitle>
           <form className="flex gap-2" onSubmit={event => {
@@ -147,8 +152,8 @@ export default function ChartContextMenu(props: Props) {
             if (target && text.trim()) props.onPaste(text, target);
             setDialog(null);
           }}>
-            <input className="min-w-0 flex-1 rounded border p-2" name="text" required placeholder="Paste text or drawing" />
-            <button type="submit">Paste</button>
+            <Input embedded className="min-w-0 flex-1 rounded border p-2" name="text" required placeholder="Paste text or drawing" />
+            <Button size="sm" type="submit">Paste</Button>
           </form>
         </>}
       </DialogContent>
@@ -157,30 +162,31 @@ export default function ChartContextMenu(props: Props) {
 }
 
 function CandleTable({ candles, formatPrice }: Pick<Props, "candles" | "formatPrice">) {
+  const { prefs: { offset } } = usePreferences();
   const [page, setPage] = useState(0);
   const end = candles.length - page * 100;
   const rows = candles.slice(Math.max(0, end - 100), end).reverse();
   if (!candles.length) return <p>No market history available.</p>;
   return <>
     <div className="max-h-[60dvh] overflow-auto" key={page}>
-      <table className="w-full whitespace-nowrap text-right text-xs tabular-nums">
-        <thead className="sticky top-0 bg-popover"><tr>
-          {["Time (UTC)", "Open", "High", "Low", "Close", "Volume"].map(label =>
-            <th key={label} className="p-2 first:text-left">{label}</th>)}
-        </tr></thead>
+      <Table className="whitespace-nowrap text-right text-xs tabular-nums">
+        <thead className="sticky top-0 bg-popover"><TableRow>
+          {["Time (" + zoneLabel(offset) + ")", "Open", "High", "Low", "Close", "Volume"].map(label =>
+            <TableHead key={label} className="p-2 first:text-left">{label}</TableHead>)}
+        </TableRow></thead>
         <tbody>{rows.map(bar => (
-          <tr key={bar.date} className="border-t">
-            <td className="p-2 text-left">{new Date(bar.date).toISOString().slice(0, 16).replace("T", " ")}</td>
-            {[bar.open, bar.high, bar.low, bar.close].map((value, i) => <td className="p-2" key={i}>{formatPrice(value)}</td>)}
-            <td className="p-2">{bar.volume ?? "—"}</td>
-          </tr>
+          <TableRow key={bar.date} className="border-t">
+            <TableCell className="p-2 text-left">{chartDate(Date.parse(bar.date), offset).slice(0, 16).replace("T", " ")}</TableCell>
+            {[bar.open, bar.high, bar.low, bar.close].map((value, i) => <TableCell className="p-2" key={i}>{formatPrice(value)}</TableCell>)}
+            <TableCell className="p-2">{bar.volume ?? "—"}</TableCell>
+          </TableRow>
         ))}</tbody>
-      </table>
+      </Table>
     </div>
     <div className="flex justify-between">
-      <button className="disabled:opacity-40" disabled={!page} onClick={() => setPage(page - 1)}>Newer</button>
+      <Button variant="outline" size="xs" className="disabled:opacity-40" disabled={!page} onClick={() => setPage(page - 1)}>Newer</Button>
       <span>{page + 1} / {Math.ceil(candles.length / 100)}</span>
-      <button className="disabled:opacity-40" disabled={end <= 100} onClick={() => setPage(page + 1)}>Older</button>
+      <Button variant="outline" size="xs" className="disabled:opacity-40" disabled={end <= 100} onClick={() => setPage(page + 1)}>Older</Button>
     </div>
   </>;
 }

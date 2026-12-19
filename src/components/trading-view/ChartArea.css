@@ -42,7 +42,7 @@
   min-width: 92px;
   padding: 0 8px;
   height: 26px;
-  border-radius: 3px;
+  border-radius: var(--woxb-radius-inner);
   color: white;
   font-size: 12px;
   font-weight: 600;
@@ -87,8 +87,7 @@
   height: 26px;
   padding: 0 8px;
   border: 0;
-  border-right: 1px solid var(--terminal-border);
-  border-radius: 0;
+  border-radius: var(--woxb-radius-control);
   font-size: 14px;
   font-weight: 400;
   color: var(--terminal-text);
@@ -96,6 +95,7 @@
   letter-spacing: normal;
   text-transform: none;
 }
+.chart-header :is(.chart-timeframe, .chart-control-trigger):is(:hover, [data-popup-open]) { background: var(--accent); }
 .chart-header [data-slot="select-trigger"] > svg:last-child { display: none; }
 .chart-controls { display: flex; gap: 5px; align-items: center; }
 .chart-body { display: flex; min-height: 0; flex: 1; overflow: hidden; }
@@ -124,7 +124,7 @@
 .chart-ohlc span:first-child { font-size: 14px; margin-right: 12px; }
 .chart-ohlc b { font-weight: 400; color: var(--terminal-positive); }
 .chart-ohlc[data-negative="true"] b { color: var(--terminal-negative); }
-.tool-bar-icons { border-radius: 4px; }
+.tool-bar-icons { border-radius: var(--woxb-radius-control); }
 #tv-attr-logo { display: none; }
 .chart-status {
   position: absolute;
@@ -150,7 +150,7 @@
 }
 
 .chart-indicator-catalog button {
-  border-radius: 0.375rem;
+  border-radius: var(--woxb-radius-card);
   font-weight: 500;
   letter-spacing: normal;
   text-transform: none;
@@ -179,7 +179,7 @@
   max-width: 100%;
   padding-inline: 0.5rem 0.125rem;
   border: 1px solid var(--terminal-border);
-  border-radius: 0.375rem;
+  border-radius: var(--woxb-radius-card);
   background: var(--terminal-card);
 }
 
@@ -190,7 +190,7 @@
 .chart-indicator-row button {
   height: 1.5rem;
   width: 1.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--woxb-radius-control);
 }
 
 .chart-footer {
@@ -216,7 +216,7 @@
 
 .chart-footer button {
   padding-inline: 0.375rem;
-  border-radius: 0.25rem;
+  border-radius: var(--woxb-radius-control);
   letter-spacing: normal;
   text-transform: none;
 }
@@ -246,11 +246,11 @@
   scrollbar-width: thin;
   background: #fff;
   color: #172033;
-  border-radius: 6px;
+  border-radius: var(--woxb-radius-card);
   box-shadow: 0 4px 16px #0002, 0 0 0 1px #0001;
   padding-block: 6px;
   outline: none;
-  font: 500 14px/1.2 Arial, sans-serif;
+  font: 500 14px/1.2 var(--woxb-font);
   --menu-divider: #dce0e6;
   --menu-hover: #f2f4f7;
 }
@@ -274,4 +274,26 @@
 .chart-context-menu [data-disabled] { opacity: .5; cursor: default; }
 .chart-context-menu [role=separator] { margin-block: 6px; height: 1px; background: var(--menu-divider); }
 .chart-context-menu svg { position: absolute; left: 11px; width: 22px; height: 22px; stroke-width: 1.1; }
-.chart-context-menu kbd { margin-left: auto; font: 12px Arial, sans-serif; opacity: .64; }
+.chart-context-menu kbd { margin-left: auto; font: 12px var(--woxb-font); opacity: .64; }
+
+
+.chart-palette {
+  width: 45px;
+  margin: 8px 6px 8px 8px;
+  background: var(--terminal-card);
+  border: 1px solid var(--terminal-border);
+  border-radius: 13px;
+  box-shadow: 0 3px 10px #101f360d;
+}
+.chart-header { padding-inline: 10px; min-height: 43px; }
+.chart-header .chart-timeframe { background: var(--terminal-muted); font-weight: 500; }
+.chart-container .chart-header .chart-control-trigger { font-size: 13px; }
+.chart-palette .chart-tool-group { padding-block: 3px; }
+.chart-palette .chart-tool-group > button { width: 36px; height: 35px; }
+.chart-palette .chart-tool-group > button[aria-pressed=true] { background: var(--accent); color: var(--gold-ink); border-radius: 9px; }
+.chart-palette .chart-tool-group > button:hover { background: var(--terminal-muted); border-radius: 9px; }
+@container (max-width: 540px) {
+  .chart-palette { width: 41px; margin: 3px; }
+  .chart-header { padding-inline: 3px; }
+  .chart-header .chart-control-trigger { padding-inline: 4px; }
+}

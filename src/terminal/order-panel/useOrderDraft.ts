@@ -19,12 +19,13 @@ export function protectionFormat(symbol: string) {
   return { pipSize, precision: symbol.startsWith("BTC/") ? 2 : pipSize === 0.01 ? 3 : 5 };
 }
 
-export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: EstimateAccount, feedback?: { success: boolean }) {
+export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: EstimateAccount, acceptedKey?: string) {
   const quote = quotes[symbol];
   const [order, setOrder] = useState(() => emptyOrder(symbol));
-  const [lastFeedback, setLastFeedback] = useState(feedback);
-  if (feedback !== lastFeedback) setLastFeedback(feedback);
-  if (symbol !== order.symbol || (feedback !== lastFeedback && feedback?.success)) {
+  // A later execution event belongs to the submitted order, never the new draft.
+  const [lastAcceptedKey, setLastAcceptedKey] = useState(acceptedKey);
+  if (symbol !== order.symbol || acceptedKey !== lastAcceptedKey) {
+    setLastAcceptedKey(acceptedKey);
     setOrder(emptyOrder(symbol, order.volume));
   }
 

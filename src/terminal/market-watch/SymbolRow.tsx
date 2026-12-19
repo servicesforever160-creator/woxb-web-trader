@@ -1,3 +1,5 @@
+import { DaySparkline } from "./DaySparkline";
+import { TableRow, TableCell } from "@/src/components/ui/table";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import { Button } from "@/src/components/ui/button";
 import { ArrowDown, ArrowUp, GripVertical, Star } from "lucide-react";
@@ -7,10 +9,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/src/components/ui/too
 import type { MarketQuote } from "@/src/types/market";
 import type { MarketSymbol } from "./symbols.data";
 import type { ColumnId } from "./QuoteTableHeader";
-import type { DayPreview, SymbolPnl } from "./quotePreview";
+import { formatQuotePrice, type DayPreview, type SymbolPnl } from "./quotePreview";
 
 type SymbolRowProps = {
-  columns: { id: ColumnId }[];
+  columns: { id: ColumnId; label: string }[];
   profit?: SymbolPnl;
   preview?: DayPreview;
   symbol: MarketSymbol;
@@ -37,20 +39,11 @@ function DailyChange({ preview, bid }: { preview?: DayPreview; bid?: number }) {
   const { open, closes } = preview;
   const latest = bid ?? closes[closes.length - 1];
   const change = (latest / open - 1) * 100;
-  const points = [open, ...closes, latest];
-  const low = Math.min(...points);
-  const range = Math.max(...points) - low;
-  const y = (price: number) => range ? 17 - (price - low) / range * 14 : 10;
-  const path = points.map((price, i) => `${i * 48 / (points.length - 1)},${y(price)}`).join(" ");
   return (
     <div className="daily-change" data-trend={Math.sign(change)} title="Change since 00:00 UTC">
       {change > 0 ? <ArrowUp size={13} aria-label="Up" /> : change < 0 ? <ArrowDown size={13} aria-label="Down" /> : null}
       {Math.abs(change).toFixed(2)}%
-      <svg width="48" height="20" viewBox="0 0 48 20" aria-hidden>
-        <path d={`M0 ${y(open)}h48`} stroke="currentColor" strokeDasharray="1 2" opacity=".6" />
-        <polygon points={`0,20 ${path} 48,20`} fill="currentColor" opacity=".14" />
-        <polyline points={path} fill="none" stroke="currentColor" strokeWidth=".9" />
-      </svg>
+      <DaySparkline preview={preview} latest={latest} />
     </div>
   );
 }
@@ -75,10 +68,9 @@ export default function SymbolRow({
   const ask = quote?.ask?.price;
   const spread = bid !== undefined && ask !== undefined ? ask - bid : undefined;
   const direction = quote?.bid?.direction;
-  const format = (price?: number) => price?.toLocaleString("en-US", {
-    minimumFractionDigits: symbol.startsWith("XAU/") || symbol.endsWith("/JPY") ? 3 : 2,
-    maximumFractionDigits: 8,
-  }) ?? "—";
+  const prices = { bid: formatQuotePrice(symbol, bid), ask: formatQuotePrice(symbol, ask) };
+  const extended = (prices.bid.length > 11 || prices.ask.length > 11)
+    && columns.some(column => column.id === "bid") && columns.some(column => column.id === "ask");
   const [{ isDragging }, drag, dragPreview] = useDrag(() => ({
     type: MARKET_SYMBOL_ROW,
     item: { id: rowId, index: rowIndex },
@@ -103,16 +95,17 @@ export default function SymbolRow({
   }, [drag]);
 
   return (
-    <tr
+    <TableRow
       ref={connectRow}
       className="symbol-row"
       title={spread === undefined ? displaySymbol : displaySymbol + " · Spread " + spread.toLocaleString("en-US", { maximumFractionDigits: 8 })}
       data-active={active}
+      data-extended={extended}
       data-dragging={isDragging}
       data-drop-position={dropPosition}
       onClick={onSelect}
     >
-      <td>
+      <TableCell data-column="symbol">
         <div className="symbol-info flex items-center gap-1">
           <span
             ref={connectGrip}
@@ -148,30 +141,36 @@ export default function SymbolRow({
             <TooltipContent>{favoriteLabel}</TooltipContent>
           </Tooltip>
         </div>
-      </td>
-      {columns.slice(1).map(({ id }) => {
+      </TableCell>
+      {columns.slice(1).map(({ id, label }) => {
         if (id === "signal") return (
-          <td key={id} title="Latest bid movement">
+          <TableCell key={id} data-column={id} title="Latest bid movement">
             {direction ? <span className="quote-signal" data-price-direction={direction}>
               {direction === "up" ? <ArrowUp size={15} aria-label="Bid rose" /> : <ArrowDown size={15} aria-label="Bid fell" />}
             </span> : "—"}
-          </td>
+          </TableCell>
         );
-        if (id === "change") return <td key={id}><DailyChange preview={preview} bid={bid} /></td>;
+        if (id === "change") return (
+          <TableCell key={id} data-column={id} data-empty={!preview}>
+            <span className="quote-detail-label">1D</span>
+            <DailyChange preview={preview} bid={bid} />
+          </TableCell>
+        );
         if (id === "pnl") return (
-          <td key={id} className="symbol-pnl" data-trend={profit && Math.sign(profit.amount)}
+          <TableCell key={id} data-column={id} data-empty={!Number.isFinite(profit?.amount)} className="symbol-pnl" data-trend={profit && Math.sign(profit.amount)}
             title={profit?.estimated ? "Estimated from the latest quote" : "Open P/L"}>
+            <span className="quote-detail-label">{label}</span>
             {profit && Number.isFinite(profit.amount) ? pnlFormat.format(profit.amount) : "—"}
-          </td>
+          </TableCell>
         );
         if (id === "symbol") return null;
-        const price = format(quote?.[id]?.price);
+        const price = prices[id];
         return (
-          <td key={id} className="symbol-price" title={price}>
+          <TableCell key={id} data-column={id} className="symbol-price" data-label={label} title={price}>
             <span data-long={price.length > 10} data-price-direction={quote?.[id]?.direction}>{price}</span>
-          </td>
+          </TableCell>
         );
       })}
-    </tr>
+    </TableRow>
   );
 }

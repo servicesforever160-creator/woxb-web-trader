@@ -1,3 +1,4 @@
+import { Spinner } from "@/src/components/ui/spinner";
 import { CalendarArrowDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/src/components/ui/button";
@@ -58,7 +59,7 @@ export default function ChartFooter({ latest, loading, message, onNavigate, onCa
       </nav>
 
       <div className="chart-footer-status">
-        <span role="status" title={message}>{loading ? "Loading history..." : message}</span>
+        <span role="status" title={message}>{loading && <Spinner aria-hidden className="mr-1 inline size-3.5" />}{loading ? "Loading history..." : message}</span>
         {loading && <Button type="button" variant="ghost" size="xs" onClick={onCancel}>Cancel</Button>}
       </div>
       <ChartClock />

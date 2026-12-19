@@ -60,6 +60,7 @@ export function createTradeLineLayer(
   series: ISeriesApi<"Candlestick">, chart: IChartApi, intervalSeconds: number, syncDraft: () => void, theme: Theme,
   colors: { positive: string; negative: string; text: string },
 ) {
+  const { fontFamily } = chart.options().layout;
   const dark = theme === "dark";
   const background = dark ? "#090f12" : "#ffffff";
   const compact = new Set<string>();
@@ -130,7 +131,7 @@ export function createTradeLineLayer(
       ctx.fillRect(x + split, y - 7, 1, 14);
       ctx.fillRect(x + width - 24, y - 8, 1, 16);
       ctx.fillStyle = color;
-      ctx.font = "15px Arial";
+      ctx.font = "15px " + fontFamily;
       ctx.fillText("×", x + width - 12, y);
     }
     ctx.restore();
@@ -143,7 +144,7 @@ export function createTradeLineLayer(
         target.useMediaCoordinateSpace(({ context, mediaSize }) => {
           syncDraft();
           labels = [];
-          context.font = "12px sans-serif";
+          context.font = "12px " + fontFamily;
           context.textBaseline = "middle";
 
           for (const { time, buy } of marks) {

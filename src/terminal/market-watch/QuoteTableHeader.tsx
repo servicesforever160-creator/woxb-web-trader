@@ -1,5 +1,9 @@
+import { TableRow, TableHead } from "@/src/components/ui/table";
+import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-checkbox";
+import { Label } from "@/src/components/ui/label";
+import { Button } from "@/src/components/ui/button";
 import { useRef, useState, type PointerEvent } from "react";
-import { EllipsisVertical } from "lucide-react";
+import { ArrowUpDown, EllipsisVertical } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 
@@ -54,12 +58,12 @@ export function InstrumentOptions({ columns }: { columns: Columns }) {
       <PopoverContent align="end" className="instrument-options w-48">
         <PopoverTitle>Columns</PopoverTitle>
         {columns.options.slice(1).map(column => (
-          <label key={column.id}>
-            <input type="checkbox" checked={column.visible} onChange={() => columns.toggle(column.id)} />
+          <Label inline key={column.id}>
+            <SelectionCheckbox checked={column.visible} onCheckedChange={() => columns.toggle(column.id)} />
             {column.label}
-          </label>
+          </Label>
         ))}
-        <button type="button" onClick={columns.reset}>Reset columns</button>
+        <Button variant="ghost" size="sm" className="reset-columns" type="button" onClick={columns.reset}>Reset columns</Button>
       </PopoverContent>
     </Popover>
   );
@@ -77,11 +81,13 @@ export default function QuoteTableHeader({ columns }: { columns: Columns }) {
 
   return (
     <thead>
-      <tr>
+      <TableRow>
         {columns.visible.map(({ id, label, width, min }) => (
-          <th key={id} scope="col" data-column={id}
+          <TableHead key={id} data-column={id}
             title={id === "signal" ? "Latest bid movement" : id === "change" ? "Change since 00:00 UTC" : undefined}>
-            {label}
+            {id === "signal" ? (
+              <><span className="signal-label">{label}</span><ArrowUpDown className="signal-icon" aria-label={label} size={14} /></>
+            ) : label}
             <span
               className="quote-column-resizer"
               role="separator"
@@ -101,9 +107,9 @@ export default function QuoteTableHeader({ columns }: { columns: Columns }) {
                 columns.resize(id, Math.max(min, width + (event.key === "ArrowLeft" ? -8 : 8)));
               }}
             />
-          </th>
+          </TableHead>
         ))}
-      </tr>
+      </TableRow>
     </thead>
   );
 }

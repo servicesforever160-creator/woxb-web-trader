@@ -1,14 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 export type Theme = "light" | "dark";
-export type ThemePreference = Theme | "system";
+export type ThemePreference = Theme | "system" | "gold";
 
 const THEME_KEY = "paxivo-theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function getPreference(): ThemePreference {
   const saved = localStorage.getItem(THEME_KEY);
-  return saved === "light" || saved === "dark" ? saved : "system";
+  return saved === "light" || saved === "dark" || saved === "gold" ? saved : "system";
 }
 
 function getSystemTheme(): Theme {
@@ -24,7 +24,7 @@ function subscribeToSystemTheme(onChange: () => void) {
 export function useTheme() {
   const [preference, setPreference] = useState(getPreference);
   const systemTheme = useSyncExternalStore(subscribeToSystemTheme, getSystemTheme);
-  const theme = preference === "system" ? systemTheme : preference;
+  const theme = preference === "system" ? systemTheme : preference === "gold" ? "light" : preference;
 
   useEffect(() => {
     const root = document.documentElement;

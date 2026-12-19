@@ -613,6 +613,7 @@ export default function TradingChart({
           color: colors.background,
         },
         textColor: colors.text,
+        fontFamily: styles.fontFamily,
       },
 
       grid: {
@@ -848,9 +849,9 @@ export default function TradingChart({
     const local = (time: Time) => chartDate(Number(time) * 1000, offset);
     const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
     chartRef.current?.applyOptions({
-      localization: { timeFormatter: time => local(time).slice(0, 19).replace("T", " ") },
+      localization: { timeFormatter: (time: Time) => local(time).slice(0, 19).replace("T", " ") },
       timeScale: {
-        tickMarkFormatter(time, type) {
+        tickMarkFormatter(time: Time, type: TickMarkType) {
           if (!offset || typeof time !== "number") return null;
           const date = local(time);
           if (type === TickMarkType.Year) return date.slice(0, 4);
@@ -1096,11 +1097,11 @@ export default function TradingChart({
         {tool === "Ghost Feed" ? (
           <div className="ghost-actions" role="group" aria-label="Ghost Feed drawing">
             <span>{!draft.length ? "Click to start" : draft.length === 1 ? "Click to add points" : "Double-click to finish"}</span>
-            {!!draft.length && <button type="button" onClick={undoGhostPoint} title="Undo last point (Backspace)">Undo</button>}
+            {!!draft.length && <Button variant="unstyled" type="button" onClick={undoGhostPoint} title="Undo last point (Backspace)">Undo</Button>}
             {draft.length >= DRAWING_POINTS[tool] && (
-              <button type="button" onClick={() => addDrawing(tool, draft)} title="Finish Ghost Feed (Enter)">Finish</button>
+              <Button variant="unstyled" type="button" onClick={() => addDrawing(tool, draft)} title="Finish Ghost Feed (Enter)">Finish</Button>
             )}
-            <button type="button" aria-label="Cancel Ghost Feed" title="Cancel (Esc)" onClick={() => selectTool("Cross")}>×</button>
+            <Button variant="unstyled" type="button" aria-label="Cancel Ghost Feed" title="Cancel (Esc)" onClick={() => selectTool("Cross")}>×</Button>
           </div>
         ) : tool !== "Cross" && (
           <p className="pointer-events-none absolute right-16 top-2 rounded bg-[var(--terminal-card)] p-1 text-xs text-[var(--terminal-text)]">
@@ -1119,25 +1120,25 @@ export default function TradingChart({
           >
             <div className="mb-2 flex items-center justify-between border-b border-[var(--terminal-border)] pb-1">
               <strong>Object tree</strong>
-              <button type="button" className="px-1 text-lg" aria-label="Close object tree" onClick={() => setShowObjects(false)}>×</button>
+              <Button variant="ghost" size="icon-xs" type="button" className="px-1 text-lg" aria-label="Close object tree" onClick={() => setShowObjects(false)}>×</Button>
             </div>
             {!drawings.length && !settings.indicators.length && !applied.length && <p>No drawings or indicators</p>}
             {applied.map(({ id, definition }) => (
               <div key={id} className="flex items-center justify-between gap-2 py-1">
                 <span>{definition.label}</span>
-                <button type="button" onClick={() => scripts.remove(id)}>Remove</button>
+                <Button variant="unstyled" type="button" onClick={() => scripts.remove(id)}>Remove</Button>
               </div>
             ))}
             {drawings.map(({ id, tool, text, locked: itemLocked }) => (
               <div key={id} className="flex items-center justify-between gap-2 py-1">
-                <button type="button" className="truncate text-left enabled:hover:underline"
+                <Button variant="unstyled" type="button" className="truncate text-left enabled:hover:underline"
                   disabled={locked || !isEditorTool(tool)}
                   onClick={() => {
                     selectTool("Cross");
                     setHidden(false);
                     setSelectedId(id);
                     setShowObjects(false);
-                  }}>{text ?? tool}</button>
+                  }}>{text ?? tool}</Button>
                 <Button variant="unstyled"
                   type="button"
                   className="disabled:opacity-40"
@@ -1152,12 +1153,12 @@ export default function TradingChart({
             {settings.indicators.map(id => (
               <div key={id} className="flex items-center justify-between gap-2 py-1">
                 <span>{INDICATORS[id].label}</span>
-                <button type="button" aria-label={`Remove ${INDICATORS[id].label} from chart`}
+                <Button variant="unstyled" type="button" aria-label={`Remove ${INDICATORS[id].label} from chart`}
                   onClick={() => onSettingsChange({
                     ...settings,
                     indicators: settings.indicators.filter(item => item !== id),
                     hiddenIndicators: settings.hiddenIndicators?.filter(item => item !== id),
-                  })}>Remove</button>
+                  })}>Remove</Button>
               </div>
             ))}
           </aside>

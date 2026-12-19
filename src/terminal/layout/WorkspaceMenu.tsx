@@ -1,0 +1,154 @@
+import { TabNav } from "@/src/components/ui/tabs";
+import { Button } from "@/src/components/ui/button";
+import { Input } from "@/src/components/ui/input";
+import { Label } from "@/src/components/ui/label";
+import { Switch } from "@/src/components/ui/switch";
+import { ArrowLeft, ArrowUpRight, Bookmark, Filter, Focus, History, LayoutDashboard, LockKeyhole, PanelBottom, Rows3, Save, Trash2, X } from "lucide-react";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
+import { HeaderBtn } from "@/src/components/dashboard/btn";
+import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
+import { useState } from "react";
+import { presetLayout, presets, readLayouts, type SavedLayout, type WorkspaceLayout } from "./workspaceLayouts";
+
+export function useWorkspace(initial?: WorkspaceLayout) {
+  const [density, setDensity] = useChartPreference("woxb.density", "regular", initial?.density);
+  const [dock, setDock] = useChartPreference("woxb.orderDock", "right", initial?.dock);
+  const [focus, setFocus] = useState(initial?.focus ?? false);
+  const [tabs, setTabs] = useState(initial?.tabs ?? true);
+  const [status, setStatus] = useState(initial?.status ?? true);
+  const [locked, setLocked] = useState(initial?.locked ?? false);
+  const [filterOpen, setFilterOpen] = useState(initial?.filterOpen ?? false);
+  return { density, setDensity, dock, setDock, focus, setFocus, tabs, setTabs, status, setStatus,
+    locked, setLocked, filterOpen, setFilterOpen };
+}
+
+export type Workspace = ReturnType<typeof useWorkspace> & {
+  accountId?: string;
+  restore: boolean;
+  toggleRestore: () => void;
+  captureLayout: () => WorkspaceLayout;
+  applyLayout: (layout: WorkspaceLayout) => void;
+};
+
+function SavedLayouts({ workspace, apply }: { workspace: Workspace; apply: Workspace["applyLayout"] }) {
+  const key = "woxb.layouts.v1:" + (workspace.accountId ?? "guest");
+  const [layouts, setLayouts] = useState(() => readLayouts(key));
+  const [name, setName] = useState("");
+  const [deleting, setDeleting] = useState("");
+  const [error, setError] = useState("");
+  const trimmed = name.trim();
+  const duplicate = layouts.some(item => item.name.toLowerCase() === trimmed.toLowerCase());
+
+  function persist(next: SavedLayout[]) {
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      setLayouts(next);
+      setError("");
+      setName("");
+      setDeleting("");
+    } catch {
+      setError("Could not update layouts in this browser.");
+    }
+  }
+
+  return (
+    <div className="space-y-3 px-1 pb-1">
+      <form onSubmit={event => {
+        event.preventDefault();
+        if (!trimmed || duplicate) return;
+        persist([{ name: trimmed, layout: workspace.captureLayout() }, ...layouts]);
+      }}>
+        <Label inline htmlFor="layout-name" className="block text-xs mb-1.5">Save current layout</Label>
+        <div className="flex items-center gap-2">
+          <Input embedded id="layout-name" className="h-9 w-0 flex-1 rounded-lg border border-border px-2 text-[13px] focus-visible:outline-primary"
+            placeholder="Layout name" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
+          <Button type="submit" className="px-3" disabled={!trimmed || duplicate}><Save />Save</Button>
+        </div>
+        {duplicate && <p role="alert" className="mt-1 text-xs text-destructive">Choose a different name.</p>}
+        {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
+      </form>
+      <p className="text-xs leading-4 text-muted-foreground">Layouts are saved for this account in this browser.</p>
+      <div className="divide-y border-t">
+        {layouts.map(({ name, layout }) => (
+          <div className="flex items-center gap-1 py-1.5" key={name}>
+            {deleting === name ? <>
+              <span className="truncate flex-1 text-xs" title={name}>Delete {name}?</span>
+              <Button variant="ghost" size="sm" onClick={() => setDeleting("")}>Cancel</Button>
+              <Button variant="destructive" size="sm" onClick={() => persist(layouts.filter(item => item.name !== name))}>Delete</Button>
+            </> : <>
+              <Button variant="ghost" className="min-w-0 flex-1 justify-start text-[13px]" title={name}
+                aria-label={`Load ${name}`} onClick={() => apply(layout)}>
+                <span className="truncate">{name}</span><ArrowUpRight className="ml-auto text-muted-foreground" />
+              </Button>
+              <Button size="icon-sm" variant="ghost" aria-label={`Delete ${name}`} onClick={() => setDeleting(name)}>
+                <Trash2 className="text-muted-foreground" />
+              </Button>
+            </>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function WorkspaceMenu({ workspace: w }: { workspace: Workspace }) {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const label = w.focus ? "Workspace layout (Focus mode)"
+    : w.density === "compact" ? "Workspace layout (Compact mode)" : "Workspace layout";
+  const choices = [
+    { name: "Focus mode", icon: Focus, on: w.focus, toggle: () => w.setFocus(!w.focus) },
+    { name: "Compact mode", icon: Rows3, on: w.density === "compact",
+      toggle: () => w.setDensity(w.density === "compact" ? "regular" : "compact") },
+    { name: "Instrument tabs", icon: LayoutDashboard, on: w.tabs, toggle: () => w.setTabs(!w.tabs) },
+    { name: "Status bar", icon: PanelBottom, on: w.status, toggle: () => w.setStatus(!w.status) },
+    { name: "Lock panel sizes", icon: LockKeyhole, on: w.locked, toggle: () => w.setLocked(!w.locked) },
+    { name: "Restore last layout", icon: History, on: w.restore, toggle: w.toggleRestore },
+    { name: "Filter open positions by chart", icon: Filter, on: w.filterOpen, toggle: () => w.setFilterOpen(!w.filterOpen) },
+  ];
+
+  function apply(layout: WorkspaceLayout) {
+    w.applyLayout(layout);
+    setOpen(false);
+  }
+
+  return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) setSaved(false); }}>
+    <PopoverTrigger render={<HeaderBtn />} className="workspace-trigger" aria-label={label} title={label} data-active={w.focus}>
+      <LayoutDashboard aria-hidden="true" />
+    </PopoverTrigger>
+    <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="workspace-menu p-0">
+      <div className="workspace-scroll">
+        <div className="mb-2 flex items-center gap-1 px-1">
+          {saved && <Button variant="ghost" size="icon-sm" aria-label="Back to workspace" onClick={() => setSaved(false)}><ArrowLeft /></Button>}
+          <PopoverTitle className="woxb-panel-title mr-auto">{saved ? "Saved layouts" : "Workspace"}</PopoverTitle>
+          {saved
+            ? <Button variant="ghost" size="icon-sm" aria-label="Close workspace" onClick={() => setOpen(false)}><X /></Button>
+            : <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => setSaved(true)}><Bookmark />Saved layouts</Button>}
+        </div>
+        {saved ? <SavedLayouts workspace={w} apply={apply} /> : <>
+          <div className="mb-2 grid grid-cols-3 gap-2 px-1">
+            {(Object.keys(presets) as (keyof typeof presets)[]).map(name =>
+              <Button key={name} variant="outline" className="workspace-preset" title={presets[name]}
+                onClick={() => apply(presetLayout(name, window.innerWidth))}>
+                <span aria-hidden="true" className="layout-preview" data-preset={name}>
+                  <span /><span /><span /><span />
+                </span>
+                {name}
+              </Button>
+            )}
+          </div>
+          {choices.map(({ name, icon: Icon, on, toggle }) =>
+            <Label inline key={name} className="workspace-option">
+              <Icon size={16} aria-hidden="true" />{name}
+              <Switch size="sm" className="ml-auto" aria-label={name} checked={on} onCheckedChange={toggle} />
+            </Label>)}
+          <div className="hidden min-[941px]:flex items-center justify-between gap-2 border-t mt-2 pt-2 px-1">
+            <span className="text-xs text-muted-foreground">Order panel side</span>
+            <TabNav label="Order panel side" className="w-32" value={w.dock} onChange={w.setDock}
+              tabs={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
+          </div>
+        </>}
+      </div>
+    </PopoverContent>
+  </Popover>;
+}

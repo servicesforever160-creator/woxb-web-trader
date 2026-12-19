@@ -1,3 +1,5 @@
+import { OptionSelect } from "@/src/components/ui/option-select";
+import { Label } from "@/src/components/ui/label";
 import { useState } from "react";
 import { Braces, Eye, EyeOff, Settings2, X } from "lucide-react";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
@@ -134,12 +136,10 @@ function IndicatorSettings({ id, length, settings, onChange }: IndicatorLegendPr
               {Object.entries(MACD_LENGTHS).map(([name, title]) => (
                 <LengthInput key={name} name={name} label={title} value={macd[name as keyof typeof MACD_LENGTHS]} />
               ))}
-              <label className="grid gap-1.5">
+              <Label inline className="grid gap-1.5">
                 Price source
-                <select name="source" defaultValue={macd.source} className="rounded-md border bg-background p-2 capitalize">
-                  {MACD_SOURCES.map((source) => <option key={source} value={source}>{source}</option>)}
-                </select>
-              </label>
+                <OptionSelect label="Source" name="source" defaultValue={macd.source} options={MACD_SOURCES} className="w-full capitalize" />
+              </Label>
             </>
           ) : (
             <LengthInput name="length" label="Length (candles)" value={length} />
@@ -156,9 +156,9 @@ function IndicatorSettings({ id, length, settings, onChange }: IndicatorLegendPr
 
 function LengthInput({ name, label, value }: { name: string; label: string; value?: number }) {
   return (
-    <label className="grid gap-1.5">
+    <Label inline className="grid gap-1.5">
       {label}
       <Input name={name} type="number" min={2} max={500} step={1} required defaultValue={value} />
-    </label>
+    </Label>
   );
 }

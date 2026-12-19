@@ -1,3 +1,5 @@
+import { Table, TableRow, TableCell } from "@/src/components/ui/table";
+import { InputGroup } from "@/src/components/ui/input-group";
 import { Button } from "@/src/components/ui/button";
 import "./MarketWatch.css";
 import { useCallback, useMemo, useState } from "react";
@@ -98,16 +100,16 @@ export default function MarketWatch({
   return (
     <div className="market-watch-panel">
       <div className="market-watch-header">
-        <span className="market-watch-title">Instruments</span>
+        <h2 className="woxb-panel-title mr-auto">Instruments</h2>
         <InstrumentOptions columns={columns} />
-        <button className="icon-button" type="button" aria-label="Collapse instruments" title="Close instruments" onClick={onCollapse}><X size={16} /></button>
+        <Button variant="ghost" size="icon-sm" className="icon-button" type="button" aria-label="Collapse instruments" title="Close instruments" onClick={onCollapse}><X size={16} /></Button>
       </div>
 
       <div className="market-filters">
-        <div className="search-wrapper">
+        <InputGroup className="search-wrapper">
           <Search size={16} aria-hidden="true" />
           <SearchBox value={search} onChange={setSearch} />
-        </div>
+        </InputGroup>
         <MarketTabs value={category} onChange={setCategory} />
       </div>
       {localRanking && !loading && !marketError && (
@@ -119,7 +121,7 @@ export default function MarketWatch({
       <div className="symbol-list" aria-busy={loading} key={category}>
         <DndProvider backend={HTML5Backend}>
           <TooltipProvider delay={250}>
-            <table className="quote-table" aria-label="Market Watch quotes">
+            <Table className="quote-table" aria-label="Market Watch quotes">
               <colgroup>
                 {columns.visible.map(({ id, width, resized }) => (
                   <col key={id} data-column={id} data-resized={resized} style={{ width }} />
@@ -129,15 +131,15 @@ export default function MarketWatch({
               <tbody>
                 {loading ? (
                   Array.from({ length: 5 }, (_, index) => (
-                    <tr className="symbol-row" key={index}>
-                      {columns.visible.map(({ label }) => (
-                        <td key={label}><Skeleton className="h-4 w-4/5" /></td>
+                    <TableRow className="symbol-row" key={index}>
+                      {columns.visible.map(({ id }) => (
+                        <TableCell key={id} data-column={id}><Skeleton className="h-4 w-4/5" /></TableCell>
                       ))}
-                    </tr>
+                    </TableRow>
                   ))
                 ) : error || !visibleRows.length ? (
-                  <tr>
-                    <td colSpan={columns.visible.length} className="market-empty-state">
+                  <TableRow>
+                    <TableCell colSpan={columns.visible.length} className="market-empty-state">
                       <div className="market-empty-content">
                         {error ? (
                           <div role="status">
@@ -146,8 +148,8 @@ export default function MarketWatch({
                           </div>
                         ) : category === "Favorites" && !query ? "No favorite symbols yet." : "No symbols found."}
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ) : visibleRows.map(({ id, symbol }, index) => (
                   <SymbolRow
                     key={id}
@@ -167,7 +169,7 @@ export default function MarketWatch({
                   />
                 ))}
               </tbody>
-            </table>
+            </Table>
           </TooltipProvider>
         </DndProvider>
       </div>

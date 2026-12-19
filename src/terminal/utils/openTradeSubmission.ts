@@ -3,9 +3,19 @@ import type { OpenTradeRequest, OpenTradeSubmission } from "@/src/services/api/t
 export type PendingOpenTrade = OpenTradeSubmission & {
   phase: "sending" | "uncertain" | "pending";
   orderLinkId?: string;
+  tradeId?: string;
 };
 
 const STORAGE_KEY = "webtrader:open-trade";
+
+export function getActiveSubmission(orders: PendingOpenTrade[]) {
+  return orders.find(order => order.phase !== "pending");
+}
+
+export function matchExecution(orders: PendingOpenTrade[], execution: { orderLinkId: string; tradeId?: string }) {
+  return orders.find(order => (order.orderLinkId ?? order.key) === execution.orderLinkId)
+    ?? orders.find(order => !order.orderLinkId && order.tradeId && order.tradeId === execution.tradeId);
+}
 
 export function readOpenTradeBody(body: string): OpenTradeRequest | undefined {
   try {
@@ -21,63 +31,60 @@ export function readOpenTradeBody(body: string): OpenTradeRequest | undefined {
   }
 }
 
-function readStoredOpenTrade(): PendingOpenTrade | null {
-  if (typeof window === "undefined") return null;
+function readStoredOpenTrades(): PendingOpenTrade[] {
+  if (typeof window === "undefined") return [];
 
   try {
     const stored = sessionStorage.getItem(STORAGE_KEY);
-    if (!stored) return null;
-
-    const submission = JSON.parse(stored) as PendingOpenTrade | null;
-    if (
-      typeof submission?.key !== "string"
-      || typeof submission.body !== "string"
-      || !readOpenTradeBody(submission.body)
-    ) return null;
-
-    return {
-      key: submission.key,
-      body: submission.body,
-      phase: submission.phase === "pending" ? "pending" : "uncertain",
-      orderLinkId: typeof submission.orderLinkId === "string" && submission.orderLinkId
-        ? submission.orderLinkId
-        : undefined,
-    };
+    if (!stored) return [];
+    const parsed = JSON.parse(stored);
+    // Older sessions stored just one order. An interrupted send must reuse its key.
+    const orders: PendingOpenTrade[] = [];
+    for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (typeof item?.key !== "string" || !item.key || typeof item.body !== "string"
+        || !readOpenTradeBody(item.body)) continue;
+      orders.push({
+        key: item.key,
+        body: item.body,
+        phase: item.phase === "pending" ? "pending" : "uncertain",
+        orderLinkId: typeof item.orderLinkId === "string" && item.orderLinkId ? item.orderLinkId : undefined,
+        tradeId: typeof item.tradeId === "string" && item.tradeId ? item.tradeId : undefined,
+      });
+    }
+    return orders;
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function loadOpenTrade(accountId?: string) {
-  const submission = readStoredOpenTrade();
-  return submission && readOpenTradeBody(submission.body)?.account_id === accountId ? submission : null;
+export function loadOpenTrades(accountId?: string) {
+  return readStoredOpenTrades().filter(item => readOpenTradeBody(item.body)?.account_id === accountId);
 }
 
 export function hasOpenTradeForAnotherAccount(accountId?: string) {
-  const submission = readStoredOpenTrade();
-  return submission !== null && readOpenTradeBody(submission.body)?.account_id !== accountId;
+  return readStoredOpenTrades().some(item => readOpenTradeBody(item.body)?.account_id !== accountId);
 }
 
-export function storeOpenTrade(accountId: string | undefined, submission: PendingOpenTrade | null) {
+export function storeOpenTrades(accountId: string | undefined, submissions: PendingOpenTrade[]) {
   if (!accountId) return;
 
   try {
-    if (submission) {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(submission));
-    } else if (loadOpenTrade(accountId)) {
-      sessionStorage.removeItem(STORAGE_KEY);
-    }
+    const others = readStoredOpenTrades().filter(item => readOpenTradeBody(item.body)?.account_id !== accountId);
+    const orders = [...others, ...submissions];
+    if (orders.length) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+    else sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     // The active form still retains the submission when browser storage is unavailable.
   }
 }
 
-export function readTradeExecution(payload: unknown) {
+export function readTradeExecution(payload: unknown, accountId?: string) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
 
   const event = payload as Record<string, unknown>;
   if (
     event.action !== "open"
+    || (accountId && event.account_id && event.account_id !== accountId)
     || typeof event.order_link_id !== "string"
     || !event.order_link_id
     || typeof event.status !== "string"
@@ -105,6 +112,7 @@ export function readTradeExecution(payload: unknown) {
 
   return {
     success: filled > 0,
+    fullyFilled: filled === requested,
     message,
     tradeId,
     orderLinkId: event.order_link_id,

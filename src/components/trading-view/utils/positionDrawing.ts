@@ -144,7 +144,7 @@ export function layoutPosition(
 }
 
 function drawStats(
-  ctx: CanvasRenderingContext2D, layout: LineLayout, style: LineStyle,
+  ctx: CanvasRenderingContext2D, layout: LineLayout, style: LineStyle, fontFamily: string,
 ) {
   const { position: stats, pane, handles } = layout;
   if (!stats) return;
@@ -158,7 +158,7 @@ function drawStats(
   const textColor = style.textColor ?? "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = "500 " + size + "px Arial";
+  ctx.font = "500 " + size + "px " + fontFamily;
 
   function badge(rows: string[], y: number, color: string, outline = false) {
     const maxWidth = Math.max(1, pane.width - 8);
@@ -196,10 +196,10 @@ function drawStats(
 }
 
 export function drawPosition(
-  ctx: CanvasRenderingContext2D, drawing: ChartDrawing, layout: LineLayout, background: string,
+  ctx: CanvasRenderingContext2D, drawing: ChartDrawing, layout: LineLayout, background: string, fontFamily: string,
 ) {
   const active = drawing.selected || drawing.activeAnchor !== undefined;
-  if (active || drawing.style?.alwaysShowStats) drawStats(ctx, layout, drawing.style ?? {});
+  if (active || drawing.style?.alwaysShowStats) drawStats(ctx, layout, drawing.style ?? {}, fontFamily);
   if (!active || drawing.locked) return;
   ctx.strokeStyle = "#2962ff";
   ctx.fillStyle = background;

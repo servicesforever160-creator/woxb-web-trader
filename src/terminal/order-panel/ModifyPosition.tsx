@@ -1,4 +1,7 @@
+import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
+import { TabNav } from "@/src/components/ui/tabs";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/src/components/ui/button";
 import { X } from "lucide-react";
 import type { ChangeProtection, ProtectionChange, Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
@@ -29,7 +32,7 @@ function initialField(edit: PositionEdit, level: TradeProtectionLevel): Protecti
 }
 
 export default function ModifyPosition({ edit, trade, symbol, quotes, account, onPreview, onSave, onDismiss }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const [fields, setFields] = useState(() => ({
     stop_loss: initialField(edit, "stop_loss"),
     take_profit: initialField(edit, "take_profit"),
@@ -42,13 +45,6 @@ export default function ModifyPosition({ edit, trade, symbol, quotes, account, o
   const { price: current, pnl, estimated } = positionMark(trade, quotes, account.currency);
   const formatPrice = (price: number) => price > 0
     ? price.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision }) : "—";
-
-  useEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    node.querySelector<HTMLInputElement>('input[name="' + edit.level + '"]')?.focus();
-    return () => node.close();
-  }, [edit.level]);
 
   function priceAt(level: TradeProtectionLevel, base: number) {
     const field = fields[level];
@@ -122,33 +118,37 @@ export default function ModifyPosition({ edit, trade, symbol, quotes, account, o
   }
 
   return (
-    <dialog className="modify-position" aria-label={"Modify " + symbol + " position"} ref={dialog}
-      onCancel={event => { event.preventDefault(); if (!saving) onDismiss(); }}
-      onKeyDown={event => event.stopPropagation()}>
-      <header title={"Order #" + trade.order_number}>
-        <div className="order-header"><InstrumentIcon symbol={symbol} tab /><strong>{symbol}</strong> {Number(trade.lots).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 })} lots</div>
-        <span className={pnl.startsWith("-") ? "loss" : "gain"} title={estimated ? "Estimated from the latest quote" : undefined}>
-          {pnl} {account.currency}
-        </span>
-        <button type="button" aria-label="Close position editor" disabled={saving} onClick={onDismiss}><X size={16} /></button>
-        <span className="modify-entry"><b data-side={side}>{side}</b> at {formatPrice(entry)}</span>
-        <span>{formatPrice(current)}</span>
-      </header>
-      <div className="modify-modes">
-        <span>Modify</span>
-        <button type="button" disabled title="Unavailable in WebTrader">Partial close</button>
-        <button type="button" disabled title="Unavailable in WebTrader">Close by</button>
-      </div>
-      <fieldset disabled={saving}>
-        <ProtectionInput level="take_profit" order={order} />
-        <ProtectionInput level="stop_loss" order={order} />
-      </fieldset>
-      {changedElsewhere && !saving
-        ? <p role="alert">Position levels changed. Reopen the editor to review them.</p>
-        : failure && <p role="alert">{failure}</p>}
-      <button type="button" className="modify-confirm" disabled={!canSave} onClick={confirm}>
-        {saving ? "Modifying…" : "Modify position"}
-      </button>
-    </dialog>
+    <Dialog open disablePointerDismissal onOpenChange={open => { if (!open && !saving) onDismiss(); }}>
+      <DialogContent className="modify-position block overflow-y-auto" ref={dialog} showCloseButton={false}
+        overlayClassName="bg-transparent backdrop-blur-none!"
+        initialFocus={() => dialog.current?.querySelector<HTMLInputElement>(`input[name="${edit.level}"]`)}
+        onKeyDown={event => { if (event.key !== "Escape") event.stopPropagation(); }}>
+        <DialogTitle className="sr-only">Modify {symbol} position</DialogTitle>
+        <header title={"Order #" + trade.order_number}>
+          <div className="order-header"><InstrumentIcon symbol={symbol} tab /><strong className="woxb-panel-title">{symbol}</strong> {Number(trade.lots).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 })} lots</div>
+          <span className={pnl.startsWith("-") ? "loss" : "gain"} title={estimated ? "Estimated from the latest quote" : undefined}>
+            {pnl} {account.currency}
+          </span>
+          <Button variant="ghost" size="icon-xs" type="button" aria-label="Close position editor" disabled={saving} onClick={onDismiss}><X size={16} /></Button>
+          <span className="modify-entry"><b data-side={side}>{side}</b> at {formatPrice(entry)}</span>
+          <span>{formatPrice(current)}</span>
+        </header>
+        <TabNav label="Position action" className="modify-modes" value="modify" tabs={[
+          { value: "modify", label: "Modify" },
+          { value: "partial", label: "Partial close", disabled: true, title: "Unavailable in WebTrader" },
+          { value: "close", label: "Close by", disabled: true, title: "Unavailable in WebTrader" },
+        ]} />
+        <fieldset disabled={saving}>
+          <ProtectionInput level="take_profit" order={order} />
+          <ProtectionInput level="stop_loss" order={order} />
+        </fieldset>
+        {changedElsewhere && !saving
+          ? <p role="alert">Position levels changed. Reopen the editor to review them.</p>
+          : failure && <p role="alert">{failure}</p>}
+        <Button type="button" className="modify-confirm" disabled={!canSave} loading={saving} loadingText="Modifying" onClick={confirm}>
+          Modify position
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 }

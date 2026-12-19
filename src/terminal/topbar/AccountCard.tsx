@@ -1,9 +1,10 @@
 import "./AccountCard.css";
-import { ChevronDown, ChevronRight, CircleHelp, EllipsisVertical, ExternalLink, EyeClosed } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleHelp, ExternalLink, EyeClosed, Wallet } from "lucide-react";
+import { FloatingProfit, ProfitTrace, useProfitSamples } from "./AccountPulse";
 import { useEffect, useId, useState } from "react";
-import { Popover as BasePopover } from "@base-ui/react/popover";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
+import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { Button } from "@/src/components/ui/button";
+import { Badge } from "@/src/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
 import { Switch } from "@/src/components/ui/switch";
 import HiddenAmount from "../HiddenAmount";
@@ -80,15 +81,17 @@ export type BalancePrivacy = ReturnType<typeof useBalancePrivacy>;
 
 type AccountCardProps = {
   details: AccountDetail[];
+  floating?: string;
   privacy: BalancePrivacy;
   onTopUp: () => void;
   onDownloadLog?: () => void;
 };
 
-export default function AccountCard({ details, privacy, onTopUp, onDownloadLog }: AccountCardProps) {
+export default function AccountCard({ details, floating, privacy, onTopUp, onDownloadLog }: AccountCardProps) {
   const [panel, setPanel] = useState<"switch" | "balance" | null>(null);
   const privacyLabel = useId();
   const { hideBalance, saving, storageError, changeBalanceVisibility } = privacy;
+  const samples = useProfitSamples(hideBalance === false ? floating : undefined);
   if (!details.length) return null;
 
   const values = new Map(details.map(({ label, value }) => [label, value]));
@@ -99,60 +102,49 @@ export default function AccountCard({ details, privacy, onTopUp, onDownloadLog }
   const amountsHidden = hideBalance !== false;
 
   const balance = values.get("Balance") ?? "—";
+  const equity = values.get("Equity") ?? "—";
   const currency = values.get("Currency");
   const badge = mode && (
-    <span className="account-card-mode" data-demo={mode.toLowerCase() === "demo"}>{mode.toLowerCase()}</span>
+    <Badge variant="secondary" className="account-card-mode" data-demo={mode.toLowerCase() === "demo"}>{mode.toLowerCase()}</Badge>
   );
 
   return (
     <div className="topbar-account">
-      <Popover open={panel === "switch"} onOpenChange={(open) => setPanel(open ? "switch" : null)}>
-        <PopoverTrigger className="account-card-identity" aria-label={`Switch account, ${identity}`}>
-          {badge}
-          <span className="account-card-number">{identity}</span>
-          <ChevronDown size={15} aria-hidden="true" />
-        </PopoverTrigger>
-        <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="account-switcher p-0">
-          <PopoverTitle className="account-switcher-title">Switch account</PopoverTitle>
-          <BasePopover.Close className="account-switcher-current" aria-current="true">
-            <span className="account-switcher-label">
-              {badge}
-              <span>{identity} {values.get("Account type")}</span>
-            </span>
-            <span className="account-switcher-balance">
-              {amountsHidden ? <HiddenAmount wide /> : currency && balance.endsWith(" " + currency) ? (
-                <>{balance.slice(0, -currency.length)}<span>{currency}</span></>
-              ) : balance}
-            </span>
-          </BasePopover.Close>
-          <details className="account-switcher-manage">
-            <summary>Manage Accounts <ExternalLink size={14} aria-hidden="true" /></summary>
-            <p>To switch accounts, open Web Trader from the account you want to use in your WOXB dashboard.</p>
-          </details>
-        </PopoverContent>
-      </Popover>
-
       <Popover open={panel === "balance"} onOpenChange={(open) => setPanel(open ? "balance" : null)}>
         <PopoverTrigger
           className="account-card-summary"
           aria-label={`Trading account details, ${identity}${amountsHidden ? ", balance hidden" : ""}`}
         >
-          {amountsHidden ? (
-            <>
-              <HiddenAmount wide />
-              <EyeClosed size={16} aria-hidden="true" />
-            </>
-          ) : <span>{balance}</span>}
-          <EllipsisVertical size={16} aria-hidden="true" />
+          <Wallet className="account-wallet" size={18} aria-hidden="true" />
+          <span className="account-stat woxb-metric-value">
+            <small className="woxb-metric-label">Balance</small>
+            {amountsHidden ? <HiddenAmount wide /> : <strong title={balance}>{balance}</strong>}
+          </span>
+          <span className="account-stat woxb-metric-value">
+            <small className="woxb-metric-label">Equity</small>
+            {amountsHidden ? <HiddenAmount wide /> : <strong title={equity}>{equity}</strong>}
+          </span>
+          <span className="account-stat woxb-metric-value">
+            <small className="woxb-metric-label">Floating P/L</small>
+            {amountsHidden ? <HiddenAmount wide /> : samples.length
+              ? <FloatingProfit value={floating} currency={currency} /> : <strong>—</strong>}
+          </span>
+          {amountsHidden ? <EyeClosed size={15} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
         </PopoverTrigger>
         <PopoverContent
-          align="end"
+          align="center"
           sideOffset={6}
           animation="fade-scale"
           className="account-card-popover p-0"
           initialFocus={false}
         >
           <PopoverTitle className="sr-only">Account details for {identity}</PopoverTitle>
+          {!amountsHidden && samples.length > 0 && (
+            <div className="account-profit-history">
+              Floating P/L <FloatingProfit value={floating} currency={currency} />
+              <ProfitTrace samples={samples} />
+            </div>
+          )}
           <TooltipProvider delay={150}>
             <dl className="account-card-metrics">
               {METRICS.map(({ key, label, help }) => (
@@ -169,7 +161,7 @@ export default function AccountCard({ details, privacy, onTopUp, onDownloadLog }
             </dl>
           </TooltipProvider>
           <div className="account-card-funding">
-            <Button type="button" variant="unstyled" className="account-top-up"
+            <Button type="button" className="w-full"
               onClick={() => { setPanel(null); onTopUp(); }}>
               Top Up
             </Button>
@@ -195,6 +187,32 @@ export default function AccountCard({ details, privacy, onTopUp, onDownloadLog }
             onClick={() => setPanel("switch")}>
             Switch account <ChevronRight size={16} aria-hidden="true" />
           </Button>
+        </PopoverContent>
+      </Popover>
+
+      <Popover open={panel === "switch"} onOpenChange={(open) => setPanel(open ? "switch" : null)}>
+        <PopoverTrigger className="account-card-identity" aria-label={`Switch account, ${identity}`}>
+          {badge}
+          <span className="account-card-number">{identity}</span>
+          <ChevronDown size={15} aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="account-switcher p-0">
+          <PopoverTitle className="account-switcher-title">Switch account</PopoverTitle>
+          <PopoverClose className="account-switcher-current" aria-current="true">
+            <span className="account-switcher-label">
+              {badge}
+              <span>{identity} {values.get("Account type")}</span>
+            </span>
+            <span className="account-switcher-balance">
+              {amountsHidden ? <HiddenAmount wide /> : currency && balance.endsWith(" " + currency) ? (
+                <>{balance.slice(0, -currency.length)}<span>{currency}</span></>
+              ) : balance}
+            </span>
+          </PopoverClose>
+          <details className="account-switcher-manage">
+            <summary>Manage Accounts <ExternalLink size={14} aria-hidden="true" /></summary>
+            <p>To switch accounts, open Web Trader from the account you want to use in your WOXB dashboard.</p>
+          </details>
         </PopoverContent>
       </Popover>
     </div>

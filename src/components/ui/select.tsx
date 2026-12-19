@@ -5,7 +5,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 
 import { cn } from "@/src/lib/utils"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
-import { AnimatePresence, motion, useAnimationControls } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 
 /* -------------------------------------------------------------------------- */
 /*  Ripple (Material-style)                                                   */
@@ -137,7 +137,6 @@ function SelectContent({
   side = "bottom",
   sideOffset = 6,
   align = "start",
-  open,
   alignOffset = 0,
   alignItemWithTrigger = false,
   ...props
@@ -145,7 +144,7 @@ function SelectContent({
   Pick<
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
-  > & { open?: boolean }) {
+  >) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
@@ -189,7 +188,7 @@ function SelectContent({
           {/* Content fades in slightly after the surface expands, like Material menus */}
           <SelectPrimitive.List
             className="
-              overflow-y-auto p-1.5
+              max-h-(--available-height) overflow-y-auto overscroll-contain p-1.5
               transition-opacity duration-300 ease-out
               group-data-[starting-style]/popup:opacity-0
               group-data-[ending-style]/popup:opacity-0

@@ -1,9 +1,13 @@
+import { TabNav } from "@/src/components/ui/tabs";
+import { Label } from "@/src/components/ui/label";
 import { useState } from "react";
 import { Button } from "@/src/components/ui/button";
 import { Calendar } from "@/src/components/ui/calendar";
 import { DialogClose } from "@/src/components/ui/dialog";
 import { Input } from "@/src/components/ui/input";
 import type { ChartNavigation } from "../utils/chartNavigation";
+import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
+import { chartDate, zoneLabel } from "@/src/terminal/settings/preferences";
 
 const MODES = { date: "Date", range: "Custom range" } as const;
 
@@ -23,7 +27,8 @@ export default function GoToRange({ latest, onSubmit }: {
   latest: number;
   onSubmit: (navigation: ChartNavigation) => void;
 }) {
-  const latestDay = new Date(latest).toISOString().slice(0, 10);
+  const { prefs: { offset } } = usePreferences();
+  const latestDay = chartDate(latest, offset).slice(0, 10);
   const [mode, setMode] = useState<keyof typeof MODES>("date");
   const [start, setStart] = useState(latestDay);
   const [end, setEnd] = useState(latestDay);
@@ -38,8 +43,8 @@ export default function GoToRange({ latest, onSubmit }: {
   return (
     <form className="grid gap-4" onSubmit={(event) => {
       event.preventDefault();
-      const from = Date.parse(`${start}T${startTime || "00:00"}:00Z`);
-      const to = Date.parse(`${end}T${endTime || "23:59"}:${endTime ? "00" : "59"}Z`);
+      const from = Date.parse(`${start}T${startTime || "00:00"}:00Z`) - offset * 60000;
+      const to = Date.parse(`${end}T${endTime || "23:59"}:${endTime ? "00" : "59"}Z`) - offset * 60000;
 
       if (from > latest) {
         setError("Choose a date or time within the available history.");
@@ -51,26 +56,14 @@ export default function GoToRange({ latest, onSubmit }: {
         onSubmit({ type: "range", from, to });
       }
     }}>
-      <div className="flex gap-1 rounded-md bg-muted p-1" role="group" aria-label="Go to mode">
-        {Object.entries(MODES).map(([value, label]) => (
-          <Button
-            key={value}
-            type="button"
-            size="xs"
-            variant={mode === value ? "secondary" : "ghost"}
-            aria-pressed={mode === value}
-            className="flex-1 rounded normal-case tracking-normal"
-            onClick={() => {
-              setMode(value === "range" ? "range" : "date");
-              setEndpoint("start");
-              if (start) setMonth(localCalendarDate(start));
-              setError("");
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      <TabNav label="Go to mode" value={mode} buttonClassName="h-6 text-xs"
+        tabs={[{ value: "date", label: MODES.date }, { value: "range", label: MODES.range }]}
+        onChange={value => {
+          setMode(value);
+          setEndpoint("start");
+          if (start) setMonth(localCalendarDate(start));
+          setError("");
+        }} />
 
       <DateFields
         label={mode === "date" ? "Date" : "Start date"}
@@ -139,9 +132,10 @@ function DateFields({ label, date, time, max, onFocus, onDateChange, onTimeChang
   onDateChange: (value: string) => void;
   onTimeChange: (value: string) => void;
 }) {
+  const zone = zoneLabel(usePreferences().prefs.offset);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-2">
-      <label className="grid gap-1.5">
+      <Label inline className="grid gap-1.5">
         {label}
         <Input
           type="date"
@@ -151,17 +145,17 @@ function DateFields({ label, date, time, max, onFocus, onDateChange, onTimeChang
           onFocus={onFocus}
           onChange={(event) => onDateChange(event.currentTarget.value)}
         />
-      </label>
-      <label className="grid gap-1.5">
-        Time (UTC)
+      </Label>
+      <Label inline className="grid gap-1.5">
+        Time ({zone})
         <Input
-          aria-label={`${label} time (UTC)`}
+          aria-label={`${label} time (${zone})`}
           type="time"
           value={time}
           onFocus={onFocus}
           onChange={(event) => onTimeChange(event.currentTarget.value)}
         />
-      </label>
+      </Label>
     </div>
   );
 }

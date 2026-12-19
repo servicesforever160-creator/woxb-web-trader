@@ -108,6 +108,8 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
 }
 
+const PopoverClose = PopoverPrimitive.Close
+
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 }
@@ -160,9 +162,9 @@ function PopoverContent({
           {...props}
         >
           <motion.div
-            initial={animationVariants[animation].initial}
-            animate={animationVariants[animation].animate}
-            exit={animationVariants[animation].exit}
+            initial={variants.initial}
+            animate={variants.animate}
+            exit={variants.exit}
             transition={{
               height: {
                 duration: 0.05,
@@ -228,4 +230,5 @@ export {
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
+  PopoverClose,
 }

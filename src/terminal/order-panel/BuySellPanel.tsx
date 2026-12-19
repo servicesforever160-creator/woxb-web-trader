@@ -1,3 +1,4 @@
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import type { TradeSide } from "@/src/services/api/trade/trade.types";
 import type { orderPrices } from "./orderPrices";
@@ -30,16 +31,13 @@ export default function BuySellPanel({ prices, currency, selectedSide, onSelect 
           <Button key={side} variant="unstyled" type="button"
             className={side === "Sell" ? "sell-quote" : "buy-quote"}
             aria-pressed={selectedSide === side} onClick={() => onSelect(side)}>
-            {side}
+            <span className="quote-side">{side === "Sell" ? <ArrowDownRight size={15} /> : <ArrowUpRight size={15} />}{side}</span>
             <QuotePrice value={side === "Sell" ? prices.sell : prices.buy} />
           </Button>
         ))}
         <span className="order-spread" title="Spread">
           {prices.spread}{prices.spread !== "—" && currency ? " " + currency : ""}
         </span>
-      </div>
-      <div className="order-sentiment" title="Market sentiment unavailable">
-        <span>—</span><span>—</span>
       </div>
     </div>
   );

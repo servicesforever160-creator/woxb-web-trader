@@ -7,8 +7,8 @@
 .positions-tabs {
   display: flex;
   flex-shrink: 0;
-  height: 42px;
-  padding-inline: 4px;
+  height: 46px;
+  padding-inline: 10px;
   gap: 4px;
   align-items: center;
   border-bottom: 1px solid var(--terminal-divider);
@@ -16,17 +16,18 @@
   overflow-x: auto;
 }
 .positions-tab {
-  height: 100%;
-  padding: 2px 17px 0;
-  border-bottom: 3px solid transparent;
-  font-size: 14px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 8px;
+  font-size: 13px;
   color: var(--terminal-muted-text);
 }
-.positions-tab[aria-pressed=true] { border-color: var(--terminal-primary); font-weight: 600; color: var(--terminal-text); }
+.positions-tab[aria-pressed=true] > span { background: var(--accent); box-shadow: none; }
+.positions-tab[aria-pressed=true] { color: var(--gold-ink); font-weight: 600; }
 .positions-tab:hover, .positions-table tbody tr:hover, .positions-tabs .icon-button[aria-pressed=true] { background: var(--terminal-muted); }
 .positions-tabs .icon-button[aria-label="Show risk score"] { margin-left: auto; border-color: var(--terminal-divider); }
 .positions-table-wrap { min-height: 0; overflow: auto; }
-.positions-table { width: 100%; white-space: nowrap; font-size: 12.5px; }
+.positions-table { width: 100%; white-space: nowrap; }
 .positions-table :is(th, td) { height: 33px; padding: 0 7px; text-align: right; border-bottom: 1px solid var(--terminal-border); }
 .positions-table :is(th, td):first-child { padding-left: 13px; }
 .positions-table :is([data-column="Symbol"], [data-column="Type"]) { text-align: left; }
@@ -34,12 +35,48 @@
 .positions-table [data-column="Type"].cell-positive::before { background: var(--terminal-buy); }
 .positions-table [data-column="Type"].cell-negative::before { background: var(--terminal-sell); }
 .positions-table[data-risk=false] [data-column="Risk Score"] { display: none; }
-.positions-table th { position: sticky; top: 0; font-size: 11px; height: 30px; font-weight: 400; color: var(--terminal-muted-text); background: var(--terminal-card); }
+.positions-table th { position: sticky; top: 0; height: 30px; color: var(--terminal-muted-text); background: var(--terminal-background); z-index: 1; }
 .positions-table .trade-symbol, .positions-panel .table-action { display: flex; align-items: center; gap: 6px; }
 .positions-table .cell-positive[data-column="P/L"] { color: var(--terminal-positive); }
 .positions-table .cell-negative[data-column="P/L"] { color: var(--terminal-negative); }
 .positions-table .protection-fill-warning { display: block; color: var(--terminal-negative); font-size: 11px; font-weight: 600; }
-.positions-panel .table-action { padding: 5px; margin-left: auto; border-radius: 3px; }
+.positions-panel .table-action { padding: 5px; margin-left: auto; border-radius: var(--woxb-radius-inner); }
 .positions-panel .table-action:hover { color: var(--terminal-negative); background: var(--terminal-border); }
 .positions-panel .positions-empty { text-align: center; color: var(--terminal-muted-text); padding: 20px 8px; white-space: normal; }
 .positions-panel button:disabled { opacity: .5; }
+
+
+.positions-total { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--terminal-muted-text); }
+.positions-total + .icon-button[aria-label] { margin-left: 6px; }
+.positions-table td { height: 44px; }
+.positions-table .pnl-badge {
+  border-radius: 7px;
+  padding: 4px 7px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 600;
+}
+.trade-detail { font-size: 11px; color: var(--terminal-muted-text); padding-block: 5px; }
+.trade-detail summary { list-style: none; cursor: pointer; }
+.trade-detail summary::-webkit-details-marker { display: none; }
+.trade-detail[open] summary { margin-bottom: 5px; }
+.trade-detail[open] .trade-symbol > svg { transform: rotate(180deg); }
+.trade-symbol { font-weight: 500; color: var(--terminal-text); font-size: 13px; }
+.trade-track {
+  display: block;
+  background: linear-gradient(90deg, var(--terminal-sell), var(--terminal-divider) 45%, var(--terminal-positive));
+  width: 82px;
+  height: 4px;
+  position: relative;
+  margin: 6px 3px 2px;
+  border-radius: 5px;
+}
+.trade-track i {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--card);
+  border-radius: 50%;
+  background: var(--foreground);
+  width: 8px;
+  height: 8px;
+}

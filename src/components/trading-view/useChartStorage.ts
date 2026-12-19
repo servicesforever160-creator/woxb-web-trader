@@ -4,8 +4,9 @@ import { DRAWING_POINTS, isPositionTool } from "./constants/chartDrawings";
 import type { ChartDrawing } from "./types/chartDrawings";
 
 // Keep the current chart in this tab. The terminal mounts after session initialization.
-export function useChartPreference(key: string, fallback: string) {
+export function useChartPreference(key: string, fallback: string, initial?: string) {
   const [value, setValue] = useState(() => {
+    if (initial !== undefined) return initial;
     try {
       return sessionStorage.getItem(key) || fallback;
     } catch {

@@ -7,11 +7,13 @@ import { TRADE_PAGE_SIZE } from "./useLivePositions";
 import { getBaseSymbol } from "../market-watch/symbols.data";
 import { playTradeSound, prepareTradeAudio } from "../utils/tradeSound";
 import {
+  getActiveSubmission,
   hasOpenTradeForAnotherAccount,
-  loadOpenTrade,
+  loadOpenTrades,
+  matchExecution,
   readOpenTradeBody,
   readTradeExecution,
-  storeOpenTrade,
+  storeOpenTrades,
 } from "../utils/openTradeSubmission";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 
@@ -53,100 +55,119 @@ export function useTradeActions({
   isTradeSocketConnected,
 }: TradeActionsOptions) {
   const busyRef = useRef(false);
-  const listening = useRef(false);
+  const listening = useRef<AbortSignal | null>(null);
   const handledExecutions = useRef(new Set<string>());
-  const openedTrades = useRef(new Set<string>());
-  const executionsByTradeId = useRef(new Map<string, TradeExecution>());
+  const openedTrades = useRef(new Map<string, Trade>());
+  const executionsByTradeId = useRef(new Map<string, { execution: TradeExecution; candidates: PendingOpenTrade[] }>());
   const earlyExecutions = useRef(new Map<string, TradeExecution>());
   const audio = useRef<ReturnType<typeof prepareTradeAudio> | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const [submission, setSubmission] = useState(() => loadOpenTrade(accountId));
-  const submissionRef = useRef(submission);
+  const [submissions, setSubmissions] = useState(() => loadOpenTrades(accountId));
+  const submissionsRef = useRef(submissions);
+  const [acceptedKey, setAcceptedKey] = useState<string>();
   const [openFeedback, setOpenFeedback] = useState<OpenFeedback>();
 
-  function remember(next: PendingOpenTrade | null) {
-    submissionRef.current = next;
-    storeOpenTrade(accountId, next);
-    setSubmission(next);
+  function remember(key: string, next?: PendingOpenTrade) {
+    const orders = submissionsRef.current.filter(item => item.key !== key);
+    if (next) orders.push(next);
+    submissionsRef.current = orders;
+    storeOpenTrades(accountId, orders);
+    setSubmissions(orders);
+    if (!orders.length) {
+      openedTrades.current.clear();
+      executionsByTradeId.current.clear();
+    }
   }
 
-  function finishOpen(execution: TradeExecution, confirmedTrade?: Trade) {
+  function finishOpen(order: PendingOpenTrade, execution: TradeExecution, confirmedTrade?: Trade) {
+    const current = submissionsRef.current.find(item => item.key === order.key);
+    if (!current || ((current.orderLinkId || current.tradeId) && !matchExecution([current], execution))) return;
+    handledExecutions.current.add(execution.orderLinkId);
     if (execution.success && execution.tradeId && !openedTrades.current.has(execution.tradeId)) {
       onConfirmedOpen(confirmedTrade, execution.tradeId);
     }
-    if (!execution.success) handledExecutions.current.add(execution.orderLinkId);
-    openedTrades.current.clear();
-    executionsByTradeId.current.clear();
-    earlyExecutions.current.clear();
-    remember(null);
-    setOpenFeedback({ success: execution.success, message: execution.message });
+    if (execution.tradeId) {
+      openedTrades.current.delete(execution.tradeId);
+      executionsByTradeId.current.delete(execution.tradeId);
+    }
+    remember(order.key);
+    if (execution.success && current.phase !== "pending") setAcceptedKey(order.key);
+    const request = readOpenTradeBody(order.body);
+    const label = request ? `${request.type} ${request.symbol} (${request.lots} lots) · ` : "";
+    setOpenFeedback({ success: execution.success, message: label + execution.message });
     if (execution.success && audio.current) void playTradeSound(audio.current);
   }
 
-  const onTradeEvent = useEffectEvent(async (event: TradeSocketEvent, signal: AbortSignal) => {
-    if (!isRealAccount) return;
+  function matchPosition(execution: TradeExecution, candidates: PendingOpenTrade[], trade: Trade) {
+    const matches = candidates.filter(item => {
+      const request = readOpenTradeBody(item.body);
+      return request && matchesOpenTrade(trade, request)
+        && (!execution.fullyFilled || !(Number(trade.lots) > 0) || Number(trade.lots) === request.lots);
+    });
+    if (matches.length === 1) finishOpen(matches[0], execution, trade);
+  }
 
-    const current = submissionRef.current;
-    const original = current && readOpenTradeBody(current.body);
+  async function resolveExecution(execution: TradeExecution, signal: AbortSignal) {
+    const orders = submissionsRef.current;
+    if (!orders.length || handledExecutions.current.has(execution.orderLinkId)) return;
+    const exact = matchExecution(orders, execution);
+    if (exact) {
+      finishOpen(exact, execution);
+      return;
+    }
+
+    // Wait for the HTTP response before falling back to a position match.
+    if (getActiveSubmission(orders)?.phase === "sending") {
+      earlyExecutions.current.set(execution.orderLinkId, execution);
+      return;
+    }
+
+    const candidates = orders.filter(item => !item.orderLinkId && !item.tradeId);
+    if (!candidates.length) return;
+    handledExecutions.current.add(execution.orderLinkId);
+    if (!execution.success) {
+      if (candidates.length === 1 && candidates[0].phase === "pending") finishOpen(candidates[0], execution);
+      return;
+    }
+
+    if (!execution.tradeId) return;
+    const opened = openedTrades.current.get(execution.tradeId);
+    if (opened) {
+      matchPosition(execution, candidates, opened);
+      return;
+    }
+
+    executionsByTradeId.current.set(execution.tradeId, { execution, candidates });
+    const trade = await findOpenPosition(execution.tradeId, signal);
+    if (!signal.aborted && trade && executionsByTradeId.current.delete(execution.tradeId)) {
+      matchPosition(execution, candidates, trade);
+    }
+  }
+
+  const onTradeEvent = useEffectEvent((event: TradeSocketEvent, signal: AbortSignal) => {
+    if (!isRealAccount || !submissionsRef.current.length) return;
     if (event.type === "open") {
       const { trade } = event;
-      if (!original || !trade?.id || !matchesOpenTrade(trade, original)) return;
-
-      openedTrades.current.add(trade.id);
-      const execution = executionsByTradeId.current.get(trade.id);
-      if (execution) finishOpen(execution);
-      return;
-    }
-
-    if (event.type !== "execution") return;
-
-    const execution = readTradeExecution(event.payload);
-    if (!execution || !original || !current) return;
-
-    if (execution.orderLinkId === (current.orderLinkId ?? current.key)) {
-      finishOpen(execution);
-      return;
-    }
-
-    if (current.orderLinkId) return;
-
-    if (!execution.success) {
-      if (handledExecutions.current.has(execution.orderLinkId)) return;
-      // Some accepted submissions have no order link ID in the HTTP response.
-      if (current.phase === "pending") {
-        finishOpen(execution);
-        return;
+      if (!trade?.id || trade.account_id !== accountId) return;
+      openedTrades.current.set(trade.id, trade);
+      const waiting = executionsByTradeId.current.get(trade.id);
+      if (waiting) {
+        executionsByTradeId.current.delete(trade.id);
+        matchPosition(waiting.execution, waiting.candidates, trade);
       }
-    }
-
-    if (current.phase === "sending") {
-      earlyExecutions.current.set(execution.orderLinkId, execution);
-    }
-
-    if (!execution.tradeId || handledExecutions.current.has(execution.orderLinkId)) return;
-
-    handledExecutions.current.add(execution.orderLinkId);
-    if (openedTrades.current.has(execution.tradeId)) {
-      finishOpen(execution);
-      return;
-    }
-
-    executionsByTradeId.current.set(execution.tradeId, execution);
-    const trade = await findOpenPosition(execution.tradeId, signal);
-    if (!signal.aborted && submissionRef.current?.key === current.key
-      && !submissionRef.current.orderLinkId
-      && trade && matchesOpenTrade(trade, original)) {
-      finishOpen(execution, trade);
+    } else if (event.type === "execution") {
+      const execution = readTradeExecution(event.payload, accountId);
+      if (execution) void resolveExecution(execution, signal);
     }
   });
 
   useEffect(() => {
     const controller = new AbortController();
     const unsubscribe = subscribeToTrades((event) => { void onTradeEvent(event, controller.signal); });
-    listening.current = true;
+    listening.current = controller.signal;
 
     return () => {
-      listening.current = false;
+      listening.current = null;
       controller.abort();
       unsubscribe();
     };
@@ -165,37 +186,36 @@ export function useTradeActions({
     busyRef.current = true;
     setBusy(true);
     setOpenFeedback(undefined);
-    remember({ ...next, phase: "sending" });
+    remember(next.key, { ...next, phase: "sending" });
     audio.current = prepareTradeAudio();
 
     try {
       const result = await openTrade(next);
-      if (!listening.current || submissionRef.current?.key !== next.key) return;
+      if (!listening.current || !submissionsRef.current.some(item => item.key === next.key)) return;
 
       if (result.success && isRealAccount) {
         const orderLinkId = result.data?.order_link_id || next.orderLinkId;
-        const execution = orderLinkId
-          ? earlyExecutions.current.get(orderLinkId)
-          : [...earlyExecutions.current.values()].find((event) => !event.success);
-        if (execution) {
-          finishOpen(execution);
-        } else {
-          remember({ ...next, orderLinkId, phase: "pending" });
-        }
+        const tradeId = result.data && typeof result.data === "object" && "id" in result.data ? result.data.id : next.tradeId;
+        remember(next.key, { ...next, orderLinkId, tradeId, phase: "pending" });
+        setAcceptedKey(next.key);
       } else if (!result.success && result.outcomeUnknown) {
-        remember({ ...next, phase: "uncertain" });
+        remember(next.key, { ...next, phase: "uncertain" });
       } else {
-        openedTrades.current.clear();
-        executionsByTradeId.current.clear();
-        remember(null);
+        remember(next.key);
         setOpenFeedback({ success: result.success, message: result.message });
         if (result.success) {
+          setAcceptedKey(next.key);
           const { data } = result;
           onConfirmedOpen(data && typeof data === "object" && "id" in data ? data : undefined);
         }
         if (result.success && audio.current) void playTradeSound(audio.current);
       }
     } finally {
+      if (listening.current) {
+        for (const execution of earlyExecutions.current.values()) {
+          void resolveExecution(execution, listening.current);
+        }
+      }
       earlyExecutions.current.clear();
       busyRef.current = false;
       setBusy(false);
@@ -205,8 +225,8 @@ export function useTradeActions({
   function open(payload: OpenTradeRequest) {
     if (payload.account_id !== accountId) return;
 
-    const current = submissionRef.current;
-    if (current?.phase === "pending" || current?.phase === "sending") return;
+    const current = getActiveSubmission(submissionsRef.current);
+    if (current?.phase === "sending") return;
     if (current?.phase === "uncertain") {
       setOpenFeedback({ success: false, message: "Retry the original order before placing a new one." });
       return;
@@ -226,8 +246,8 @@ export function useTradeActions({
   }
 
   function retryOpen() {
-    const current = submissionRef.current;
-    if (current?.phase === "uncertain" && canSubmit()) void sendOpen(current);
+    const current = submissionsRef.current.find(item => item.phase === "uncertain");
+    if (current && canSubmit()) void sendOpen(current);
   }
 
   async function close(tradeId: string) {
@@ -247,5 +267,7 @@ export function useTradeActions({
     }
   }
 
-  return { busy, open, close, retryOpen, openFeedback, openPhase: submission?.phase };
+  const activeSubmission = getActiveSubmission(submissions);
+  const pendingCount = submissions.filter(item => item.phase === "pending").length;
+  return { busy, open, close, retryOpen, openFeedback, activeSubmission, submissions, pendingCount, acceptedKey };
 }

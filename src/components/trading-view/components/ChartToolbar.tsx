@@ -52,7 +52,7 @@ export default function ChartToolbar({ cursor, active, locked, onAction, onProje
   };
 
   return (
-    <div className="group/chart-toolbar relative flex h-full min-h-0 w-[53px] shrink-0 flex-col overflow-hidden bg-[var(--terminal-card)] border-r border-[var(--terminal-border)]">
+    <div className="chart-palette group/chart-toolbar relative flex min-h-0 shrink-0 flex-col overflow-hidden">
 
       <div
         ref={scrollRef}

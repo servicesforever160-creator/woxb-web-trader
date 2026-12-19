@@ -1,4 +1,7 @@
+import { Label } from "@/src/components/ui/label";
+import { Button } from "@/src/components/ui/button";
 import { ChevronRight } from "lucide-react";
+import { Switch } from "@/src/components/ui/switch";
 import { CrossIcon } from "./ToolBarIcons";
 import { useToolMenu } from "./useToolMenu";
 import "./CursorMenu.css";
@@ -33,18 +36,18 @@ export default function CursorMenu({ active, settings }: { active: boolean; sett
   const { mode, showValues, select, toggleValues } = settings;
 
   return <>
-    <button type="button" ref={trigger} className="line-tools-trigger cursor-trigger"
+    <Button variant="unstyled" type="button" ref={trigger} className="line-tools-trigger cursor-trigger"
       aria-label={mode + " · Cursor tools"} aria-expanded={open} aria-pressed={active}
       title={mode === "Demonstration" ? "Demonstration · Alt / Option + drag to highlight" : mode}
       popoverTarget={menuId}>
       <CursorIcon mode={mode} />
       <ChevronRight className="line-disclosure" />
-    </button>
+    </Button>
     <div id={menuId} ref={menu} className="line-tools-menu cursor-menu" role="group"
       aria-label="Cursor tools" popover="auto" onKeyDown={navigate}
       onToggle={event => setOpen(event.newState === "open")}>
       {modes.map(item => (
-        <button key={item} type="button" aria-current={item === mode} data-mode={item}
+        <Button variant="unstyled" key={item} type="button" aria-current={item === mode} data-mode={item}
           title={item === "Demonstration" ? "Alt / Option + drag to highlight" : undefined}
           onClick={() => {
             menu.current?.hidePopover();
@@ -52,12 +55,12 @@ export default function CursorMenu({ active, settings }: { active: boolean; sett
           }}>
           <CursorIcon mode={item} />
           {item}
-        </button>
+        </Button>
       ))}
-      <button type="button" role="switch" aria-checked={showValues} onClick={toggleValues}>
+      <Label inline>
         Values tooltip on long press
-        <span aria-hidden />
-      </button>
+        <Switch checked={showValues} onCheckedChange={toggleValues} />
+      </Label>
     </div>
   </>;
 }

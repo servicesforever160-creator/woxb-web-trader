@@ -1,11 +1,17 @@
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
+import { Button } from "@/src/components/ui/button";
 import "./TopBar.css";
-import { Poppins } from "next/font/google";
+import { WorkspaceMenu, type Workspace } from "../layout/WorkspaceMenu";
+import type { DayPreview } from "../market-watch/quotePreview";
+import type { MarketQuotes } from "@/src/types/market";
+import { Button as ClientButton } from "@/src/components/ui/client-button";
+import { HeaderBtn } from "@/src/components/dashboard/btn";
+import { Separator } from "@/src/components/ui/separator";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Blend, CircleArrowDown, Grip, Moon, Plus, Sun, X } from "lucide-react";
-import { Popover as BasePopover } from "@base-ui/react/popover";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
+import { ArrowDownToLine, ArrowRight, Blend, Gem, Globe, Grip, LayoutDashboard, Moon, Plus, Sun, UsersRound, X } from "lucide-react";
+import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { PairSearchModal } from "./PairSearchModal";
 import { InstrumentIcon } from "./InstrumentIcon";
 import { Notifications } from "./Notifications";
@@ -17,17 +23,49 @@ import type { Theme, ThemePreference } from "../hooks/useTheme";
 import type { TerminalTab } from "../settings-bar/SettingsBar";
 import AccountCard, { type BalancePrivacy } from "./AccountCard";
 
-const brandFont = Poppins({ subsets: ["latin"], weight: ["500", "600"] });
-
 const themeOptions = [
-  { value: "light", label: "Light", Icon: Sun },
-  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "light", label: "Pearl", Icon: Sun },
+  { value: "dark", label: "Midnight", Icon: Moon },
+  { value: "gold", label: "Gold", Icon: Gem },
   { value: "system", label: "System theme", Icon: Blend },
 ] as const;
+
+const appLinks = [
+  { label: "Personal Area", href: "https://my.woxb.com/dashboard", Icon: LayoutDashboard },
+  { label: "Public website", href: "https://woxb.com/", Icon: Globe },
+  { label: "Partnership", href: "https://my.woxb.com/become-an-IB", Icon: UsersRound },
+];
+
+function AppsMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<HeaderBtn />} title="Woxb apps" aria-label="Woxb apps">
+        <Grip aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={8} animation="fade-scale" className="apps-menu p-0">
+        <PopoverTitle className="sr-only">Woxb apps</PopoverTitle>
+        <nav aria-label="Woxb links">
+          {appLinks.map(({ label, href, Icon }) => (
+            <a key={href} href={href} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
+              <Icon size={16} aria-hidden="true" />
+              {label}
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ))}
+        </nav>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
   accountDetails: AccountDetail[];
   privacy: BalancePrivacy;
+  workspace: Workspace;
+  previews: Record<string, DayPreview>;
+  quotes: MarketQuotes;
+  floating?: string;
   onDownloadLog?: () => void;
   theme: Theme;
   themePreference: ThemePreference;
@@ -36,11 +74,13 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
 };
 
 export default function TopBar({
-  accountDetails, privacy, onDownloadLog, instruments, availableInstruments, activeSymbol,
+  accountDetails, privacy, workspace, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
   setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange, onShowTab,
 }: TopBarProps) {
   const [isInstrumentModalOpen, setIsInstrumentModalOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  const hasActivePrice = quotes[activeSymbol]?.bid !== undefined;
   const selected = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,9 +89,10 @@ export default function TopBar({
     const observer = new ResizeObserver(() => {
       tab.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
+    // The first bid expands the selected tab on narrow screens.
     observer.observe(tab.parentElement);
     return () => observer.disconnect();
-  }, [activeSymbol]);
+  }, [activeSymbol, hasActivePrice]);
 
   const addPair = (pair: Instrument) => {
     setActiveSymbol(pair.symbol);
@@ -61,38 +102,44 @@ export default function TopBar({
   return (
     <header className="top-bar-panel">
       <div className="terminal-header">
-        <Link className={`terminal-logo ${brandFont.className}`} href="/" aria-label="Woxb home">
+        <Link className="terminal-logo" href="/" aria-label="Woxb home">
           <Image src={`/assets/logos-${theme}/woxb-mark.png`} alt="" width={62} height={62} loading="eager" />
-          <span className="terminal-brand">
-            Woxb
-            <span>Trading Platform</span>
-          </span>
+          <span className="terminal-brand">Woxb</span>
         </Link>
         <AccountCard
           details={accountDetails}
+          floating={floating}
           privacy={privacy}
           onDownloadLog={onDownloadLog}
           onTopUp={() => setDepositOpen(true)}
         />
-        <div className="topbar-actions">
+        <div className="topbar-actions" role="group" aria-label="Header utilities">
           <Popover open={depositOpen} onOpenChange={setDepositOpen}>
-            <PopoverTrigger className="deposit-button" aria-label="Deposit" title="Deposit">
-              <CircleArrowDown size={16} aria-hidden="true" />
-              <span>Deposit</span>
+            <PopoverTrigger
+              render={<ClientButton type="button" className="px-3 max-[711px]:size-[var(--header-control)] max-[711px]:min-h-0 max-[711px]:p-0" />}
+              aria-label="Deposit"
+              title="Deposit"
+            >
+              <ArrowDownToLine className="min-[711px]:hidden" aria-hidden="true" />
+              <span className="max-[711px]:hidden">Deposit</span>
+              <ArrowRight className="ml-1.5 size-3.5 max-[711px]:hidden" aria-hidden="true" />
             </PopoverTrigger>
             <PopoverContent align="end" className="w-64 p-4">
               <PopoverTitle>Deposit</PopoverTitle>
               <p className="mt-1 text-sm text-muted-foreground">Deposits are unavailable in Web Trader.</p>
             </PopoverContent>
           </Popover>
+          <Separator orientation="vertical" className="topbar-divider" aria-hidden="true" />
+          <Notifications />
+          <WorkspaceMenu workspace={workspace} />
           <Popover>
-            <PopoverTrigger className="icon-button theme-trigger" title="Display theme" aria-label="Display theme">
+            <PopoverTrigger render={<HeaderBtn />} title="Display theme" aria-label="Display theme">
               {theme === "dark" ? <Moon /> : <Sun />}
             </PopoverTrigger>
             <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="theme-picker p-0">
               <PopoverTitle className="theme-picker-title">Display theme</PopoverTitle>
               {themeOptions.map(({ value, label, Icon }) => (
-                <BasePopover.Close
+                <PopoverClose
                   key={value}
                   className="theme-option"
                   aria-pressed={themePreference === value}
@@ -100,45 +147,63 @@ export default function TopBar({
                 >
                   <Icon size={19} aria-hidden="true" />
                   {label}
-                </BasePopover.Close>
+                </PopoverClose>
               ))}
             </PopoverContent>
           </Popover>
-          <Notifications />
-          <button className="icon-button" title="Instruments" aria-label="Show instruments" onClick={() => onShowTab("market-watch")}><Grip /></button>
+          <AppsMenu />
           <ProfileMenu details={accountDetails} onSettings={() => onShowTab("settings")} />
         </div>
       </div>
       <nav className="pairs-bar" aria-label="Instrument tabs">
-        <div
-          className="ticker-list"
-          onWheel={(event) => {
-            if (!event.deltaX && !event.ctrlKey && !event.shiftKey) {
-              event.currentTarget.scrollLeft += event.deltaY;
-            }
-          }}
-        >
-          {instruments.map((ticker) => {
-            const name = ticker.displaySymbol ?? ticker.symbol;
-            const current = ticker.symbol === activeSymbol;
-            return (
-              <div key={ticker.symbol} ref={current ? selected : undefined} className="ticker-tab">
-                <button type="button" className="ticker-card" aria-pressed={current}
-                  aria-label={name} title={name + " · " + ticker.price}
-                  onClick={() => setActiveSymbol(ticker.symbol)}>
-                  <InstrumentIcon symbol={ticker.symbol} tab />
-                  <span>{name}</span>
-                </button>
-                <button type="button" className="ticker-close" aria-label={`Close ${name} tab`}
-                  title={`Close ${name} tab`} onClick={() => closeInstrument(ticker.symbol)}>
-                  <X size={12} strokeWidth={2.25} aria-hidden="true" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-        <button type="button" className="icon-button add-instrument" aria-label="Add instrument" title="Add instrument"
-          aria-haspopup="dialog" onClick={() => setIsInstrumentModalOpen(true)}><Plus size={16} strokeWidth={2.5} /></button>
+        <TooltipProvider delay={300}>
+          <div
+            className="ticker-list"
+            onWheel={(event) => {
+              if (!event.deltaX && !event.ctrlKey && !event.shiftKey) {
+                event.currentTarget.scrollLeft += event.deltaY;
+              }
+            }}
+          >
+            {instruments.map(ticker => {
+              const name = ticker.displaySymbol ?? ticker.symbol;
+              const preview = previews[ticker.symbol];
+              const bid = quotes[ticker.symbol]?.bid?.price;
+              const price = bid !== undefined ? ticker.price : undefined;
+              const change = preview?.day === today && bid !== undefined ? (bid / preview.open - 1) * 100 : undefined;
+              const current = ticker.symbol === activeSymbol;
+              return (
+                <div key={ticker.symbol} ref={current ? selected : undefined} className="ticker-tab">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={<Button variant="unstyled" type="button" />}
+                      className="ticker-card"
+                      aria-pressed={current}
+                      aria-label={name}
+                      onClick={() => setActiveSymbol(ticker.symbol)}
+                    >
+                      <InstrumentIcon symbol={ticker.symbol} tab />
+                      <span className="ticker-label">{name}</span>
+                      {current && price && <small className="ticker-mobile-price">{price}</small>}
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="tabular-nums">
+                      {price ? `Bid ${price}` : "Bid unavailable"}
+                      {change !== undefined && ` \u00b7 ${change > 0 ? "+" : ""}${change.toFixed(2)}% since 00:00 UTC`}
+                    </TooltipContent>
+                  </Tooltip>
+                  <Button variant="unstyled" type="button" className="ticker-close" aria-label={`Close ${name} tab`}
+                    title={`Close ${name} tab`} onClick={() => closeInstrument(ticker.symbol)}>
+                    <X size={13} aria-hidden="true" />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </TooltipProvider>
+        <Button variant="outline" size="icon-sm" type="button" className="add-instrument" aria-label="Add instrument" title="Add instrument"
+          aria-haspopup="dialog" onClick={() => setIsInstrumentModalOpen(true)}>
+          <Plus aria-hidden="true" />
+        </Button>
       </nav>
       {isInstrumentModalOpen && <PairSearchModal onClose={() => setIsInstrumentModalOpen(false)} onAdd={addPair} addedSymbols={addedSymbols} instruments={availableInstruments} />}
     </header>

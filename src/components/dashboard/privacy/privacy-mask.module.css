@@ -1,0 +1,34 @@
+.mask {
+  --mask-color: var(--muted-foreground);
+  display: inline-block;
+  max-inline-size: 100%;
+  block-size: 1lh;
+  overflow: hidden;
+  vertical-align: top;
+  white-space: nowrap;
+  user-select: none;
+  background: linear-gradient(
+    105deg,
+    color-mix(in oklab, var(--mask-color) 56%, transparent),
+    color-mix(in oklab, var(--mask-color) 80%, transparent) 45%,
+    color-mix(in oklab, var(--mask-color) 62%, transparent)
+  );
+  background-clip: text;
+  color: transparent;
+  filter: blur(0.22em);
+}
+
+:global(.dark) .mask {
+  --mask-color: var(--primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mask {
+    animation: fadeMask 220ms ease-out;
+  }
+}
+
+@keyframes fadeMask {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}

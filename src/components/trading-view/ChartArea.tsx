@@ -1,3 +1,6 @@
+import { Spinner } from "@/src/components/ui/spinner";
+import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-checkbox";
+import { Label } from "@/src/components/ui/label";
 
 import { Button } from "@/src/components/ui/button";
 import {
@@ -337,23 +340,23 @@ function ChartSession({
             </SelectContent>
           </Select>
           <ChartControls settings={settings} onChange={changeSettings} onOpenScript={openScript} />
-          <button className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
-            onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></button>
-          <button className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!past.length}
+          <Button variant="ghost" size="icon-sm" className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
+            onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></Button>
+          <Button variant="ghost" size="icon-sm" className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!past.length}
             onClick={() => {
               setFuture([settings, ...future]);
               onSettingsChange(past[past.length - 1]);
               setPast(past.slice(0, -1));
-            }}><Undo2 /></button>
-          <button className="icon-button" title="Redo chart settings" aria-label="Redo chart settings" disabled={!future.length}
+            }}><Undo2 /></Button>
+          <Button variant="ghost" size="icon-sm" className="icon-button" title="Redo chart settings" aria-label="Redo chart settings" disabled={!future.length}
             onClick={() => {
               setPast([...past, settings]);
               onSettingsChange(future[0]);
               setFuture(future.slice(1));
-            }}><Redo2 /></button>
+            }}><Redo2 /></Button>
         </div>
-          <button className="icon-button chart-download" title="Download chart" aria-label="Download chart"
-            onClick={() => chart.current?.download()}><Camera /></button>
+          <Button variant="ghost" size="icon-sm" className="icon-button chart-download" title="Download chart" aria-label="Download chart"
+            onClick={() => chart.current?.download()}><Camera /></Button>
           {prices && (
             <div className="chart-quotes" role="group" aria-label={displaySymbol + " order shortcuts"}>
               <Button variant="unstyled" type="button" className="chart-sell" title="Open sell order panel"
@@ -365,30 +368,30 @@ function ChartSession({
                 onClick={() => showOrderPanel("Buy")}>
                 Buy <span>{prices.buy}</span>
               </Button>
-              <button type="button" className="icon-button" title="Show order panel" aria-label="Show order panel"
-                onClick={() => showOrderPanel()}><ChevronRight /></button>
+              <Button variant="ghost" size="icon-sm" type="button" className="icon-button" title="Show order panel" aria-label="Show order panel"
+                onClick={() => showOrderPanel()}><ChevronRight /></Button>
             </div>
           )}
-          <button className="icon-button" title="Expand or restore chart" aria-label="Expand or restore chart"
-            aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize /> : <Maximize />}</button>
-        <button type="button" className="chart-source" aria-label="Switch chart price source"
+          <Button variant="ghost" size="icon-sm" className="icon-button" title="Expand or restore chart" aria-label="Expand or restore chart"
+            aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize /> : <Maximize />}</Button>
+        <Button variant="unstyled" type="button" className="chart-source" aria-label="Switch chart price source"
           title={prefs.source === "Ask" ? "Live Ask line. Candles use Bid." : "Bid price"}
-          onClick={() => update({ source: prefs.source === "Bid" ? "Ask" : "Bid" })}>{prefs.source}</button>
+          onClick={() => update({ source: prefs.source === "Bid" ? "Ask" : "Bid" })}>{prefs.source}</Button>
           <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
             <PopoverTrigger className="icon-button" title="Chart settings" aria-label="Chart settings"><Settings /></PopoverTrigger>
             <PopoverContent align="end" className="w-56 text-sm">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={showPrices} onChange={() => setShowPrices(!showPrices)} />
+              <Label inline className="flex items-center gap-2">
+                <SelectionCheckbox checked={showPrices} onCheckedChange={setShowPrices} />
                 Show OHLC prices
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={showRanges} onChange={() => setShowRanges(!showRanges)} />
+              </Label>
+              <Label inline className="flex items-center gap-2">
+                <SelectionCheckbox checked={showRanges} onCheckedChange={setShowRanges} />
                 Show time ranges
-              </label>
-              <button className="text-left underline" onClick={() => {
+              </Label>
+              <Button variant="link" size="sm" className="text-left underline" onClick={() => {
                 if (scripts.applied.length) scripts.remove();
                 changeSettings(DEFAULT_CHART_SETTINGS);
-              }}>Reset chart and indicators</button>
+              }}>Reset chart and indicators</Button>
             </PopoverContent>
           </Popover>
       </div>
@@ -418,7 +421,7 @@ function ChartSession({
             ask={prefs.source === "Ask" ? quotes[symbol]?.ask?.price ?? null : undefined} />
           {status && (
             <div className="chart-status" role="status">
-              {status}
+              <span>{!history && <Spinner aria-hidden className="mr-2 inline" />}{status}</span>
             </div>
           )}
           {pageError && (
