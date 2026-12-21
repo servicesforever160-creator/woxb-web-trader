@@ -14,7 +14,7 @@ import { ArrowDownToLine, ArrowRight, Blend, Gem, Globe, Grip, LayoutDashboard, 
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { PairSearchModal } from "./PairSearchModal";
 import { InstrumentIcon } from "./InstrumentIcon";
-import { Notifications } from "./Notifications";
+import { NotificaitonsDropDown } from "@/src/components/dashboard/notificaiton/notification";
 import { ProfileMenu } from "./ProfileMenu";
 import type { useTopbarInstruments } from "./useTopbarInstruments";
 import type { Instrument } from "./instruments.data";
@@ -131,7 +131,7 @@ export default function TopBar({
             </PopoverContent>
           </Popover>
           <Separator orientation="vertical" className="topbar-divider" aria-hidden="true" />
-          <Notifications />
+          <NotificaitonsDropDown  className="size-9 rounded-xl border-border/80 bg-card p-0 hover:border-primary/30 hover:bg-primary/[0.06] hover:shadow-none dark:border-border/80 dark:bg-card [&>svg]:size-4"  />
           <Popover>
             <PopoverTrigger render={<HeaderBtn />} title="Display theme" aria-label="Display theme">
               {theme === "dark" ? <Moon /> : <Sun />}
