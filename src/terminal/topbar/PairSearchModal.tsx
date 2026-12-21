@@ -12,9 +12,10 @@ type PairSearchModalProps = {
   onAdd: (instrument: Instrument) => void;
   addedSymbols: string[];
   instruments: Instrument[];
+  disabled?: boolean;
 };
 
-export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments }: PairSearchModalProps) {
+export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, disabled }: PairSearchModalProps) {
   const [query, setQuery] = useState("");
 
   const search = useRef<HTMLInputElement>(null);
@@ -50,7 +51,7 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments }: P
                   <TableCell className={`pair-change ${pair.trend}`}>{pair.change ? `${pair.trend === "up" ? "+" : "-"}${pair.change}` : "—"}</TableCell>
                   <TableCell>
                     <Button variant={isAdded ? "outline" : "default"} size="sm" type="button" className="min-w-20"
-                      disabled={isAdded} onClick={() => onAdd(pair)}>
+                      disabled={isAdded || disabled} onClick={() => onAdd(pair)}>
                       {isAdded ? <><Check /> Added</> : <><Plus /> Add</>}
                     </Button>
                   </TableCell>

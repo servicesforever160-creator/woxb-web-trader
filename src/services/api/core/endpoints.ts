@@ -1,5 +1,6 @@
 const WEB_TRADER_PATH = "/web-trader";
 const CUSTOM_INDICATORS_PATH = `${WEB_TRADER_PATH}/custom-indicators`;
+const PRICE_ALERTS_PATH = `${WEB_TRADER_PATH}/price-alerts`;
 
 const ENDPOINTS = {
   AUTH: {
@@ -23,6 +24,7 @@ const ENDPOINTS = {
     MARKETS: "/clients/symbols/markets-symbols",
     MARKET_ORDER: "/clients/symbols/markets-symbols/order",
     FAVORITES: "/clients/symbols/favorites",
+    SHORTCUTS: "/clients/symbols/shortcuts",
   },
   TRADE: {
     OPEN_MY_ACCOUNT: "/clients/trades/open/my-account",
@@ -42,6 +44,9 @@ const ENDPOINTS = {
     CUSTOM_INDICATORS: CUSTOM_INDICATORS_PATH,
     CUSTOM_INDICATOR_BY_ID: (indicatorId: string) =>
       `${CUSTOM_INDICATORS_PATH}/${encodeURIComponent(indicatorId)}`,
+    PRICE_ALERTS: PRICE_ALERTS_PATH,
+    PRICE_ALERT_BY_ID: (alertId: string) => `${PRICE_ALERTS_PATH}/${encodeURIComponent(alertId)}`,
+    PRICE_ALERT_HISTORY: `${PRICE_ALERTS_PATH}/history`,
   },
 } as const;
 

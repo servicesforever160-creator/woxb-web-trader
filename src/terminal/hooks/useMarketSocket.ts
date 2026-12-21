@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { disconnectSocket, getSocket } from "@/src/services/socket/socket";
 import type { Socket } from "socket.io-client";
-import type { PendingTradeOrder, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import type { PendingTradeOrder, PriceAlertSocketPayload, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes, MarketQuoteSide, MarketTick } from "@/src/types/market";
 import { getBaseSymbol } from "../market-watch/symbols.data";
 import type { MarketSymbol } from "../market-watch/symbols.data";
@@ -69,6 +69,9 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
     };
     const onUpdate = (trade: Trade) => publish({ type: "update", trade });
     const onExecution = (payload: unknown) => publish({ type: "execution", payload });
+    const onAlert = (alert: PriceAlertSocketPayload | undefined) => {
+      if (alert?.type === "price" && alert.reason === "price_alert") publish({ type: "price-alert", alert });
+    };
     const onAccountUpdate = (update: AccountUpdate) => {
       if (accountId && update?.account_id === accountId) setAccountUpdate(update);
     };
@@ -85,6 +88,7 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
     socket.on("trade:update", onUpdate);
     socket.on("trade:close", onClose);
     socket.on("trade:execution", onExecution);
+    socket.on("trade:alert", onAlert);
     socket.on("account:update", onAccountUpdate);
     socket.on("connect", onConnect);
 
@@ -94,6 +98,7 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
       socket.off("trade:update", onUpdate);
       socket.off("trade:close", onClose);
       socket.off("trade:execution", onExecution);
+      socket.off("trade:alert", onAlert);
       socket.off("account:update", onAccountUpdate);
       socket.off("connect", onConnect);
       socketRef.current = null;

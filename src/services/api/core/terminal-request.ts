@@ -1,6 +1,5 @@
 import { isAxiosError, isCancel } from "axios";
 import type { AxiosRequestConfig } from "axios";
-import { addToast } from "@/src/components/ui/toast";
 import { HandleErrorResponse } from "./error";
 import { errorResponse, successResponse } from "./response";
 import type { BackendError, BackendResponse } from "./response";
@@ -32,12 +31,7 @@ export async function terminalRequest<T>(
       ? errorResponse({ response: error.response, message: fallback })
       : errorResponse({ message: error instanceof Error ? error.message : fallback });
 
-    if (isAxiosError<BackendError>(error) && error.response?.data?.status === false) {
-      HandleErrorResponse(failure);
-    } else {
-      addToast({ title: failure.message, type: "error" });
-    }
-
+    HandleErrorResponse(failure);
     return failure;
   }
 }

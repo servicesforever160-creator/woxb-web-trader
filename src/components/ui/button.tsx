@@ -4,6 +4,7 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/src/lib/utils"
 import { buttonVariants as clientVariants } from "./client-button";
+import { Button as ClientButton} from "./client-button";
 import { Spinner } from "./spinner";
 
 const compactVariants = cva(
@@ -53,7 +54,7 @@ function isClientVariant(variant: ButtonStyle["variant"]) {
 }
 
 function buttonVariants({ variant = "default", size }: ButtonStyle = {}) {
-  if (variant === "unstyled") return ""
+  // if (variant === "unstyled") return ""
   if (isClientVariant(variant)) {
     return clientVariants({ variant, size })
   }
@@ -74,21 +75,32 @@ function Button({
   loadingText?: string
 }) {
   const shine = isClientVariant(variant)
-  return (
-    <ButtonPrimitive
-      data-slot="button"
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      className={variant === "unstyled" ? className : cn(
-        buttonVariants({ variant, size }),
-        shine && "woxb-shine relative overflow-hidden",
-        className,
-      )}
-      {...props}
-    >
-      {loading ? <>{loadingText}<Spinner /></> : children}
-    </ButtonPrimitive>
-  )
+  if (variant === "default") {
+    return <ClientButton 
+    size={size} 
+    loading={loading} 
+    loadingText={loadingText} 
+    disabled={disabled}
+    children={children}
+    {...props}
+    />
+  } else {
+    return (
+      <ButtonPrimitive
+        data-slot="button"
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        className={variant === "unstyled" ? className : cn(
+          buttonVariants({ variant, size }),
+          // shine && "woxb-shine relative overflow-hidden",
+          className,
+        )}
+        {...props}
+      >
+        {loading ? <>{loadingText}<Spinner /></> : children}
+      </ButtonPrimitive>
+    )
+  }
 }
 
 export { Button, buttonVariants }

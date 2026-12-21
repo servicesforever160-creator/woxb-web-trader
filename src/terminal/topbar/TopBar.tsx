@@ -1,5 +1,6 @@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
 import { Button } from "@/src/components/ui/button";
+import { Spinner } from "@/src/components/ui/spinner";
 import "./TopBar.css";
 import type { DayPreview } from "../market-watch/quotePreview";
 import type { MarketQuotes } from "@/src/types/market";
@@ -69,17 +70,20 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
   themePreference: ThemePreference;
   onThemeChange: (preference: ThemePreference) => void;
   onShowTab: (tab: TerminalTab) => void;
+  marketLoading: boolean;
 };
 
 export default function TopBar({
   accountDetails, privacy, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
   setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange, onShowTab,
   isInstrumentModalOpen, setIsInstrumentModalOpen,
+  shortcutsLoading, shortcutsError, retryShortcuts, canEditShortcuts, savingShortcuts, marketLoading,
 }: TopBarProps) {
   const [depositOpen, setDepositOpen] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const hasActivePrice = quotes[activeSymbol]?.bid !== undefined;
   const selected = useRef<HTMLDivElement>(null);
+  const loadingPairs = shortcutsLoading || marketLoading;
 
   useEffect(() => {
     const tab = selected.current;
@@ -92,9 +96,8 @@ export default function TopBar({
     return () => observer.disconnect();
   }, [activeSymbol, hasActivePrice]);
 
-  const addPair = (pair: Instrument) => {
-    setActiveSymbol(pair.symbol);
-    setIsInstrumentModalOpen(false);
+  const addPair = async (pair: Instrument) => {
+    if (await setActiveSymbol(pair.symbol)) setIsInstrumentModalOpen(false);
   };
 
   return (
@@ -153,6 +156,15 @@ export default function TopBar({
         </div>
       </div>
       <nav className="pairs-bar" aria-label="Instrument tabs">
+        {loadingPairs && !shortcutsError && (
+          <Spinner className="mx-2 shrink-0 text-muted-foreground" aria-label="Loading instrument shortcuts" />
+        )}
+        {shortcutsError && (
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <span className="truncate" role="alert">{shortcutsError}</span>
+            <Button variant="outline" size="sm" type="button" onClick={retryShortcuts}>Retry</Button>
+          </div>
+        )}
         <TooltipProvider delay={300}>
           <div
             className="ticker-list"
@@ -177,7 +189,7 @@ export default function TopBar({
                       className="ticker-card"
                       aria-pressed={current}
                       aria-label={name}
-                      onClick={() => setActiveSymbol(ticker.symbol)}
+                      onClick={() => void setActiveSymbol(ticker.symbol)}
                     >
                       <InstrumentIcon symbol={ticker.symbol} tab />
                       <span className="ticker-label">{name}</span>
@@ -189,7 +201,7 @@ export default function TopBar({
                     </TooltipContent>
                   </Tooltip>
                   <Button variant="unstyled" type="button" className="ticker-close" aria-label={`Close ${name} tab`}
-                    title={`Close ${name} tab`} onClick={() => closeInstrument(ticker.symbol)}>
+                    title={`Close ${name} tab`} disabled={savingShortcuts} onClick={() => closeInstrument(ticker.symbol)}>
                     <X size={13} aria-hidden="true" />
                   </Button>
                 </div>
@@ -198,11 +210,19 @@ export default function TopBar({
           </div>
         </TooltipProvider>
         <Button variant="outline" size="icon-sm" type="button" className="add-instrument" aria-label="Add instrument" title="Add instrument"
-          aria-haspopup="dialog" onClick={() => setIsInstrumentModalOpen(true)}>
+          aria-haspopup="dialog" disabled={loadingPairs || !canEditShortcuts} onClick={() => setIsInstrumentModalOpen(true)}>
           <Plus aria-hidden="true" />
         </Button>
       </nav>
-      {isInstrumentModalOpen && <PairSearchModal onClose={() => setIsInstrumentModalOpen(false)} onAdd={addPair} addedSymbols={addedSymbols} instruments={availableInstruments} />}
+      {isInstrumentModalOpen && (
+        <PairSearchModal
+          onClose={() => setIsInstrumentModalOpen(false)}
+          onAdd={(pair) => void addPair(pair)}
+          addedSymbols={addedSymbols}
+          instruments={availableInstruments}
+          disabled={loadingPairs || !canEditShortcuts}
+        />
+      )}
     </header>
   );
 }

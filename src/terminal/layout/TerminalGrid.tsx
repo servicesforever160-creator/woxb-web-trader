@@ -117,7 +117,7 @@ export default function TerminalGrid({
   const topbarInstruments = useTopbarInstruments(market.symbols, quotes, accountId);
   const { activeSymbol } = topbarInstruments;
   const displaySymbol = market.symbols.find(({ symbol }) => symbol === activeSymbol)?.displaySymbol ?? activeSymbol;
-  const alerts = usePriceAlerts(accountId, quotes, activeSymbol, displaySymbol);
+  const alerts = usePriceAlerts(accountId, quotes, activeSymbol, market.symbols, subscribeToTrades);
   const settings = useTerminalSettings(accountId, alerts.notice, subscribeToTrades);
   const details = accountUpdate ? applyAccountUpdate(accountDetails, accountUpdate) : accountDetails;
 
@@ -224,6 +224,7 @@ export default function TerminalGrid({
           accountDetails={details}
           previews={previews}
           quotes={quotes}
+          marketLoading={market.loading}
           floating={accountUpdate?.floating_pnl}
           privacy={privacy}
           onDownloadLog={livePositions.ready && !livePositions.error
@@ -287,7 +288,11 @@ export default function TerminalGrid({
                   market={market}
                   quotes={quotes}
                   activeSymbol={activeSymbol}
-                  onSelect={(symbol) => { topbarInstruments.setActiveSymbol(symbol); setMobileMarket(false); }}
+                  onSelect={(symbol) => {
+                    void topbarInstruments.setActiveSymbol(symbol).then((selected) => {
+                      if (selected) setMobileMarket(false);
+                    });
+                  }}
                 />
               ) : activeTab === "calendar" ? (
                 marketVisible && <EconomicCalendar theme={theme} onClose={hideMarket} />

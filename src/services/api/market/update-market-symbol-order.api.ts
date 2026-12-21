@@ -10,9 +10,10 @@ export interface UpdateMarketSymbolOrderPayload {
   symbols: MarketSymbolOrder[];
 }
 
-export function updateMarketSymbolOrder(payload: UpdateMarketSymbolOrderPayload) {
+export function updateMarketSymbolOrder(payload: UpdateMarketSymbolOrderPayload, signal?: AbortSignal) {
   return terminalRequest<MarketSymbolOrder[]>(
     (config) => patch(ENDPOINTS.SYMBOLS.MARKET_ORDER, payload, config),
     "Unable to update market symbol order.",
+    signal,
   );
 }

@@ -40,31 +40,21 @@ export default function MarketWatch({
   const columns = useQuoteColumns(currency);
   const profits = useMemo(() => symbolProfits(positions, quotes, currency), [positions, quotes, currency]);
   const today = new Date().toISOString().slice(0, 10);
-  const [rowOrder, setRowOrder] = useState<string[]>([]);
-  const { symbols, favorites, loading, marketError, favoritesError, pendingFavorite, retry, toggleFavorite } = market;
+  const {
+    symbols, favorites, loading, marketError, favoritesError, pendingFavorite, retry, toggleFavorite,
+    orderOverrides, saveOrder, savingOrder,
+  } = market;
 
   const query = search.trim().replaceAll("/", "").toUpperCase();
   const rows = useMemo(() => symbols.map((symbol) => ({
     id: `${symbol.category}:${symbol.accountSymbol}`,
     group: instrumentGroup(symbol),
     symbol,
-  })), [symbols]);
-  const orderedRows = useMemo(() => {
-    const ranks = new Map(rowOrder.map((id, index) => [id, index]));
-    return [...rows].sort((first, second) =>
-      (ranks.get(first.id) ?? ranks.size) - (ranks.get(second.id) ?? ranks.size),
-    );
-  }, [rowOrder, rows]);
-  const moveRow = useCallback((from: string, to: string) => {
-    const order = orderedRows.map(({ id }) => id);
-    const source = order.indexOf(from);
-    const destination = order.indexOf(to);
-    if (source === -1 || destination === -1 || source === destination) return;
-
-    order.splice(source, 1);
-    order.splice(destination, 0, from);
-    setRowOrder(order);
-  }, [orderedRows]);
+    order: orderOverrides.get(symbol.symbolId) ?? symbol.order,
+  })), [symbols, orderOverrides]);
+  const orderedRows = useMemo(() => [...rows].sort((first, second) =>
+    (first.order ?? Number.MAX_SAFE_INTEGER) - (second.order ?? Number.MAX_SAFE_INTEGER),
+  ), [rows]);
 
   const ranked = category === "Most traded" || category === "Top movers";
   const localRanking = ranked && !rows.some(row => row.group === category);
@@ -96,6 +86,25 @@ export default function MarketWatch({
   if (localRanking) visibleRows.sort((a, b) =>
     (scores.get(b.symbol.baseSymbol) ?? 0) - (scores.get(a.symbol.baseSymbol) ?? 0));
   const error = marketError || (category === "Favorites" ? favoritesError : "");
+
+  const moveRow = useCallback((from: string, to: string) => {
+    if (savingOrder || localRanking) return;
+
+    const order = [...orderedRows];
+    const source = order.findIndex(({ id }) => id === from);
+    const destination = order.findIndex(({ id }) => id === to);
+    if (source === -1 || destination === -1 || source === destination) return;
+
+    const [moved] = order.splice(source, 1);
+    order.splice(destination, 0, moved);
+
+    // Saved positions sort before unset positions. Keep the unordered tail untouched.
+    const lastSaved = order.findLastIndex((row) => row.order != null);
+    const updates = order.slice(0, Math.max(destination, lastSaved) + 1).flatMap((row, position) =>
+      row.order === position ? [] : [{ symbol_id: row.symbol.symbolId, order: position }],
+    );
+    void saveOrder(updates);
+  }, [localRanking, orderedRows, saveOrder, savingOrder]);
 
   return (
     <div className="market-watch-panel">
@@ -165,7 +174,8 @@ export default function MarketWatch({
                     favoriteDisabled={!favorites || pendingFavorite !== undefined}
                     onSelect={() => onSelect(symbol.symbol)}
                     onToggleFavorite={() => void toggleFavorite(symbol)}
-                    onMove={moveRow}
+                    onMove={localRanking ? undefined : moveRow}
+                    reorderDisabled={savingOrder}
                   />
                 ))}
               </tbody>

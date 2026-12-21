@@ -1,3 +1,5 @@
+import type { PriceAlertSide } from "../price-alerts/price-alerts.types";
+
 export type TradeSide = "Buy" | "Sell";
 
 type StopLoss =
@@ -82,11 +84,24 @@ export type Trade = {
 
 export type TradeSocketEvent =
   | { type: "open" | "update" | "close"; trade: Trade }
+  | { type: "price-alert"; alert: PriceAlertSocketPayload }
   | { type: "pending"; order: PendingTradeOrder }
   | { type: "execution"; payload: unknown }
   | { type: "reconnect" };
 
 export type SubscribeToTradeEvents = (listener: (event: TradeSocketEvent) => void) => () => void;
+
+export type PriceAlertSocketPayload = {
+  type: "price";
+  reason: "price_alert";
+  alert_id: string;
+  trigger_id: string;
+  symbol: string;
+  price_side: PriceAlertSide;
+  target_price: string;
+  price: string;
+  triggered_at: string;
+};
 
 export type PendingTradeOrder = {
   id: string;

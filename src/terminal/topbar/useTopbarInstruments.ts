@@ -1,9 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
+import { addShortcutSymbols } from "@/src/services/api/shortcut-symbols/add-shortcut-symbols.api";
+import { getShortcutSymbols } from "@/src/services/api/shortcut-symbols/get-shortcut-symbols.api";
+import { removeShortcutSymbols } from "@/src/services/api/shortcut-symbols/remove-shortcut-symbols.api";
 import type { MarketQuotes } from "@/src/types/market";
 import { DEFAULT_TOPBAR_SYMBOLS, INSTRUMENTS } from "./instruments.data";
 import type { Instrument } from "./instruments.data";
 import { formatQuotePrice } from "../market-watch/quotePreview";
+import { getBaseSymbol, getQuoteSymbol } from "../market-watch/symbols.data";
 import type { MarketSymbol } from "../market-watch/symbols.data";
 
 const getInstrument = (symbol: string) => INSTRUMENTS.find((instrument) => instrument.symbol === symbol);
@@ -15,18 +19,28 @@ export function useTopbarInstruments(
 ) {
   const [isInstrumentModalOpen, setIsInstrumentModalOpen] = useState(false);
   const [selectedSymbol, selectSymbol] = useChartPreference(`woxb.chart.symbol:${accountId ?? ""}`, DEFAULT_TOPBAR_SYMBOLS[0]);
-  const [savedTabs, saveTabs] = useChartPreference(
-    `woxb.chart.tabs:${accountId ?? ""}`,
-    JSON.stringify([...new Set([...DEFAULT_TOPBAR_SYMBOLS, selectedSymbol])]),
-  );
-  const symbols = useMemo(() => {
-    try {
-      const list: unknown = JSON.parse(savedTabs);
-      return Array.isArray(list) && list.every(item => typeof item === "string") ? list : DEFAULT_TOPBAR_SYMBOLS;
-    } catch {
-      return DEFAULT_TOPBAR_SYMBOLS;
-    }
-  }, [savedTabs]);
+  const [shortcuts, setShortcuts] = useState<string[]>();
+  const [shortcutsError, setShortcutsError] = useState("");
+  const [savingShortcuts, setSavingShortcuts] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const requestRef = useRef<AbortController | null>(null);
+  const savingRef = useRef(false);
+
+  useEffect(() => {
+    if (!accountId) return;
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const { signal } = controller;
+
+    void getShortcutSymbols(signal).then((result) => {
+      if (signal.aborted) return;
+      if (result.success) setShortcuts(result.data);
+      else setShortcutsError(result.message);
+    });
+
+    return () => controller.abort();
+  }, [accountId, loadAttempt]);
 
   const availableInstruments = useMemo(() => {
     const available = new Map<string, Instrument>();
@@ -47,32 +61,50 @@ export function useTopbarInstruments(
     return available;
   }, [marketSymbols, quotes]);
 
-  const instruments = symbols.flatMap((symbol) => {
-    const instrument = availableInstruments.get(symbol);
+  const instruments = (shortcuts ?? []).flatMap((symbol) => {
+    const instrument = availableInstruments.get(getQuoteSymbol(symbol));
     return instrument ? [instrument] : [];
   });
-  // An empty saved list means the user explicitly closed the last chart.
-  if (symbols.length && !instruments.length) {
-    const first = availableInstruments.values().next().value;
-    if (first) instruments.push(first);
-  }
   const addedSymbols = instruments.map(instrument => instrument.symbol);
   const activeSymbol = addedSymbols.includes(selectedSymbol)
     ? selectedSymbol
     : addedSymbols[0] ?? "";
 
-  const setActiveSymbol = (symbol: string) => {
-    if (!addedSymbols.includes(symbol)) saveTabs(JSON.stringify([...addedSymbols, symbol]));
-    selectSymbol(symbol);
+  const retryShortcuts = () => {
+    setShortcutsError("");
+    setLoadAttempt((current) => current + 1);
   };
 
-  const closeInstrument = (symbol: string) => {
-    const index = addedSymbols.indexOf(symbol);
-    if (index < 0) return;
-    const remaining = addedSymbols.filter(item => item !== symbol);
-    saveTabs(JSON.stringify(remaining));
-    if (symbol === activeSymbol) selectSymbol(remaining[index] ?? remaining[index - 1] ?? "");
-  };
+  async function updateShortcuts(symbol: string, write: typeof addShortcutSymbols) {
+    const signal = requestRef.current?.signal;
+    if (!shortcuts || savingRef.current || !signal || signal.aborted) return false;
+
+    savingRef.current = true;
+    setSavingShortcuts(true);
+
+    try {
+      const result = await write([getBaseSymbol(symbol)], signal);
+      if (signal.aborted || !result.success) return false;
+
+      setShortcuts(result.data);
+      return true;
+    } finally {
+      savingRef.current = false;
+      if (!signal.aborted) setSavingShortcuts(false);
+    }
+  }
+
+  async function setActiveSymbol(symbol: string) {
+    if (!availableInstruments.has(symbol)) return false;
+    if (!addedSymbols.includes(symbol) && !await updateShortcuts(symbol, addShortcutSymbols)) return false;
+
+    selectSymbol(symbol);
+    return true;
+  }
+
+  function closeInstrument(symbol: string) {
+    if (addedSymbols.includes(symbol)) void updateShortcuts(symbol, removeShortcutSymbols);
+  }
 
   return {
     instruments,
@@ -83,5 +115,10 @@ export function useTopbarInstruments(
     setActiveSymbol,
     closeInstrument,
     addedSymbols,
+    shortcutsLoading: Boolean(accountId && !shortcuts && !shortcutsError),
+    shortcutsError,
+    retryShortcuts,
+    canEditShortcuts: Boolean(shortcuts && !savingShortcuts),
+    savingShortcuts,
   };
 }

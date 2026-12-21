@@ -24,7 +24,8 @@ type SymbolRowProps = {
   onToggleFavorite: () => void;
   rowId: string;
   rowIndex: number;
-  onMove: (from: string, to: string) => void;
+  onMove?: (from: string, to: string) => void;
+  reorderDisabled: boolean;
 };
 
 const MARKET_SYMBOL_ROW = "market-symbol-row";
@@ -62,6 +63,7 @@ export default function SymbolRow({
   rowId,
   rowIndex,
   onMove,
+  reorderDisabled,
 }: SymbolRowProps) {
   const favoriteLabel = favorite ? "Remove from favorites" : "Add to favorites";
   const bid = quote?.bid?.price;
@@ -74,18 +76,19 @@ export default function SymbolRow({
   const [{ isDragging }, drag, dragPreview] = useDrag(() => ({
     type: MARKET_SYMBOL_ROW,
     item: { id: rowId, index: rowIndex },
+    canDrag: Boolean(onMove) && !reorderDisabled,
     collect: (monitor) => ({ isDragging: monitor.isDragging() }),
-  }), [rowId, rowIndex]);
+  }), [rowId, rowIndex, onMove, reorderDisabled]);
   const [{ dropPosition }, drop] = useDrop<DraggedRow, void, { dropPosition?: "before" | "after" }>(() => ({
     accept: MARKET_SYMBOL_ROW,
-    canDrop: ({ id }) => id !== rowId,
-    drop: ({ id }) => onMove(id, rowId),
+    canDrop: ({ id }) => Boolean(onMove) && !reorderDisabled && id !== rowId,
+    drop: ({ id }) => onMove?.(id, rowId),
     collect: (monitor) => ({
       dropPosition: monitor.isOver() && monitor.canDrop()
         ? (monitor.getItem().index < rowIndex ? "after" : "before")
         : undefined,
     }),
-  }), [rowId, rowIndex, onMove]);
+  }), [rowId, rowIndex, onMove, reorderDisabled]);
   const connectRow = useCallback((element: HTMLTableRowElement | null) => {
     drop(element);
     dragPreview(element);
@@ -107,13 +110,15 @@ export default function SymbolRow({
     >
       <TableCell data-column="symbol">
         <div className="symbol-info flex items-center gap-1">
-          <span
-            ref={connectGrip}
-            className="quote-row-grip"
-            title={`Drag to reorder ${displaySymbol}`}
-          >
-            <GripVertical size={14} aria-hidden="true" />
-          </span>
+          {onMove && (
+            <span
+              ref={connectGrip}
+              className="quote-row-grip"
+              title={`Drag to reorder ${displaySymbol}`}
+            >
+              <GripVertical size={14} aria-hidden="true" />
+            </span>
+          )}
           <InstrumentIcon symbol={displaySymbol} tab />
           <Button
             variant="unstyled"
