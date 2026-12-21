@@ -129,6 +129,25 @@
   .terminal[data-density] .order-panel { bottom: var(--footer-height); box-shadow: -6px 6px 22px #101d3026; }
   .bottom-bar-panel .connection span { display: none; }
 }
+.terminal[data-density] .order-panel[data-floating=true] {
+  --order-top: 68px;
+  position: fixed;
+  grid-area: auto;
+  inset: var(--order-top) min(5.5vw, 88px) auto auto;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  width: min(300px, 100vw - 16px);
+  max-height: calc(100dvh - var(--order-top) - 12px);
+  box-shadow: 0 6px 24px #101d3026, 0 2px 6px #101d3014;
+}
+@media (width < 790px) {
+  .terminal[data-density] .order-panel[data-floating=true] {
+    --order-top: 88px;
+    right: 8px;
+  }
+}
 @media (max-width: 700px) {
   .terminal[data-density] { --rail-width: 40px; --panel-radius: 10px; --gap: 4px; }
   .terminal .settings-nav-icon { width: 30px; height: 30px; }

@@ -34,7 +34,9 @@ export function attachCandleCountdown(
       price = bar.close;
       // Two spaces approximate one digit in the chart font. Center MM:SS under the price.
       padding = " ".repeat(Math.max(0, series.priceFormatter().format(price).length - 5));
-      if (type !== "line") color = bar.close >= bar.open ? CANDLE_COLORS.upColor : CANDLE_COLORS.downColor;
+      if (!["line", "markers", "step", "area"].includes(type)) {
+        color = bar.close >= bar.open ? CANDLE_COLORS.upColor : CANDLE_COLORS.downColor;
+      }
     }
     tick();
   }

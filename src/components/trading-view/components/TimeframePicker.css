@@ -1,0 +1,29 @@
+.timeframe-list :is(button, summary) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 12px;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.timeframe-list > button {
+  min-height: 46px;
+  padding-inline: 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+.timeframe-list details { border-top: 1px solid var(--border); padding-bottom: 5px; }
+.timeframe-list summary {
+  justify-content: space-between;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  user-select: none;
+}
+.timeframe-list summary::-webkit-details-marker { display: none; }
+.timeframe-list details:not([open]) svg { transform: rotate(180deg); }
+.timeframe-list button:disabled { color: var(--muted-foreground); cursor: not-allowed; }
+.timeframe-list :is(summary:hover, button:enabled:hover, button[aria-pressed=true]) { background: var(--muted); }
+.timeframe-list :is(button, summary):focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

@@ -131,7 +131,7 @@ export function layoutProjection(
   } else if (tool === "Fixed Range Volume Profile") {
     const format = series.options().priceFormat;
     const profile = volumeProfile(candles.range(first, last), style.profileRows ?? 24,
-      format.type === "price" ? format.minMove : 1e-8);
+      format.type === "price" || format.type === "custom" ? format.minMove : 1e-8);
     if (!profile) {
       line(a, b, color, 1, dashed);
       badge(mx, my - 16, "No volume data");

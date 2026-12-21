@@ -65,6 +65,19 @@ export default function TerminalGrid({
   const panelSizes = useRef({ sidebarWidth: defaultSidebarWidth, positions: defaultPositions });
   // Drawers should never cover the chart automatically on small screens.
   const [orderHidden, setOrderHidden] = useState(() => window.matchMedia("(max-width: 940px)").matches);
+  const [chartView, setChartView] = useState<"normal" | "expanded" | "expanded-order">("normal");
+  const expanded = chartView !== "normal";
+  const floatingOrder = chartView === "expanded-order";
+  useEffect(() => {
+    if (!expanded) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
+      setChartView(floatingOrder ? "expanded" : "normal");
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [expanded, floatingOrder]);
+
   const [mobileMarket, setMobileMarket] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 700px)").matches);
   const marketVisible = isMobile ? mobileMarket : !marketCollapsed;
@@ -167,6 +180,10 @@ export default function TerminalGrid({
 
   function showOrderPanel(side?: TradeSide) {
     if (side && !trades.activeSubmission) order.selectSide(side);
+    if (expanded) {
+      setChartView("expanded-order");
+      return;
+    }
     setMobileMarket(false);
     setOrderHidden(false);
   }
@@ -186,6 +203,7 @@ export default function TerminalGrid({
     isTradeSocketConnected,
   });
 
+  const workspaceControls = { ...workspace, accountId, captureLayout, applyLayout };
   const currency = details.find(detail => detail.label === "Currency")?.value;
   const displayedBalance = details.find(detail => detail.label === "Balance")?.value;
   const estimateAccount = {
@@ -197,7 +215,7 @@ export default function TerminalGrid({
 
   return (
     <SettingsContext.Provider value={settings}>
-    <div ref={terminal} className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={mobileMarket}
+    <div ref={terminal} className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={marketVisible && !workspace.focus && !expanded}
       data-tabs={workspace.tabs} data-status={workspace.status}
       data-palette={preference} data-focus={workspace.focus} data-density={workspace.density} data-dock={workspace.dock}
       data-editor-open={!workspace.focus && marketVisible && (activeTab === "scripts" || activeTab === "settings")}>
@@ -207,7 +225,6 @@ export default function TerminalGrid({
           previews={previews}
           quotes={quotes}
           floating={accountUpdate?.floating_pnl}
-          workspace={{ ...workspace, accountId, captureLayout, applyLayout }}
           privacy={privacy}
           onDownloadLog={livePositions.ready && !livePositions.error
             ? () => downloadTradingLog(livePositions.positions, livePositions.closed)
@@ -302,15 +319,18 @@ export default function TerminalGrid({
                   <Card size="panel" className="chart-panel-content">
                     {activeSymbol ? (
                       <ChartArea
-                        chartDisplay={workspace.chartDisplay}
-                        onCountdown={countdown => workspace.setChartDisplay(current => ({ ...current, countdown }))}
+                        workspace={workspaceControls}
+                        onAddInstrument={() => topbarInstruments.setIsInstrumentModalOpen(true)}
                         onChartHistory={onChartHistory}
                         key={activeSymbol}
                         accountId={accountId}
                         symbol={activeSymbol}
                         displaySymbol={displaySymbol}
                         order={accountId && order.side && !trades.activeSubmission ? order : undefined}
-                        orderShortcut={orderHidden ? { quote: quotes[activeSymbol], onShow: showOrderPanel } : undefined}
+                        orderHidden={orderHidden}
+                        expanded={expanded}
+                        setExpanded={value => setChartView(value ? "expanded" : "normal")}
+                        onShowOrder={showOrderPanel}
                         theme={theme}
                         positions={livePositions.positions}
                         quotes={quotes}
@@ -354,7 +374,7 @@ export default function TerminalGrid({
       </div>
       </ScriptWorkspace>
       </ChartAlertsContext.Provider>
-      <Card size="panel" className="order-panel">
+      <Card size="panel" className="order-panel" data-floating={floatingOrder} hidden={expanded && !floatingOrder}>
         <OrderPanel
           key={accountId}
           accountId={accountId}
@@ -365,7 +385,7 @@ export default function TerminalGrid({
           leverage={details.find(({ label }) => label === "Leverage")?.value}
           hideBalance={privacy.hideBalance !== false}
           busy={trades.busy}
-          onHide={() => setOrderHidden(true)}
+          onHide={() => floatingOrder ? setChartView("expanded") : setOrderHidden(true)}
           onOpen={trades.open}
           activeSubmission={trades.activeSubmission}
           pendingCount={trades.pendingCount}

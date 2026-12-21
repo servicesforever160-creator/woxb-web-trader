@@ -9,9 +9,24 @@ export const TIMEFRAMES = {
 };
 
 export const CHART_TYPES = {
-  candles: "Candlesticks",
-  bars: "OHLC bars",
+  bars: "Bars",
+  candles: "Candles",
+  hollow: "Hollow candles",
+  volume: "Volume candles",
+  hlcBars: "HLC bars",
   line: "Line",
+  markers: "Line with markers",
+  step: "Step line",
+  area: "Area",
+  hlcArea: "HLC area",
+  baseline: "Baseline",
+  columns: "Columns",
+  highLow: "High-low",
+  heikinAshi: "Heikin Ashi",
+  renko: "Renko",
+  lineBreak: "Line break",
+  kagi: "Kagi",
+  pointFigure: "Point & figure",
 } as const;
 
 export const DEFAULT_CHART_SETTINGS: ChartSettings = {
@@ -21,10 +36,12 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
 
 export const LINE_COLOR = "#2962ff";
 
+const BULLISH_COLOR = "#089981";
+
 export const CANDLE_COLORS = {
-  upColor: "#0789f9",
+  upColor: BULLISH_COLOR,
   downColor: "#ef4848",
   borderVisible: false,
-  wickUpColor: "#0789f9",
+  wickUpColor: BULLISH_COLOR,
   wickDownColor: "#ef4848",
 };

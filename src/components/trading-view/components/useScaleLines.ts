@@ -6,16 +6,19 @@ import { previousDayClose, visiblePrices, type ScaleOptions } from "../utils/pri
 type Series = ISeriesApi<"Candlestick">;
 
 export function useScaleLines(chartRef: RefObject<IChartApi | null>, seriesRef: RefObject<Series | null>,
-  options: ScaleOptions, candles: ChartCandle[], bid: number | undefined, ask: number | undefined, askSource: boolean, theme: string) {
+  options: ScaleOptions, candles: ChartCandle[], bid: number | undefined, ask: number | undefined, askSource: boolean, theme: string,
+  showMarketBid: boolean, marketCandles: ChartCandle[]) {
   const { extremesLines, extremesLabels, averageLine, averageLabel, previousLine, previousLabel, bidAskLines, bidAskLabels } = options;
-  const previous = previousLine || previousLabel ? previousDayClose(candles) : undefined;
+  const previous = previousLine || previousLabel ? previousDayClose(marketCandles) : undefined;
+  const bidLine = bidAskLines || (showMarketBid && options.lastLine);
+  const bidLabel = bidAskLabels || (showMarketBid && options.lastLabel);
 
   useEffect(() => {
     const series = seriesRef.current;
     if (!series) return;
     const isCurrent = () => seriesRef.current === series;
     const lines = [
-      { price: bid, title: "Bid", color: "#e74556", showLine: bidAskLines, label: bidAskLabels },
+      { price: bid, title: "Bid", color: "#e74556", showLine: bidLine, label: bidLabel },
       { price: ask, title: "Ask", color: "#0789f9", showLine: bidAskLines || askSource, label: bidAskLabels || askSource },
       { price: previous, title: "Prev", color: "#7c76ac", showLine: previousLine, label: previousLabel },
     ].flatMap(({ price, color, title, showLine, label }) => {
@@ -26,7 +29,7 @@ export function useScaleLines(chartRef: RefObject<IChartApi | null>, seriesRef: 
     return () => {
       if (isCurrent()) lines.forEach(line => series.removePriceLine(line));
     };
-  }, [seriesRef, previous, previousLine, previousLabel, bidAskLines, bidAskLabels, bid, ask, askSource, theme]);
+  }, [seriesRef, previous, previousLine, previousLabel, bidAskLines, bidAskLabels, bidLine, bidLabel, bid, ask, askSource, theme]);
 
   useEffect(() => {
     const chart = chartRef.current;

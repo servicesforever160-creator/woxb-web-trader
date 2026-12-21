@@ -6,7 +6,7 @@ import type { Theme } from "@/src/terminal/hooks/useTheme";
 import type { Preferences } from "@/src/terminal/settings/preferences";
 import { protectionEstimate } from "@/src/terminal/order-panel/protectionEstimate";
 import { positionMark } from "@/src/terminal/positions/positionMark";
-import { CANDLE_COLORS } from "../constants/chart";
+import { timeCoordinate } from "./priceTimeline";
 
 type TradeLine = {
   tradeId: string;
@@ -27,6 +27,7 @@ export type TradeLineDrag = {
   moved: boolean;
 };
 
+const BUY_COLOR = "#0789f9";
 const lotsFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 });
 
 function getTradeLines(symbol: string, positions: ReadonlyMap<string, Trade>, dark: boolean) {
@@ -37,7 +38,7 @@ function getTradeLines(symbol: string, positions: ReadonlyMap<string, Trade>, da
     if (typeof trade.symbol !== "string" || getBaseSymbol(trade.symbol) !== baseSymbol) continue;
 
     const levels = [
-      { value: trade.open_price, color: trade.type === "Buy" ? "#0789f9" : "#f23645" },
+      { value: trade.open_price, color: trade.type === "Buy" ? BUY_COLOR : "#f23645" },
       { value: trade.stop_loss, color: dark ? "#ffb000" : "#996000", level: "stop_loss" },
       { value: trade.take_profit, color: dark ? "#00a88e" : "#007565", level: "take_profit" },
     ] as const;
@@ -148,11 +149,11 @@ export function createTradeLineLayer(
           context.textBaseline = "middle";
 
           for (const { time, buy } of marks) {
-            const x = chart.timeScale().timeToCoordinate(time);
+            const x = timeCoordinate(chart, time);
             if (x === null || x < 0 || x > mediaSize.width) continue;
             const y = mediaSize.height - 12;
             const direction = buy ? 1 : -1;
-            context.fillStyle = buy ? CANDLE_COLORS.upColor : CANDLE_COLORS.downColor;
+            context.fillStyle = buy ? BUY_COLOR : "#ef4848";
             context.beginPath();
             context.moveTo(x, y - direction * 5);
             context.lineTo(x - 5, y + direction * 4);

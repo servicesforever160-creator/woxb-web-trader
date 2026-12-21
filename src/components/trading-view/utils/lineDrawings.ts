@@ -1,5 +1,6 @@
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import { layoutFibGann } from "./fibGannDrawings";
+import { timeCoordinate } from "./priceTimeline";
 import { layoutShape } from "./shapeDrawings";
 import { layoutPattern } from "./patternDrawings";
 import { defaultDrawingColor, DRAWING_BLUE, isAnnotationTool, isShapeTool, isPitchforkTool, isPatternTool, isFibGannTool, isProjectionTool } from "../constants/chartDrawings";
@@ -96,7 +97,7 @@ export function layoutLineTool(
     } else if (tool === "Regression Trend") {
       const fit = regression.get(drawing.points);
       if (fit) {
-        const [first, last] = drawing.points.map(p => Number(chart.timeScale().timeToCoordinate(p.time)));
+        const [first, last] = drawing.points.map(p => Number(timeCoordinate(chart, p.time)));
         const left = Math.min(first, last);
         const right = Math.max(first, last);
         const span = (style.deviation ?? 2) * fit.deviation;

@@ -1,4 +1,13 @@
 import type { ChartCandle } from "./chart";
+import type { volumeProfile } from "../utils/projectionData";
+
+export type FairValueGap = {
+  from: number;
+  to: number;
+  low: number;
+  high: number;
+  bullish: boolean;
+};
 
 export type IndicatorPlot = {
   title: string;
@@ -6,6 +15,8 @@ export type IndicatorPlot = {
   values: number[];
   kind?: "histogram" | "points";
   colors?: string[];
+  profile?: ReturnType<typeof volumeProfile>;
+  gaps?: FairValueGap[];
 };
 
 export type MacdInputs = {

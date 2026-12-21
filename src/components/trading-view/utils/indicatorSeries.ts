@@ -1,7 +1,9 @@
 import { HistogramSeries, LineSeries, LineStyle } from "lightweight-charts";
 import type { AutoscaleInfo, IChartApi, IPaneApi, ISeriesApi, PriceFormat, Time } from "lightweight-charts";
 import type { ScaleOptions } from "./priceScale";
-import { INDICATORS } from "../constants/indicators";
+import { INDICATORS, type IndicatorId } from "../constants/indicators";
+import { dailyIndicators } from "./indicatorHistory";
+import { createGapLayer } from "./fairValueGap";
 import type { AppliedIndicator } from "@/src/terminal/scripts/ScriptWorkspace";
 import type { ChartCandle, ChartSettings } from "../types/chart";
 import type { IndicatorDefinition, IndicatorPlot } from "../types/indicators";
@@ -11,6 +13,7 @@ type RenderedIndicator = {
   display?: ScaleOptions;
   pane?: IPaneApi<Time>;
   series: ISeriesApi<"Line" | "Histogram">[];
+  profile?: IndicatorPlot["profile"];
 };
 
 function createPlot(
@@ -30,6 +33,8 @@ function createPlot(
   if (plot.kind === "histogram") {
     const histogramOptions = definition.placement === "volume"
       ? { ...options, priceScaleId: "volume", priceFormat: { type: "volume" } as const }
+      : definition === INDICATORS.volume24h
+      ? { ...options, title: "", priceFormat: { type: "volume" as const, precision: 2 } }
       : options;
     const series = pane
       ? pane.addSeries(HistogramSeries, histogramOptions)
@@ -37,6 +42,8 @@ function createPlot(
 
     if (definition.placement === "volume") {
       series.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+    } else if (definition === INDICATORS.volume24h) {
+      series.priceScale().applyOptions({ scaleMargins: { top: 0.15, bottom: 0.025 } });
     }
 
     return series;
@@ -53,10 +60,13 @@ function createPlot(
   return pane ? pane.addSeries(LineSeries, lineOptions) : chart.addSeries(LineSeries, lineOptions);
 }
 
-export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat) {
+export function createIndicatorSeries(chart: IChartApi, primary: ISeriesApi<"Candlestick">) {
+  const priceFormat = primary.options().priceFormat;
+  const updateGaps = createGapLayer(chart, primary);
   const active = new Map<string, RenderedIndicator>();
 
-  return (candles: ChartCandle[], settings: ChartSettings, scripts: AppliedIndicator[], display: ScaleOptions) => {
+  return (candles: ChartCandle[], settings: ChartSettings, scripts: AppliedIndicator[], display: ScaleOptions,
+    hourly: ChartCandle[] = [], volume24h?: IndicatorPlot) => {
     const visible = new Map<string, { definition: IndicatorDefinition; period: number }>();
     for (const id of settings.indicators) {
       if (settings.hiddenIndicators?.includes(id)) continue;
@@ -74,13 +84,23 @@ export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat
       active.delete(id);
     }
 
+    let gaps: IndicatorPlot["gaps"];
     for (const [id, { definition, period }] of visible) {
-      const plots = definition.calculate(candles, period, id === "macd" ? settings.macdInputs : undefined);
+      const input = dailyIndicators.has(id as IndicatorId) && candles.length && hourly.length
+        ? [...hourly.filter(b => b.time < candles[0].time), ...candles] : candles;
+      const offset = input.length - candles.length;
+      const plots = id === "volume24h" && volume24h ? [volume24h]
+        : definition.calculate(input, period, id === "macd" ? settings.macdInputs : undefined);
+      // Zones share the candle coordinates and must not create lines or extra price labels.
+      if (plots[0]?.gaps) {
+        gaps = plots[0].gaps;
+        continue;
+      }
       let indicator = active.get(id);
 
       if (!indicator) {
         const pane = definition.placement === "pane" ? chart.addPane(true) : undefined;
-        pane?.setStretchFactor(0.32);
+        pane?.setStretchFactor(id === "volume24h" ? primary.getPane().getStretchFactor() * 0.8 : 0.32);
         const series = plots.map((plot) => createPlot(chart, definition, plot, priceFormat, pane));
         const firstSeries = series[0];
 
@@ -95,13 +115,43 @@ export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat
         }
 
         indicator = { pane, series, definition };
+        if ("profile" in plots[0]) {
+          const state = indicator;
+          firstSeries.attachPrimitive({
+            paneViews: () => [{
+              zOrder: () => "bottom",
+              renderer: () => ({
+                draw(target) {
+                  const data = state.profile;
+                  if (!data) return;
+                  target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+                    const unit = Math.min(180, mediaSize.width * 0.22) / data.max;
+                    data.bins.forEach(({ low, up, down }, i) => {
+                      const y = firstSeries.priceToCoordinate(low);
+                      const end = firstSeries.priceToCoordinate(low + data.size);
+                      if (y === null || end === null) return;
+                      const height = Math.max(1, Math.abs(end - y) - 1);
+                      const start = mediaSize.width - (up + down) * unit;
+                      context.globalAlpha = i >= data.lo && i <= data.hi ? 0.42 : 0.18;
+                      context.fillStyle = "#2962ff";
+                      context.fillRect(start, Math.min(y, end), up * unit, height);
+                      context.fillStyle = "#f59e0b";
+                      context.fillRect(start + up * unit, Math.min(y, end), down * unit, height);
+                    });
+                  });
+                },
+              }),
+            }],
+          });
+        }
         active.set(id, indicator);
       }
 
+      indicator.profile = plots[0]?.profile;
       if (indicator.display !== display) {
         indicator.display = display;
         indicator.series.forEach((series, index) => series.applyOptions({
-          title: display.indicatorLabels ? plots[index].title : "",
+          title: display.indicatorLabels && id !== "volume24h" ? plots[index].title : "",
           lastValueVisible: display.indicatorLabels,
           priceLineVisible: display.indicatorLines,
           autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => display.priceOnly && definition.placement === "price" ? null : original(),
@@ -109,13 +159,15 @@ export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat
       }
       plots.forEach(({ values, colors }, index) => {
         indicator.series[index].setData(candles.map(({ time }, barIndex) => {
-          const value = values[barIndex];
+          const value = values[barIndex + offset];
           if (!Number.isFinite(value)) return { time };
 
-          const color = colors?.[barIndex];
+          const color = colors?.[barIndex + offset];
           return color ? { time, value, color } : { time, value };
         }));
       });
     }
+    updateGaps(gaps ?? []);
+    return active.get("volume24h")?.pane;
   };
 }

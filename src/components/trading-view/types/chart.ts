@@ -18,4 +18,4 @@ export type ChartHistory = { candles: Candle[] } | { error: string };
 
 export type ChartCandle = CandlestickData<UTCTimestamp> & { volume: number };
 
-export type LiveCandle = Candle & { lastTick: number };
+export type LiveCandle = Candle & { lastTick: number; tickCount: number };

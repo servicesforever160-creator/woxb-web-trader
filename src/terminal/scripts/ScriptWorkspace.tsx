@@ -29,6 +29,22 @@ function load(key: string): Library {
 
 function useLibrary(key: string, symbol: string, showPanel: () => void) {
   const [{ files, charts }, setLibrary] = useState(() => load(key));
+  const favoriteKey = key + ":favorites";
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(favoriteKey) ?? "[]");
+      return Array.isArray(saved) ? saved.filter(id => typeof id === "string") : [];
+    } catch { return []; }
+  });
+  function toggleFavorite(id: string) {
+    const next = favorites.includes(id) ? favorites.filter(item => item !== id) : [...favorites, id];
+    setFavorites(next);
+    try {
+      localStorage.setItem(favoriteKey, JSON.stringify(next));
+    } catch {
+      // The current session can still use favorites when storage is disabled.
+    }
+  }
   const [storageError, setStorageError] = useState(false);
   const current = files[0];
   const applied = useMemo(() => charts.flatMap(item => {
@@ -73,7 +89,7 @@ function useLibrary(key: string, symbol: string, showPanel: () => void) {
   }
 
   return {
-    current, files, applied, open, symbol, apply, remove, storageError, select,
+    current, files, applied, open, symbol, apply, remove, storageError, select, favorites, toggleFavorite,
     create: (code?: string, name?: string) => select(newFile(code, name)),
     save: (name: string) => select({ ...current, name, saved: current.code }),
     edit: (code: string) => select({ ...current, code }),

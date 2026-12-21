@@ -44,7 +44,7 @@ export function anchoredVwap(bars: ChartCandle[]) {
 
 // Only OHLCV is available. Distribute each candle's volume by price overlap,
 // using candle direction as the estimate of up/down volume.
-export function volumeProfile(bars: ChartCandle[], rows: number, tick: number) {
+export function volumeProfile(bars: ChartCandle[], rows: number, tick: number, countVisits = false) {
   if (!bars.length) return null;
   let low = Infinity;
   let high = -Infinity;
@@ -57,13 +57,14 @@ export function volumeProfile(bars: ChartCandle[], rows: number, tick: number) {
   const bins = Array.from({ length: count }, (_, i) => ({ low: low + i * size, up: 0, down: 0 }));
   const row = (price: number) => Math.max(0, Math.min(count - 1, Math.floor((price - low) / size)));
   for (const bar of bars) {
-    if (!(bar.volume > 0)) continue;
+    if (!countVisits && !(bar.volume > 0)) continue;
     const span = bar.high - bar.low;
     const side = bar.close >= bar.open ? "up" : "down";
     for (let i = row(bar.low); i <= row(bar.high); i++) {
       const bin = bins[i];
       const overlap = Math.min(bin.low + size, bar.high) - Math.max(bin.low, bar.low);
-      bin[side] += span > 0 ? bar.volume * Math.max(0, overlap) / span : bar.volume;
+      if (countVisits) bin[side] += Number(span === 0 || overlap > 0);
+      else bin[side] += span > 0 ? bar.volume * Math.max(0, overlap) / span : bar.volume;
     }
   }
   const totals = bins.map(bin => bin.up + bin.down);

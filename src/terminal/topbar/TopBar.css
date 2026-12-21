@@ -143,10 +143,6 @@
   background: var(--terminal-muted);
   border-color: var(--terminal-divider);
 }
-.terminal .topbar-actions .workspace-trigger[data-active=true] {
-  background: var(--accent);
-  color: var(--gold-ink);
-}
 .apps-menu {
   width: min(280px, calc(100vw - 16px));
   max-height: var(--available-height);

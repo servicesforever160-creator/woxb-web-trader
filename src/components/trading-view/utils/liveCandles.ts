@@ -1,7 +1,7 @@
 import type { Candle, MarketTick } from "@/src/types/market";
 import type { LiveCandle } from "../types/chart";
 
-export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, intervalSeconds: number): LiveCandle[] {
+export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, intervalSeconds: number, retain = 100): LiveCandle[] {
   const { price, timestamp } = tick;
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || !Number.isFinite(price)) {
     console.log("[Market chart] Skipped tick with invalid price or timestamp", tick);
@@ -42,27 +42,33 @@ export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, interva
       high: Math.max(latest.high, price),
       low: Math.min(latest.low, price),
       close: timestamp >= latest.lastTick ? price : latest.close,
+      tickCount: latest.tickCount + 1,
       lastTick: Math.max(timestamp, latest.lastTick),
     }];
   }
 
   console.log("[Market chart] Opening live candle", { candleDate, price });
 
-  return [...candles.slice(-99), {
+  // Hiding the indicator must not discard the history already on screen.
+  const capacity = Math.max(100, retain, candles.length);
+  return [...candles.slice(1 - capacity), {
     date: candleDate,
     open: price,
     high: price,
     low: price,
     close: price,
     volume: 0,
+    tickCount: 1,
     lastTick: timestamp,
   }];
 }
 
-export function mergeLiveCandles(history: Candle[], live: LiveCandle[]): Candle[] {
+export type MarketCandle = Candle & { tickCount?: number };
+
+export function mergeLiveCandles(history: Candle[], live: LiveCandle[]): MarketCandle[] {
   if (!live.length) return history;
 
-  const candles = [...history];
+  const candles: MarketCandle[] = [...history];
 
   for (const candle of live) {
     const latest = candles.at(-1);
@@ -82,6 +88,7 @@ export function mergeLiveCandles(history: Candle[], live: LiveCandle[]): Candle[
         high: Math.max(latest.high, candle.high),
         low: Math.min(latest.low, candle.low),
         close: candle.close,
+        tickCount: candle.tickCount,
       };
     } else if (time > latestTime) {
       console.log("[Market chart] Appended live candle", mergeCheck);

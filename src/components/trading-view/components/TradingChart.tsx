@@ -2,11 +2,13 @@ import { Button } from "@/src/components/ui/button";
 import { useImperativeHandle, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { PointerEvent, ReactNode, Ref } from "react";
 import { CandlestickSeries, createChart, CrosshairMode, MismatchDirection } from "lightweight-charts";
-import type { CandlestickData, IChartApi, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
+import type { CandlestickData, IChartApi, IPaneApi, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
 import type { Trade, ChangeProtection } from "@/src/services/api/trade/trade.types";
 import type { EstimateAccount } from "@/src/terminal/order-panel/protectionEstimate";
 import ModifyPosition, { type PositionEdit } from "@/src/terminal/order-panel/ModifyPosition";
-import type { Candle, MarketQuotes } from "@/src/types/market";
+import type { MarketQuotes } from "@/src/types/market";
+import type { MarketCandle } from "../utils/liveCandles";
+import { useVolume24h } from "./useVolume24h";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import OrderPreview from "./OrderPreview";
@@ -23,6 +25,12 @@ import PriceActions from "./PriceActions";
 import { usePriceScale } from "./usePriceScale";
 import { useScaleLines } from "./useScaleLines";
 import ChartToolbar from "./ChartToolbar";
+import ChartHeader from "./ChartHeader";
+import { renkoBricks } from "../utils/renko";
+import {
+  ATR_PERIOD, LINE_BREAK_COUNT, PNF_REVERSAL, atrBoxSize, kagi, lineBreak, pointFigure, priceChartType, reversalAtr,
+} from "../utils/pricePatterns";
+import { setPriceTimeline } from "../utils/priceTimeline";
 import type { CursorMode } from "./CursorMenu";
 import { useCursorGestures } from "./useCursorGestures";
 import { Textarea } from "@/src/components/ui/textarea";
@@ -32,6 +40,8 @@ import AnnotationDialog from "./AnnotationDialog";
 import LineToolEditor from "./LineToolEditor";
 import { CANDLE_COLORS } from "../constants/chart";
 import { INDICATORS } from "../constants/indicators";
+import { historyNeeded } from "../utils/indicatorHistory";
+import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { DRAWING_POINTS, isAnnotationTool, isFreehand, isShapeTool, isOpenEnded, isCycleTool, isPatternTool, isEditorTool, isPositionTool, isProjectionTool } from "../constants/chartDrawings";
 import type { ChartCandle, ChartSettings } from "../types/chart";
 import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
@@ -51,9 +61,26 @@ function isCandlestick(bar: { time: Time }): bar is CandlestickData {
   return "open" in bar;
 }
 
-export type ChartHandle = { download: () => void };
+function chartPrecision(symbol: string) {
+  return symbol.endsWith("/JPY") ? 3 : symbol.startsWith("BTC/") || symbol.startsWith("XAU/") ? 2 : 5;
+}
+
+type PriceChart = ReturnType<typeof priceChartType>;
+
+function initialRange(count: number, width: number, style: PriceChart) {
+  if (!style) return { from: Math.max(0, count - 100), to: count + 4 };
+  const spacing = { kagi: 11.5, renko: 8, lineBreak: 6, pointFigure: 16 }[style];
+  const columns = Math.max(10, width / spacing);
+  const to = count + columns * (style === "lineBreak" || style === "pointFigure" ? 0.15 : 0.2);
+  return { from: to - columns, to };
+}
+
+export type ChartHandle = { download: () => void; previousRange: () => void };
 
 type TradingChartProps = {
+  displaySymbol: string;
+  timeframe: string;
+  showPrices: boolean;
   chartDisplay: ChartDisplay;
   onCountdown: (checked: boolean) => void;
   onPriceAlert?: (price: number) => void;
@@ -63,7 +90,7 @@ type TradingChartProps = {
   intervalSeconds: number;
   symbol: string;
   theme: Theme;
-  candles: Candle[];
+  candles: MarketCandle[];
   settings: ChartSettings;
   onOpenSettings: () => void;
   onOpenScript: (id: string) => void;
@@ -79,6 +106,9 @@ type TradingChartProps = {
 };
 
 export default function TradingChart({
+  displaySymbol,
+  timeframe,
+  showPrices,
   chartDisplay,
   onCountdown,
   onPriceAlert,
@@ -109,8 +139,18 @@ export default function TradingChart({
   const plusY = useRef<number | null>(null);
   const applied = scripts.applied;
   const chartContainerRef = useRef<HTMLDivElement>(null);
+  const volumeLegend = useRef<HTMLUListElement>(null);
+  const volumePane = useRef<IPaneApi<Time> | undefined>(undefined);
   const chartRef = useRef<IChartApi | null>(null);
   useImperativeHandle(ref, () => ({
+    previousRange() {
+      const scale = chartRef.current?.timeScale();
+      const range = scale?.getVisibleLogicalRange();
+      if (!scale || !range) return;
+      const width = range.to - range.from;
+      const from = Math.max(0, range.from - width);
+      scale.setVisibleLogicalRange({ from, to: from + width });
+    },
     download() {
       const canvas = chartRef.current?.takeScreenshot();
       if (!canvas) return;
@@ -124,6 +164,7 @@ export default function TradingChart({
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const updateChartSeries = useRef<ReturnType<typeof createChartSeries> | null>(null);
   const firstTimeRef = useRef<UTCTimestamp | undefined>(undefined);
+  const previousPriceChart = useRef<PriceChart>(undefined);
   const updatingDataRef = useRef(false);
   const renderDrawingsRef = useRef<ReturnType<typeof createDrawingLayer> | null>(null);
   const syncDraft = useRef<() => void>(null);
@@ -743,7 +784,6 @@ export default function TradingChart({
     // Match the gold drawing labels without changing trade protection rounding.
     const goldPrice = new Intl.NumberFormat("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
     const chart = createChart(container, {
-      ...(symbol.startsWith("XAU/") && { localization: { priceFormatter: goldPrice.format } }),
       width: container.clientWidth,
       height: container.clientHeight,
 
@@ -777,11 +817,14 @@ export default function TradingChart({
     });
 
     chartRef.current = chart;
-    const precision = symbol.endsWith("/JPY") ? 3 : symbol.startsWith("BTC/") || symbol.startsWith("XAU/") ? 2 : 5;
+    const precision = chartPrecision(symbol);
 
     const series = chart.addSeries(CandlestickSeries, {
       ...CANDLE_COLORS,
-      priceFormat: {
+      // A chart-wide gold formatter would also override the volume pane's K/M/B labels.
+      priceFormat: symbol.startsWith("XAU/") ? {
+        type: "custom", formatter: goldPrice.format, minMove: 10 ** -precision,
+      } : {
         type: "price",
         precision,
         minMove: 10 ** -precision,
@@ -917,7 +960,7 @@ export default function TradingChart({
   const scaleControl = usePriceScale(chartRef, seriesRef, chartContainerRef,
     drawingKey.slice(0, drawingKey.lastIndexOf(":")), theme);
   const display = scaleControl.options;
-  const chartCandles = useMemo(() => {
+  const marketCandles = useMemo(() => {
     const candlesByTime = new Map<UTCTimestamp, ChartCandle>();
 
     for (const candle of candles) {
@@ -932,9 +975,69 @@ export default function TradingChart({
     return [...candlesByTime.values()].sort((first, second) => first.time - second.time);
   }, [candles]);
 
-  // Save a first touch with the drawing, including across reloads and theme changes.
-  const resolved = useMemo(() => updatePositionExits(drawings, chartCandles, intervalSeconds),
-    [drawings, chartCandles, intervalSeconds]);
+  const priceChart = priceChartType(settings.type);
+  const precision = chartPrecision(symbol);
+  // Freeze each style's threshold while live ticks and older history arrive.
+  const [threshold, setThreshold] = useState<{ style: PriceChart; size: number }>();
+  const box = threshold && threshold.style === priceChart ? threshold.size
+    : priceChart === "renko" || priceChart === "pointFigure" ? atrBoxSize(marketCandles, precision)
+    : priceChart === "kagi" ? reversalAtr(marketCandles) : undefined;
+  if (threshold?.style !== priceChart || threshold?.size !== box) {
+    if (box) setThreshold({ style: priceChart, size: box });
+    else if (threshold) setThreshold(undefined);
+  }
+  const chartCandles = useMemo(() => {
+    if (!priceChart) return marketCandles;
+    if (priceChart === "lineBreak") return lineBreak(marketCandles);
+    if (!box) return [];
+    if (priceChart === "pointFigure") return pointFigure(marketCandles, box, precision);
+    return priceChart === "kagi" ? kagi(marketCandles, box) : renkoBricks(marketCandles, box, precision);
+  }, [priceChart, marketCandles, box, precision]);
+
+  const showVolume = settings.indicators.includes("volume24h") && !settings.hiddenIndicators?.includes("volume24h");
+  const volume24h = useVolume24h(showVolume, symbol, intervalSeconds, candles, chartCandles);
+
+  const headerTimeframe = priceChart === "lineBreak" ? `${timeframe} · Line Break [${LINE_BREAK_COUNT}]`
+    : priceChart === "pointFigure" ? `${timeframe} · PnF [ATR(${ATR_PERIOD})${box ? ", " + box.toFixed(precision) : ""}, ${PNF_REVERSAL}]`
+    : priceChart === "renko" ? `${timeframe} · Renko [ATR(${ATR_PERIOD})${box ? ", " + box.toFixed(precision) : ""}]`
+    : priceChart === "kagi" ? `${timeframe} · Kagi [ATR(${ATR_PERIOD})${box ? ", " + Number(box.toFixed(8)) : ""}]`
+    : timeframe;
+
+  const { daily, count: indicatorHistory } = historyNeeded(settings, intervalSeconds);
+  const [hourly, setHourly] = useState<ChartCandle[]>([]);
+  // Use one hourly history request for daily studies instead of paging through weeks of minute bars.
+  useEffect(() => {
+    if (!daily) return;
+    const controller = new AbortController();
+    fetchMarketHistory(symbol, "1h", undefined, controller.signal, 1000).then(bars => {
+      if (!controller.signal.aborted) setHourly(bars.map(({ date, ...bar }) => ({
+        ...bar, time: Math.floor(Date.parse(date) / 1000) as UTCTimestamp,
+      })));
+    }).catch(() => {
+      // Daily levels can still be calculated from the chart's own history.
+      if (!controller.signal.aborted) setHourly([]);
+    });
+    return () => controller.abort();
+  }, [daily, symbol]);
+
+  // A price-based timeline needs more source bars than a regular chart.
+  const fillPriceHistory = useEffectEvent(() => {
+    if (marketCandles.length < indicatorHistory) {
+      onLoadOlder();
+      return;
+    }
+    if (!priceChart) return;
+    const target = { lineBreak: 200, kagi: 110, renko: 150, pointFigure: 80 }[priceChart];
+    if (chartCandles.length < target && marketCandles.length < 1000) onLoadOlder();
+  });
+  const firstMarketTime = marketCandles[0]?.time;
+  useEffect(() => {
+    if (firstMarketTime !== undefined) fillPriceHistory();
+  }, [priceChart, firstMarketTime, indicatorHistory]);
+
+  // A synthetic brick must never trigger a position exit.
+  const resolved = useMemo(() => updatePositionExits(drawings, marketCandles, intervalSeconds),
+    [drawings, marketCandles, intervalSeconds]);
   if (resolved !== drawings) setDrawings(resolved);
 
   useEffect(() => {
@@ -944,16 +1047,18 @@ export default function TradingChart({
 
     const scale = chart.timeScale();
     const range = scale.getVisibleLogicalRange();
-    const previousFirstTime = firstTimeRef.current;
+    const changedTimeline = previousPriceChart.current !== priceChart;
+    const previousFirstTime = changedTimeline ? undefined : firstTimeRef.current;
     const firstTime = chartCandles[0]?.time;
     updatingDataRef.current = true;
     try {
+      setPriceTimeline(chart, marketCandles, chartCandles);
       renderDrawingsRef.current?.candles.set(chartCandles);
       series.setData(chartCandles);
-      updateChartSeries.current?.(chartCandles, settings, applied, display, symbol);
+      volumePane.current = updateChartSeries.current?.(chartCandles, settings, applied, display, symbol, hourly, volume24h);
 
       if (firstTime !== undefined && previousFirstTime === undefined) {
-        scale.setVisibleLogicalRange({ from: Math.max(0, chartCandles.length - 100), to: chartCandles.length + 4 });
+        scale.setVisibleLogicalRange(initialRange(chartCandles.length, scale.width(), priceChart));
       } else if (range && firstTime !== undefined && previousFirstTime !== undefined && firstTime < previousFirstTime) {
         const prepended = chartCandles.findIndex(({ time }) => time === previousFirstTime);
         if (prepended > 0) {
@@ -962,21 +1067,48 @@ export default function TradingChart({
       }
 
       firstTimeRef.current = firstTime;
+      previousPriceChart.current = priceChart;
     } finally {
       updatingDataRef.current = false;
     }
-  }, [symbol, theme, chartCandles, settings, applied, display]);
+  }, [symbol, theme, chartCandles, marketCandles, settings, applied, display, priceChart, hourly, volume24h]);
+
+  // Pane elements are created on the chart's next paint. Track separator drags
+  // and changes in the height of any pane above the volume histogram.
+  useEffect(() => {
+    const chart = chartRef.current;
+    const legend = volumeLegend.current;
+    const container = chartContainerRef.current;
+    if (!chart || !legend || !container || !volumePane.current) return;
+    const position = () => {
+      const pane = volumePane.current?.getHTMLElement();
+      if (!pane) return;
+      legend.style.top = (pane.getBoundingClientRect().top - container.getBoundingClientRect().top + 4) + "px";
+    };
+    const observer = new ResizeObserver(position);
+    const frame = requestAnimationFrame(() => {
+      for (const pane of chart.panes()) {
+        const element = pane.getHTMLElement();
+        if (element) observer.observe(element);
+      }
+      position();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [symbol, theme, intervalSeconds, settings, applied]);
 
   useEffect(() => {
     const chart = chartRef.current;
     const series = seriesRef.current;
-    if (!chartDisplay.countdown || !chart || !series || !countdownRef.current) return;
+    if (priceChart || !chartDisplay.countdown || !chart || !series || !countdownRef.current) return;
     const detach = attachCandleCountdown(chart, series, settings.type, intervalSeconds, countdownRef.current);
     return () => {
       // Chart removal already detaches all its primitives.
       detach(seriesRef.current !== series);
     };
-  }, [chartDisplay.countdown, settings.type, symbol, theme, intervalSeconds]);
+  }, [chartDisplay.countdown, settings.type, symbol, theme, intervalSeconds, priceChart]);
 
   useEffect(() => {
     const scale = chartRef.current?.timeScale();
@@ -1018,10 +1150,12 @@ export default function TradingChart({
   }, [positions, symbol, theme, marksHidden, editing, proposed, alignment, levels, showPositions, display.priceOnly]);
 
   const spreadVisible = display.bidAskLabels || display.bidAskLines;
+  const showMarketBid = !!priceChart && prefs.source !== "Ask";
   useScaleLines(chartRef, seriesRef, display, chartCandles,
-    spreadVisible ? quotes[symbol]?.bid?.price : undefined,
+    showMarketBid ? quotes[symbol]?.bid?.price ?? marketCandles.at(-1)?.close
+      : spreadVisible ? quotes[symbol]?.bid?.price : undefined,
     spreadVisible || prefs.source === "Ask" ? quotes[symbol]?.ask?.price : undefined,
-    prefs.source === "Ask", theme);
+    prefs.source === "Ask", theme, showMarketBid, marketCandles);
 
   useEffect(() => {
     // Format labels only. Candles, drawings and trades retain their original UTC timestamps.
@@ -1117,7 +1251,8 @@ export default function TradingChart({
     const count = seriesRef.current?.data().length;
     if (!chart || !count) return;
     scaleControl.fit();
-    chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, count - 100), to: count + 4 });
+    const scale = chart.timeScale();
+    scale.setVisibleLogicalRange(initialRange(count, scale.width(), priceChart));
   }
 
   function formatPrice(value: number) {
@@ -1387,15 +1522,27 @@ export default function TradingChart({
             addDrawing("Horizontal Line", [target.point]);
           }} />}
         {gestures.overlay}
-        {chartDisplay.countdown && <span ref={countdownRef} role="timer" className="sr-only" aria-label="Time until candle close" />}
+        {chartDisplay.countdown && !priceChart && <span ref={countdownRef} role="timer" className="sr-only" aria-label="Time until candle close" />}
         {prefs.alerts && <AlertLines ref={syncAlerts} chart={chartRef} series={seriesRef} symbol={symbol}
           interactive={tool === "Cross" && !erasing} />}
+        <ChartHeader symbol={displaySymbol}
+          timeframe={headerTimeframe}
+          candle={showPrices ? chartCandles.at(-1) : undefined}
+          signal={prefs.signals ? quotes[symbol]?.bid?.direction ?? "waiting" : undefined}
+          ask={prefs.source === "Ask" ? quotes[symbol]?.ask?.price ?? null : undefined} />
+        {priceChart && marketCandles.length > 0 && !chartCandles.length && (
+          <div className="chart-status" role="status"><span>{priceChart === "lineBreak"
+            ? "Waiting for the first Line Break bar" : !box ? "Waiting for ATR history"
+            : priceChart === "pointFigure" ? "Waiting for the first Point & Figure box"
+            : priceChart === "kagi" ? "Waiting for the first Kagi move" : "Waiting for the first Renko brick"}</span></div>
+        )}
         {children}
         {order && draftEntry !== undefined && draftEntry > 0 && (
           <OrderPreview key={order.side} ref={syncDraft} order={order} entry={draftEntry}
             chart={chartRef} series={seriesRef} dragLines={tool === "Cross" && !erasing} />
         )}
-        <IndicatorLegend settings={settings} onChange={onSettingsChange} onOpenScript={onOpenScript} />
+        <IndicatorLegend settings={settings} onChange={onSettingsChange} onOpenScript={onOpenScript}
+          volumeLegend={volumeLegend} volumeTitle={volume24h?.title} />
         {selected && selected.tool === "Table" && !selected.locked ? (
           <ChartTableEditor key={selected.id} drawing={selected} dark={theme === "dark"} editing={!!inlineDraft}
             container={tableInput} focused={focusedCell} initialCell={initialCell}

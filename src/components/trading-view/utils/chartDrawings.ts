@@ -5,6 +5,7 @@ import type {
   ISeriesApi,
 } from "lightweight-charts";
 import { drawAnnotation, localImage } from "./annotations";
+import { timeCoordinate } from "./priceTimeline";
 import { fibPrices } from "./fibGannDrawings";
 import { defaultDrawingColor, DRAWING_BLUE, isAnnotationTool, isFreehand, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
 import { drawBands, drawLineTool, hitLine, layoutLineTool, nearSegment, type LineLayout } from "./lineDrawings";
@@ -79,7 +80,7 @@ export function projectDrawingPoint(
   point: DrawingPoint,
 ) {
   const scale = chart.timeScale();
-  const x = scale.timeToCoordinate(point.time);
+  const x = timeCoordinate(chart, point.time);
   const y = series.priceToCoordinate(point.price);
 
   return x === null || y === null

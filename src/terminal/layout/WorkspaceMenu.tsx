@@ -3,9 +3,8 @@ import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
 import { Switch } from "@/src/components/ui/switch";
-import { ArrowLeft, ArrowUpRight, Bookmark, Focus, Grid3X3, LayoutDashboard, PanelBottom, PencilRuler, Rows3, Save, Trash2, Timer, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Bookmark, ChevronDown, Focus, Grid3X3, LayoutDashboard, PanelBottom, PencilRuler, Rows3, Save, Trash2, Timer, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
-import { HeaderBtn } from "@/src/components/dashboard/btn";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import { useState } from "react";
 import { defaultChartDisplay, presetLayout, presets, readLayouts, type SavedLayout, type WorkspaceLayout } from "./workspaceLayouts";
@@ -87,7 +86,11 @@ function SavedLayouts({ workspace, apply }: { workspace: Workspace; apply: Works
   );
 }
 
-export function WorkspaceMenu({ workspace: w }: { workspace: Workspace }) {
+export function WorkspaceMenu({ workspace: w, saveShortcut = false, onApply }: {
+  workspace: Workspace;
+  saveShortcut?: boolean;
+  onApply?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const label = w.focus ? "Workspace layout (Focus mode)"
@@ -107,14 +110,21 @@ export function WorkspaceMenu({ workspace: w }: { workspace: Workspace }) {
   ] as const;
 
   function apply(layout: WorkspaceLayout) {
+    onApply?.();
     w.applyLayout(layout);
     setOpen(false);
   }
 
-  return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) setSaved(false); }}>
-    <PopoverTrigger render={<HeaderBtn />} className="workspace-trigger" aria-label={label} title={label} data-active={w.focus}>
-      <LayoutDashboard aria-hidden="true" />
-    </PopoverTrigger>
+  return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) setSaved(saveShortcut); }}>
+    {saveShortcut ? (
+      <PopoverTrigger render={<Button variant="ghost" size="sm" />} className="chart-save" aria-label="Save or load workspace layout" title="Save or load workspace layout">
+        <Save /><span>Save</span><ChevronDown />
+      </PopoverTrigger>
+    ) : (
+      <PopoverTrigger className="icon-button workspace-trigger" aria-label={label} title={label} data-active={w.focus}>
+        <LayoutDashboard aria-hidden="true" />
+      </PopoverTrigger>
+    )}
     <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="workspace-menu p-0">
       <div className="workspace-scroll">
         <div className="mb-2 flex items-center gap-1 px-1">

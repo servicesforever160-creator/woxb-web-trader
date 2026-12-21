@@ -5,7 +5,7 @@ export default function ChartHeader({ symbol, timeframe, candle, signal, ask }: 
   ask?: number | null;
   symbol: string;
   timeframe: string;
-  candle?: Candle;
+  candle?: Pick<Candle, "open" | "high" | "low" | "close">;
 }) {
   const change = candle ? candle.close - candle.open : 0;
   const format = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 8 });

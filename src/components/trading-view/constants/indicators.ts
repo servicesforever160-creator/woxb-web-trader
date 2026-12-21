@@ -1,5 +1,10 @@
 import type { ChartCandle } from "../types/chart";
-import type { IndicatorDefinition, IndicatorPlot, MacdInputs } from "../types/indicators";
+import type { MacdInputs } from "../types/indicators";
+import { ORANGE, GREEN, RED, PURPLE, line, histogram, study, priceAverage, oscillator, bandPlots } from "../utils/indicatorPlots";
+import { technicalStudies } from "./technicalStudies";
+import { overlayStudies } from "./overlayStudies";
+import { patternStudies, signalStudies } from "./signalStudies";
+import { profileStudies } from "./profileStudies";
 import { change, cumulative, ema, mean, ratio, rma, rolling, sma, sum, wma } from "../utils/indicatorMath";
 import {
   aroon,
@@ -24,59 +29,6 @@ import {
   volumeIndex,
 } from "../utils/indicatorStudies";
 
-const BLUE = "#2962ff";
-const ORANGE = "#ff9800";
-const PURPLE = "#9c27b0";
-const GREEN = "#089981";
-const RED = "#f23645";
-
-function line(title: string, values: number[], color = BLUE): IndicatorPlot {
-  return { title, values, color };
-}
-
-function histogram(title: string, values: number[]): IndicatorPlot {
-  return {
-    title,
-    values,
-    kind: "histogram",
-    color: GREEN,
-    colors: values.map((value) => value >= 0 ? GREEN : RED),
-  };
-}
-
-function study(
-  label: string,
-  placement: IndicatorDefinition["placement"],
-  calculate: IndicatorDefinition["calculate"],
-  period?: number,
-  levels?: number[],
-): IndicatorDefinition {
-  return { label, placement, calculate, period, levels };
-}
-
-function priceAverage(
-  label: string,
-  period: number,
-  average: (values: number[], period: number) => number[],
-  color = BLUE,
-) {
-  return study(label, "price", (candles, length) =>
-    [line(label, average(closePrices(candles), length), color)], period);
-}
-
-function oscillator(
-  label: string,
-  calculate: (candles: ChartCandle[], period: number) => number[],
-  period?: number,
-  levels?: number[],
-) {
-  return study(label, "pane", (candles, length) =>
-    [line(label, calculate(candles, length), PURPLE)], period, levels);
-}
-
-function bandPlots(upper: number[], basis: number[], lower: number[]) {
-  return [line("Upper", upper), line("Basis", basis, ORANGE), line("Lower", lower)];
-}
 
 function obv(candles: ChartCandle[]) {
   const direction = change(closePrices(candles));
@@ -91,6 +43,11 @@ export const DEFAULT_MACD_INPUTS: MacdInputs = {
 };
 
 export const INDICATORS = {
+  ...technicalStudies,
+  ...overlayStudies,
+  ...patternStudies,
+  ...signalStudies,
+  ...profileStudies,
   customSma: priceAverage("Custom Moving Average (SMA)", 50, sma, PURPLE),
   sma: priceAverage("Simple Moving Average (SMA)", 20, sma),
   ema: priceAverage("Exponential Moving Average (EMA)", 20, ema, ORANGE),

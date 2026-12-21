@@ -1,6 +1,6 @@
 import { OptionSelect } from "@/src/components/ui/option-select";
 import { Label } from "@/src/components/ui/label";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { Braces, Eye, EyeOff, Settings2, X } from "lucide-react";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { Button } from "@/src/components/ui/button";
@@ -19,8 +19,10 @@ type IndicatorLegendProps = {
   onChange: (settings: ChartSettings) => void;
 };
 
-export default function IndicatorLegend({ settings, onChange, onOpenScript }: IndicatorLegendProps & {
+export default function IndicatorLegend({ settings, onChange, onOpenScript, volumeLegend, volumeTitle }: IndicatorLegendProps & {
   onOpenScript: (id: string) => void;
+  volumeLegend: Ref<HTMLUListElement>;
+  volumeTitle?: string;
 }) {
   const scripts = useScripts();
   if (!settings.indicators.length && !scripts.applied.length) return null;
@@ -28,66 +30,79 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript }: In
   const hiddenIndicators = settings.hiddenIndicators ?? [];
   const macd = settings.macdInputs ?? DEFAULT_MACD_INPUTS;
 
-  return (
-    <ul className="chart-indicator-legend" aria-label="Applied indicators">
-      {scripts.applied.map(({ id, definition, hidden }) => (
-        <li key={id} className="chart-indicator-row">
-          <span className="truncate" data-hidden={hidden}>{definition.label}</span>
-          <Button variant="ghost" size="icon-xs" aria-label={(hidden ? "Show " : "Hide ") + definition.label}
-            onClick={() => scripts.toggle(id)}>{hidden ? <EyeOff /> : <Eye />}</Button>
-          <Button variant="ghost" size="icon-xs" aria-label={"Edit " + definition.label}
-            onClick={() => onOpenScript(id)}><Braces /></Button>
-          <Button variant="ghost" size="icon-xs" aria-label={"Remove " + definition.label}
-            onClick={() => scripts.remove(id)}><X /></Button>
-        </li>
-      ))}
-      {settings.indicators.map((id) => {
-        const { label, period } = INDICATORS[id];
-        const length = settings.indicatorPeriods?.[id] ?? period;
-        const hidden = hiddenIndicators.includes(id);
-        const inputs = id === "macd"
-          ? [macd.fast, macd.slow, macd.signal, macd.source].join(" / ")
-          : length;
-        const shortLabel = id === "customSma" ? "Custom SMA" : label.match(/\(([^)]+)\)$/)?.[1] ?? label;
+  function indicatorRow(id: IndicatorId) {
+    const { label, period } = INDICATORS[id];
+    const length = settings.indicatorPeriods?.[id] ?? period;
+    const hidden = hiddenIndicators.includes(id);
+    const inputs = id === "macd"
+      ? [macd.fast, macd.slow, macd.signal, macd.source].join(" / ")
+      : length;
+    const shortLabel = id === "volume24h" ? volumeTitle ?? "24H vol"
+      : id === "fvg" ? "Fair Value Gap" : id === "customSma" ? "Custom SMA" : label.match(/\(([^)]+)\)$/)?.[1] ?? label;
 
-        return (
-          <li key={id} className="chart-indicator-row">
-            <span className="truncate" title={label} data-hidden={hidden}>{shortLabel}</span>
-            {inputs !== undefined && <span className="text-muted-foreground">{inputs}</span>}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`${hidden ? "Show" : "Hide"} ${label}`}
-              onClick={() => onChange({
-                ...settings,
-                hiddenIndicators: hidden
-                  ? hiddenIndicators.filter((item) => item !== id)
-                  : [...hiddenIndicators, id],
-              })}
-            >
-              {hidden ? <EyeOff /> : <Eye />}
-            </Button>
-            {(length !== undefined || id === "macd") && (
-              <IndicatorSettings id={id} length={length} settings={settings} onChange={onChange} />
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove ${label}`}
-              onClick={() => onChange({
-                ...settings,
-                indicators: settings.indicators.filter((item) => item !== id),
-                hiddenIndicators: hiddenIndicators.filter((item) => item !== id),
-              })}
-            >
-              <X />
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
+    return (
+      <li key={id} className="chart-indicator-row" data-study={id}>
+        <span className="truncate" title={label} data-hidden={hidden}>{shortLabel}</span>
+        {inputs !== undefined && id !== "fvg" && <span className="text-muted-foreground">{inputs}</span>}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`${hidden ? "Show" : "Hide"} ${label}`}
+          onClick={() => onChange({
+            ...settings,
+            hiddenIndicators: hidden
+              ? hiddenIndicators.filter((item) => item !== id)
+              : [...hiddenIndicators, id],
+          })}
+        >
+          {hidden ? <EyeOff /> : <Eye />}
+        </Button>
+        {(length !== undefined || id === "macd") && (
+          <IndicatorSettings id={id} length={length} settings={settings} onChange={onChange} />
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${label}`}
+          onClick={() => onChange({
+            ...settings,
+            indicators: settings.indicators.filter((item) => item !== id),
+            hiddenIndicators: hiddenIndicators.filter((item) => item !== id),
+          })}
+        >
+          <X />
+        </Button>
+      </li>
+    );
+  }
+
+  const main = settings.indicators.filter(id => id !== "volume24h" || !volumeTitle);
+  return (
+    <>
+      {(main.length > 0 || scripts.applied.length > 0) && (
+        <ul className="chart-indicator-legend" aria-label="Applied indicators">
+          {scripts.applied.map(({ id, definition, hidden }) => (
+            <li key={id} className="chart-indicator-row">
+              <span className="truncate" data-hidden={hidden}>{definition.label}</span>
+              <Button variant="ghost" size="icon-xs" aria-label={(hidden ? "Show " : "Hide ") + definition.label}
+                onClick={() => scripts.toggle(id)}>{hidden ? <EyeOff /> : <Eye />}</Button>
+              <Button variant="ghost" size="icon-xs" aria-label={"Edit " + definition.label}
+                onClick={() => onOpenScript(id)}><Braces /></Button>
+              <Button variant="ghost" size="icon-xs" aria-label={"Remove " + definition.label}
+                onClick={() => scripts.remove(id)}><X /></Button>
+            </li>
+          ))}
+          {main.map(indicatorRow)}
+        </ul>
+      )}
+      {volumeTitle && (
+        <ul ref={volumeLegend} className="chart-indicator-legend chart-volume-legend" aria-label="Volume indicator">
+          {indicatorRow("volume24h")}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -141,6 +156,11 @@ function IndicatorSettings({ id, length, settings, onChange }: IndicatorLegendPr
                 <OptionSelect label="Source" name="source" defaultValue={macd.source} options={MACD_SOURCES} className="w-full capitalize" />
               </Label>
             </>
+          ) : id === "fvg" ? (
+            <Label inline className="grid gap-1.5">
+              Extend boxes (bars)
+              <Input name="length" type="number" min={0} max={500} step={1} required defaultValue={length} />
+            </Label>
           ) : (
             <LengthInput name="length" label="Length (candles)" value={length} />
           )}

@@ -1,7 +1,6 @@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
 import { Button } from "@/src/components/ui/button";
 import "./TopBar.css";
-import { WorkspaceMenu, type Workspace } from "../layout/WorkspaceMenu";
 import type { DayPreview } from "../market-watch/quotePreview";
 import type { MarketQuotes } from "@/src/types/market";
 import { Button as ClientButton } from "@/src/components/ui/client-button";
@@ -62,7 +61,6 @@ function AppsMenu() {
 type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
   accountDetails: AccountDetail[];
   privacy: BalancePrivacy;
-  workspace: Workspace;
   previews: Record<string, DayPreview>;
   quotes: MarketQuotes;
   floating?: string;
@@ -74,10 +72,10 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
 };
 
 export default function TopBar({
-  accountDetails, privacy, workspace, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
+  accountDetails, privacy, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
   setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange, onShowTab,
+  isInstrumentModalOpen, setIsInstrumentModalOpen,
 }: TopBarProps) {
-  const [isInstrumentModalOpen, setIsInstrumentModalOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const hasActivePrice = quotes[activeSymbol]?.bid !== undefined;
@@ -131,7 +129,6 @@ export default function TopBar({
           </Popover>
           <Separator orientation="vertical" className="topbar-divider" aria-hidden="true" />
           <Notifications />
-          <WorkspaceMenu workspace={workspace} />
           <Popover>
             <PopoverTrigger render={<HeaderBtn />} title="Display theme" aria-label="Display theme">
               {theme === "dark" ? <Moon /> : <Sun />}

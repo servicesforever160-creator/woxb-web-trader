@@ -3,28 +3,21 @@ import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-chec
 import { Label } from "@/src/components/ui/label";
 
 import { Button } from "@/src/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/src/components/ui/select";
 import "./ChartArea.css";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { Candle, MarketQuote, MarketQuotes, MarketTick } from "@/src/types/market";
+import type { Candle, MarketQuotes, MarketTick } from "@/src/types/market";
 import type { Trade, ChangeProtection, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { EstimateAccount } from "@/src/terminal/order-panel/protectionEstimate";
 import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import { orderPrices } from "@/src/terminal/order-panel/orderPrices";
-import type { ChartDisplay } from "@/src/terminal/layout/workspaceLayouts";
+import { WorkspaceMenu, type Workspace } from "@/src/terminal/layout/WorkspaceMenu";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import ChartControls from "./components/ChartControls";
+import TimeframePicker from "./components/TimeframePicker";
 import ChartFooter from "./components/ChartFooter";
-import ChartHeader from "./components/ChartHeader";
-import { Camera, ChevronRight, LayoutGrid, Maximize, Minimize, Redo2, Settings, Undo2 } from "lucide-react";
+import { Camera, ChevronRight, CirclePlus, Ellipsis, LayoutGrid, Maximize, Minimize, Redo2, Rewind, Undo2, Zap } from "lucide-react";
 import TradingChart, { type ChartHandle } from "./components/TradingChart";
 import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
 import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
@@ -36,14 +29,17 @@ import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 
 type ChartAreaProps = {
-  chartDisplay: ChartDisplay;
-  onCountdown: (checked: boolean) => void;
+  workspace: Workspace;
+  onAddInstrument: () => void;
   onChartHistory: (symbol: string, candles: Candle[]) => void;
   accountId?: string;
   symbol: string;
   displaySymbol: string;
   order?: OrderDraft;
-  orderShortcut?: { quote?: MarketQuote; onShow: (side?: TradeSide) => void };
+  orderHidden: boolean;
+  expanded: boolean;
+  setExpanded: (expanded: boolean) => void;
+  onShowOrder: (side?: TradeSide) => void;
   theme: Theme;
   account: EstimateAccount;
   quotes: MarketQuotes;
@@ -53,14 +49,17 @@ type ChartAreaProps = {
 };
 
 export default function ChartArea({
-  chartDisplay,
-  onCountdown,
+  workspace,
+  onAddInstrument,
   onChartHistory,
   accountId,
   symbol,
   displaySymbol,
   order,
-  orderShortcut,
+  orderHidden,
+  expanded,
+  setExpanded,
+  onShowOrder,
   theme,
   positions,
   account,
@@ -76,15 +75,18 @@ export default function ChartArea({
 
   return (
     <ChartSession
-      chartDisplay={chartDisplay}
-      onCountdown={onCountdown}
+      workspace={workspace}
+      onAddInstrument={onAddInstrument}
       onChartHistory={onChartHistory}
       key={drawingKey}
       drawingKey={drawingKey}
       symbol={symbol}
       displaySymbol={displaySymbol}
       order={order}
-      orderShortcut={orderShortcut}
+      orderHidden={orderHidden}
+      expanded={expanded}
+      setExpanded={setExpanded}
+      onShowOrder={onShowOrder}
       theme={theme}
       positions={positions}
       account={account}
@@ -100,14 +102,17 @@ export default function ChartArea({
 }
 
 function ChartSession({
-  chartDisplay,
-  onCountdown,
+  workspace,
+  onAddInstrument,
   onChartHistory,
   drawingKey,
   symbol,
   displaySymbol,
   order,
-  orderShortcut,
+  orderHidden,
+  expanded,
+  setExpanded,
+  onShowOrder: showOrderPanel,
   theme,
   positions,
   account,
@@ -127,7 +132,6 @@ function ChartSession({
 }) {
   const chart = useRef<ChartHandle>(null);
   const alerts = useContext(ChartAlertsContext);
-  const [expanded, setExpanded] = useState(false);
   const scripts = useScripts();
   const { prefs, update } = usePreferences();
   function openScript(id?: string) {
@@ -135,6 +139,7 @@ function ChartSession({
     scripts.open(id);
   }
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showActions, setShowActions] = useState(false);
   const [showPrices, setShowPrices] = useState(true);
   const [showRanges, setShowRanges] = useState(false);
   const [past, setPast] = useState<ChartSettings[]>([]);
@@ -145,15 +150,6 @@ function ChartSession({
     setFuture([]);
     onSettingsChange(next);
   }
-
-  useEffect(() => {
-    if (!expanded) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setExpanded(false);
-    };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [expanded]);
 
   const [history, setHistory] = useState<ChartHistory>();
   useEffect(() => {
@@ -170,12 +166,14 @@ function ChartSession({
   const [loadingRange, setLoadingRange] = useState(false);
   const [navigationMessage, setNavigationMessage] = useState("");
   const intervalSeconds = TIMEFRAMES[interval].seconds;
+  const retainLive = settings.indicators.includes("volume24h") && !settings.hiddenIndicators?.includes("volume24h")
+    ? 100 + Math.ceil(86400 / intervalSeconds) : 100;
 
   useEffect(() => subscribeToTicks((tick) => {
     if (tick.symbol === symbol) {
-      setLiveCandles((current) => applyMarketTick(current, tick, intervalSeconds));
+      setLiveCandles((current) => applyMarketTick(current, tick, intervalSeconds, retainLive));
     }
-  }), [subscribeToTicks, symbol, intervalSeconds]);
+  }), [subscribeToTicks, symbol, intervalSeconds, retainLive]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -316,12 +314,8 @@ function ChartSession({
   }, [history, liveCandles]);
 
   const latest = candles.at(-1);
-  const prices = orderShortcut && orderPrices(orderShortcut.quote);
-
-  function showOrderPanel(side?: TradeSide) {
-    setExpanded(false);
-    orderShortcut?.onShow(side);
-  }
+  const panelHidden = orderHidden || expanded;
+  const prices = panelHidden ? orderPrices(quotes[symbol]) : null;
 
   const status = !history
     ? "Loading market history…"
@@ -334,85 +328,101 @@ function ChartSession({
   return (
     <div className="chart-container" data-expanded={expanded}>
       <div className="chart-header">
-        <div className="chart-tools">
-          <Select
-            value={interval}
-            onValueChange={(value) => {
-              if (value !== null) onIntervalChange(value);
-            }}
-          >
-            <SelectTrigger aria-label="Chart timeframe" size="sm" className="chart-timeframe">
-              <SelectValue>{TIMEFRAMES[interval].label}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(TIMEFRAMES).map(([value, { label }]) => (
-                <SelectItem key={value} value={value}>{label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <ChartControls settings={settings} onChange={changeSettings} onOpenScript={openScript} />
-          <Button variant="ghost" size="icon-sm" className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
-            onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></Button>
-          <Button variant="ghost" size="icon-sm" className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!past.length}
-            onClick={() => {
-              setFuture([settings, ...future]);
-              onSettingsChange(past[past.length - 1]);
-              setPast(past.slice(0, -1));
-            }}><Undo2 /></Button>
-          <Button variant="ghost" size="icon-sm" className="icon-button" title="Redo chart settings" aria-label="Redo chart settings" disabled={!future.length}
-            onClick={() => {
-              setPast([...past, settings]);
-              onSettingsChange(future[0]);
-              setFuture(future.slice(1));
-            }}><Redo2 /></Button>
+        <div className="chart-commands" data-actions={showActions || settingsOpen}>
+          <div className="chart-tools" role="group" aria-label="Chart tools">
+            <Button variant="ghost" size="icon-sm" className="icon-button" title="Add instrument" aria-label="Add instrument"
+              aria-haspopup="dialog" onClick={onAddInstrument}><CirclePlus /></Button>
+            <TimeframePicker interval={interval} onChange={onIntervalChange} />
+            <ChartControls settings={settings} onChange={changeSettings} onOpenScript={openScript} />
+            <Button variant="ghost" size="icon-sm" className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
+              onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></Button>
+            <Button variant="ghost" size="icon-sm" className="icon-button chart-rewind" title="Previous chart range" aria-label="Previous chart range"
+              disabled={!latest || loadingRange} onClick={() => chart.current?.previousRange()}><Rewind /></Button>
+            <Button variant="ghost" size="icon-sm" className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!past.length}
+              onClick={() => {
+                setFuture([settings, ...future]);
+                onSettingsChange(past[past.length - 1]);
+                setPast(past.slice(0, -1));
+              }}><Undo2 /></Button>
+            <Button variant="ghost" size="icon-sm" className="icon-button" title="Redo chart settings" aria-label="Redo chart settings" disabled={!future.length}
+              onClick={() => {
+                setPast([...past, settings]);
+                onSettingsChange(future[0]);
+                setFuture(future.slice(1));
+              }}><Redo2 /></Button>
+          </div>
+          <div className="chart-actions" role="group" aria-label="Chart actions">
+            <WorkspaceMenu workspace={workspace} onApply={() => setExpanded(false)} />
+            <WorkspaceMenu workspace={workspace} saveShortcut onApply={() => setExpanded(false)} />
+            <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+              <PopoverTrigger className="icon-button chart-quick-tools" title="Chart settings and price alerts" aria-label="Chart settings and price alerts">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M8 4.5a7.6 7.6 0 1 0 9.8 8.3M15.6 17.1l5.5 5.5" />
+                  <path d="M14 1.4 9 9h3.8l-.5 5.4 5.8-7.6h-4.2l.6-5.2a.27.27 0 0 0-.5-.2Z" />
+                </svg>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-56 text-sm">
+                {alerts && (
+                  <Button variant="ghost" size="sm" className="justify-start" onClick={() => {
+                    setSettingsOpen(false);
+                    setExpanded(false);
+                    alerts.openPanel();
+                  }}><Zap /> Price alerts</Button>
+                )}
+                <Label inline className="flex items-center gap-2">
+                  <SelectionCheckbox checked={showPrices} onCheckedChange={setShowPrices} />
+                  Show OHLC prices
+                </Label>
+                <Label inline className="flex items-center gap-2">
+                  <SelectionCheckbox checked={showRanges} onCheckedChange={setShowRanges} />
+                  Show time ranges
+                </Label>
+                <Button variant="link" size="sm" className="text-left underline" onClick={() => {
+                  if (scripts.applied.length) scripts.remove();
+                  changeSettings(DEFAULT_CHART_SETTINGS);
+                }}>Reset chart and indicators</Button>
+              </PopoverContent>
+            </Popover>
+            <Button variant="ghost" size="icon-sm" className="icon-button chart-download" title="Download chart" aria-label="Download chart"
+              onClick={() => chart.current?.download()}><Camera /></Button>
+            <Button variant="ghost" size="icon-sm" className="icon-button" title="Expand or restore chart" aria-label="Expand or restore chart"
+              aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize /> : <Maximize />}</Button>
+          </div>
         </div>
-          <Button variant="ghost" size="icon-sm" className="icon-button chart-download" title="Download chart" aria-label="Download chart"
-            onClick={() => chart.current?.download()}><Camera /></Button>
-          {prices && (
-            <div className="chart-quotes" role="group" aria-label={displaySymbol + " order shortcuts"}>
-              <Button variant="unstyled" type="button" className="chart-sell" title="Open sell order panel"
-                onClick={() => showOrderPanel("Sell")}>
-                Sell <span>{prices.sell}</span>
-              </Button>
-              <span className="chart-spread" title="Spread">{prices.spread}</span>
-              <Button variant="unstyled" type="button" className="chart-buy" title="Open buy order panel"
-                onClick={() => showOrderPanel("Buy")}>
-                Buy <span>{prices.buy}</span>
-              </Button>
+        <Button variant="ghost" size="icon-sm" className="icon-button chart-more" title="More chart tools"
+          aria-label="More chart tools" aria-pressed={showActions || settingsOpen}
+          onClick={() => setShowActions(!showActions)}><Ellipsis /></Button>
+        {prices && (
+          <div className="chart-quotes" role="group" aria-label={displaySymbol + " order shortcuts"}>
+            <Button variant="unstyled" type="button" className="chart-sell" title="Open sell order panel"
+              onClick={() => showOrderPanel("Sell")}>
+              Sell <span>{prices.sell}</span>
+            </Button>
+            <span className="chart-spread" title="Spread">{prices.spread}</span>
+            <Button variant="unstyled" type="button" className="chart-buy" title="Open buy order panel"
+              onClick={() => showOrderPanel("Buy")}>
+              Buy <span>{prices.buy}</span>
+            </Button>
+            {!expanded && (
               <Button variant="ghost" size="icon-sm" type="button" className="icon-button" title="Show order panel" aria-label="Show order panel"
                 onClick={() => showOrderPanel()}><ChevronRight /></Button>
-            </div>
-          )}
-          <Button variant="ghost" size="icon-sm" className="icon-button" title="Expand or restore chart" aria-label="Expand or restore chart"
-            aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize /> : <Maximize />}</Button>
+            )}
+          </div>
+        )}
         <Button variant="unstyled" type="button" className="chart-source" aria-label="Switch chart price source"
           title={prefs.source === "Ask" ? "Live Ask line. Candles use Bid." : "Bid price"}
           onClick={() => update({ source: prefs.source === "Bid" ? "Ask" : "Bid" })}>{prefs.source}</Button>
-          <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
-            <PopoverTrigger className="icon-button" title="Chart settings" aria-label="Chart settings"><Settings /></PopoverTrigger>
-            <PopoverContent align="end" className="w-56 text-sm">
-              <Label inline className="flex items-center gap-2">
-                <SelectionCheckbox checked={showPrices} onCheckedChange={setShowPrices} />
-                Show OHLC prices
-              </Label>
-              <Label inline className="flex items-center gap-2">
-                <SelectionCheckbox checked={showRanges} onCheckedChange={setShowRanges} />
-                Show time ranges
-              </Label>
-              <Button variant="link" size="sm" className="text-left underline" onClick={() => {
-                if (scripts.applied.length) scripts.remove();
-                changeSettings(DEFAULT_CHART_SETTINGS);
-              }}>Reset chart and indicators</Button>
-            </PopoverContent>
-          </Popover>
       </div>
 
       <div className="chart-body">
         <TradingChart
-          chartDisplay={chartDisplay}
-          onCountdown={onCountdown}
+          displaySymbol={displaySymbol}
+          timeframe={TIMEFRAMES[interval].label}
+          showPrices={showPrices}
+          chartDisplay={workspace.chartDisplay}
+          onCountdown={countdown => workspace.setChartDisplay(current => ({ ...current, countdown }))}
           onPriceAlert={alerts ? price => { setExpanded(false); alerts.createAt(price); } : undefined}
-          onOrderPanel={orderShortcut || expanded ? () => showOrderPanel() : undefined}
+          onOrderPanel={panelHidden ? () => showOrderPanel() : undefined}
           ref={chart}
           onOpenScript={openScript}
           drawingKey={drawingKey}
@@ -431,9 +441,6 @@ function ChartSession({
           onChangeProtection={onChangeProtection}
           onLoadOlder={loadOlder}
         >
-          <ChartHeader symbol={displaySymbol} timeframe={TIMEFRAMES[interval].label} candle={showPrices ? latest : undefined}
-            signal={prefs.signals ? quotes[symbol]?.bid?.direction ?? "waiting" : undefined}
-            ask={prefs.source === "Ask" ? quotes[symbol]?.ask?.price ?? null : undefined} />
           {status && (
             <div className="chart-status" role="status">
               <span>{!history && <Spinner aria-hidden className="mr-2 inline" />}{status}</span>

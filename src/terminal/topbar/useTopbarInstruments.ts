@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import type { MarketQuotes } from "@/src/types/market";
 import { DEFAULT_TOPBAR_SYMBOLS, INSTRUMENTS } from "./instruments.data";
@@ -13,6 +13,7 @@ export function useTopbarInstruments(
   quotes: MarketQuotes,
   accountId?: string,
 ) {
+  const [isInstrumentModalOpen, setIsInstrumentModalOpen] = useState(false);
   const [selectedSymbol, selectSymbol] = useChartPreference(`woxb.chart.symbol:${accountId ?? ""}`, DEFAULT_TOPBAR_SYMBOLS[0]);
   const [savedTabs, saveTabs] = useChartPreference(
     `woxb.chart.tabs:${accountId ?? ""}`,
@@ -75,6 +76,8 @@ export function useTopbarInstruments(
 
   return {
     instruments,
+    isInstrumentModalOpen,
+    setIsInstrumentModalOpen,
     availableInstruments: [...availableInstruments.values()],
     activeSymbol,
     setActiveSymbol,
