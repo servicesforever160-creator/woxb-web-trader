@@ -221,6 +221,7 @@ export default function TerminalGrid({
       data-editor-open={!workspace.focus && marketVisible && (activeTab === "scripts" || activeTab === "settings")}>
       <div className="topbar">
         <TopBar
+          accountId={accountId}
           accountDetails={details}
           previews={previews}
           quotes={quotes}

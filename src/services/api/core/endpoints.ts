@@ -1,4 +1,7 @@
-const WEB_TRADER_PATH = "/web-trader";
+export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+
+// Web Trader is mounted at the server root, outside the versioned /clients router.
+const WEB_TRADER_PATH = `${API_ORIGIN}/web-trader`;
 const CUSTOM_INDICATORS_PATH = `${WEB_TRADER_PATH}/custom-indicators`;
 const PRICE_ALERTS_PATH = `${WEB_TRADER_PATH}/price-alerts`;
 

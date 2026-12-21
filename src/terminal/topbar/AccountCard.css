@@ -191,7 +191,38 @@
   font: 14px/1.4 var(--woxb-font);
   font-variant-numeric: tabular-nums;
 }
-.account-switcher { overflow: hidden; }
+.account-switcher {
+  height: 448px;
+  max-height: var(--available-height, 85dvh);
+  overflow-y: auto;
+}
+.account-switcher > div {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 240px;
+}
+.account-switcher > div > :not(.account-switcher-list) { flex: none; }
+.account-switcher-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.account-switcher-list .account-switcher-current {
+  border-top: 1px solid var(--border);
+}
+.account-switcher-list .account-switcher-current:disabled { cursor: default; }
+.account-switcher-list[aria-busy="false"] button:disabled { opacity: 0.6; }
+.account-switcher-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.account-switcher-message[role="alert"] { color: var(--destructive); }
 .dark :is(.account-card-popover, .account-switcher) { box-shadow: 0 10px 28px rgb(0 0 0 / 42%); }
 .account-switcher .account-switcher-title,
 .account-switcher-manage summary {
@@ -199,23 +230,24 @@
   align-items: center;
   gap: 9px;
   padding-inline: 16px;
-  font-weight: 500;
 }
 .account-switcher .account-switcher-title {
   height: 48px;
   border-bottom: 1px solid var(--border);
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 .account-switcher-current {
   display: grid;
   width: 100%;
-  gap: 3px;
-  padding: 8px 16px;
-  margin-block: 8px;
+  gap: 4px;
+  padding: 12px 16px;
+  font: inherit;
   background: transparent;
   text-align: left;
   cursor: pointer;
 }
+.account-switcher-current:enabled:hover,
 .account-switcher-manage summary:hover {
   background: var(--accent);
   color: var(--accent-foreground);
@@ -227,8 +259,9 @@
 .account-switcher-label {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   font-size: 13px;
+  font-weight: 400;
   color: color-mix(in srgb, var(--muted-foreground) 75%, var(--popover-foreground));
   overflow-wrap: anywhere;
 }
@@ -237,7 +270,7 @@
   border-radius: var(--woxb-radius-control);
   text-transform: capitalize;
   letter-spacing: normal;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
 }
 .account-switcher .account-card-mode[data-demo="false"] {
@@ -249,10 +282,10 @@
   background: rgb(31 179 111 / 15%);
 }
 .dark .account-switcher .account-card-mode[data-demo="true"] { color: #65df9c; }
-.account-switcher-balance { color: var(--popover-foreground); font-size: 15px; font-weight: 700; }
-.account-switcher-balance span { color: var(--muted-foreground); font-weight: 500; }
+.account-switcher-balance { color: var(--popover-foreground); font-size: 14px; line-height: 20px; font-weight: 500; }
+.account-switcher-balance span { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .account-switcher-manage { border-top: 1px solid var(--border); }
 .account-switcher-manage svg { color: var(--primary); }
-.account-switcher-manage summary { height: 56px; cursor: pointer; list-style: none; }
+.account-switcher-manage summary { height: 48px; font-size: 13px; font-weight: 400; cursor: pointer; list-style: none; }
 .account-switcher-manage summary::-webkit-details-marker { display: none; }
 .account-switcher-manage p { padding: 0 16px 16px; font-size: 13px; color: var(--muted-foreground); }

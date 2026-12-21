@@ -1,9 +1,11 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createCustomIndicator } from "@/src/services/api/custom-indicators/create-custom-indicator.api";
+import { deleteCustomIndicator } from "@/src/services/api/custom-indicators/delete-custom-indicator.api";
+import { getCustomIndicators } from "@/src/services/api/custom-indicators/get-custom-indicators.api";
+import { updateCustomIndicator } from "@/src/services/api/custom-indicators/update-custom-indicator.api";
 import { compileIndicator, starter } from "./compileIndicator";
+import { isIndicator, mergeScripts, savedScript, type Library, type Script, type Snapshot } from "./scriptLibrary";
 
-type Script = { id: string; name: string; code: string; saved?: string };
-type Snapshot = { id: string; symbol: string; code: string; hidden: boolean };
-type Library = { files: Script[]; charts: Snapshot[] };
 export type AppliedIndicator = Snapshot & { definition: ReturnType<typeof compileIndicator> };
 
 function newFile(code = starter, name = ""): Script {
@@ -16,6 +18,7 @@ function load(key: string): Library {
     const valid = (s: Script) => s && typeof s.id === "string" && typeof s.code === "string";
     if (Array.isArray(data?.files) && Array.isArray(data.charts)) {
       const files = data.files.filter((f: Script) => valid(f) && typeof f.name === "string"
+        && (f.remoteId === undefined || typeof f.remoteId === "string")
         && (f.saved === undefined || typeof f.saved === "string"));
       const charts = data.charts.filter((s: Snapshot) => files.some((f: Script) => f.id === s?.id)
         && typeof s.code === "string" && typeof s.symbol === "string");
@@ -27,8 +30,16 @@ function load(key: string): Library {
   return { files: [newFile()], charts: [] };
 }
 
-function useLibrary(key: string, symbol: string, showPanel: () => void) {
-  const [{ files, charts }, setLibrary] = useState(() => load(key));
+function useLibrary(accountId: string | undefined, symbol: string, showPanel: () => void) {
+  const key = "woxb.indicators.v1:" + (accountId ?? "guest");
+  const [library, setLibrary] = useState(() => load(key));
+  const { files, charts } = library;
+  const latest = useRef(library);
+  const [loading, setLoading] = useState(Boolean(accountId));
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const pending = useRef(false);
   const favoriteKey = key + ":favorites";
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
@@ -57,8 +68,9 @@ function useLibrary(key: string, symbol: string, showPanel: () => void) {
     }
   }), [charts, symbol]);
 
-  function commit(nextFiles: Script[], nextCharts = charts) {
-    const next = { files: nextFiles, charts: nextCharts };
+  const commit = useCallback((update: (previous: Library) => Library) => {
+    const next = update(latest.current);
+    latest.current = next;
     setLibrary(next);
     try {
       localStorage.setItem(key, JSON.stringify(next));
@@ -66,10 +78,90 @@ function useLibrary(key: string, symbol: string, showPanel: () => void) {
     } catch {
       setStorageError(true);
     }
+  }, [key]);
+
+  useEffect(() => {
+    if (!accountId) return;
+    const controller = new AbortController();
+    async function refresh() {
+      const result = await getCustomIndicators(controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result.success) setLoadError(result.message);
+      else if (!Array.isArray(result.data) || !result.data.every(isIndicator)) {
+        setLoadError("Invalid custom indicator list.");
+      } else {
+        commit(previous => mergeScripts(previous, result.data, newFile));
+      }
+      setLoading(false);
+    }
+    void refresh();
+    return () => controller.abort();
+  }, [accountId, attempt, commit]);
+
+  function retry() {
+    setLoadError("");
+    setLoading(true);
+    setAttempt(value => value + 1);
+  }
+
+  function updateFile(id: string, change: (file: Script) => Script) {
+    commit(previous => ({
+      ...previous, files: previous.files.map(file => file.id === id ? change(file) : file),
+    }));
+  }
+
+  async function mutate(action: "save" | "delete", operation: () => Promise<void>) {
+    if (pending.current || loading || loadError) throw new Error("Wait for My scripts to load.");
+    pending.current = true;
+    setBusy(action);
+    try {
+      await operation();
+    } finally {
+      pending.current = false;
+      setBusy(null);
+    }
+  }
+
+  function save(name: string) {
+    return mutate("save", async () => {
+      const { id, remoteId, code } = current;
+      if (!accountId) {
+        updateFile(id, file => ({ ...file, name, saved: code }));
+        return;
+      }
+      if (!code.trim()) throw new Error("Enter some indicator code before saving.");
+      if (code.length > 100_000) throw new Error("Indicator code must be 100,000 characters or fewer.");
+      if (name.includes("\0") || code.includes("\0")) throw new Error("Remove null characters before saving.");
+      const payload = { name: name.trim(), pine_script: code };
+      const result = remoteId
+        ? await updateCustomIndicator(remoteId, payload)
+        : await createCustomIndicator(payload);
+      if (!result.success) throw new Error(result.message);
+      if (!isIndicator(result.data) || (remoteId && result.data.id !== remoteId)) {
+        throw new Error("Could not verify the saved indicator.");
+      }
+      updateFile(id, file => savedScript(file, result.data, code));
+    });
+  }
+
+  function deleteFile() {
+    return mutate("delete", async () => {
+      if (accountId && current.remoteId) {
+        const result = await deleteCustomIndicator(current.remoteId);
+        if (!result.success) throw new Error(result.message);
+      }
+      commit(previous => {
+        const files = previous.files.filter(file => file.id !== current.id);
+        return {
+          files: files.length ? files : [newFile()],
+          charts: previous.charts.filter(chart => chart.id !== current.id),
+        };
+      });
+    });
   }
 
   function select(file: Script) {
-    commit([file, ...files.filter(f => f.id !== file.id)]);
+    commit(previous => ({ ...previous, files: [file, ...previous.files.filter(f => f.id !== file.id)] }));
   }
   function open(id?: string) {
     const file = files.find(f => f.id === id);
@@ -80,21 +172,26 @@ function useLibrary(key: string, symbol: string, showPanel: () => void) {
   function apply() {
     if (!symbol) throw new Error("Select an instrument first.");
     const definition = compileIndicator(current.code);
-    commit(files, [...charts.filter(s => s.id !== current.id || s.symbol !== symbol),
-      { id: current.id, code: current.code, symbol, hidden: false }]);
+    commit(previous => ({
+      ...previous, charts: [...previous.charts.filter(s => s.id !== current.id || s.symbol !== symbol),
+        { id: current.id, code: current.code, symbol, hidden: false }],
+    }));
     return definition.label;
   }
   function remove(id?: string) {
-    commit(files, charts.filter(item => item.symbol !== symbol || (id && item.id !== id)));
+    commit(previous => ({
+      ...previous, charts: previous.charts.filter(item => item.symbol !== symbol || (id && item.id !== id)),
+    }));
   }
 
   return {
     current, files, applied, open, symbol, apply, remove, storageError, select, favorites, toggleFavorite,
+    save, deleteFile, busy, loading, loadError, retry, signedIn: Boolean(accountId),
     create: (code?: string, name?: string) => select(newFile(code, name)),
-    save: (name: string) => select({ ...current, name, saved: current.code }),
-    edit: (code: string) => select({ ...current, code }),
-    deleteFile: () => commit(files.length > 1 ? files.slice(1) : [newFile()], charts.filter(s => s.id !== current.id)),
-    toggle: (id: string) => commit(files, charts.map(s => s.symbol === symbol && s.id === id ? { ...s, hidden: !s.hidden } : s)),
+    edit: (code: string) => updateFile(current.id, file => ({ ...file, code })),
+    toggle: (id: string) => commit(previous => ({
+      ...previous, charts: previous.charts.map(s => s.symbol === symbol && s.id === id ? { ...s, hidden: !s.hidden } : s),
+    })),
   };
 }
 
@@ -109,6 +206,6 @@ export function useScripts() {
 export function ScriptWorkspace({ children, accountId, symbol, showPanel }: {
   children: ReactNode; accountId?: string; symbol: string; showPanel: () => void;
 }) {
-  const library = useLibrary("woxb.indicators.v1:" + (accountId ?? "guest"), symbol, showPanel);
+  const library = useLibrary(accountId, symbol, showPanel);
   return <Scripts.Provider value={library}>{children}</Scripts.Provider>;
 }

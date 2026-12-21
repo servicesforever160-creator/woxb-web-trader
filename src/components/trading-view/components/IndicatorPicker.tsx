@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Activity, Braces, ChartCandlestick, ChartNoAxesCombined, Check, Layers, Plus, Search, Star, ChartColumn, X } from "lucide-react";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
+import { starter } from "@/src/terminal/scripts/compileIndicator";
 import { Button } from "@/src/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
 import { Input } from "@/src/components/ui/input";
@@ -72,8 +73,12 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
       case "Volume": return volume;
     }
   });
+  const showScripts = page === "My scripts" || searching;
   const files = scripts.files.map(file => ({
-    id: file.id, name: file.name || scripts.applied.find(s => s.id === file.id)?.definition.label,
+    id: file.id,
+    name: file.name || scripts.applied.find(s => s.id === file.id)?.definition.label
+      || (file.code !== starter ? "Untitled indicator" : ""),
+    status: file.saved !== file.code ? "Draft" : file.remoteId ? "My scripts" : "Local",
   })).filter(file => {
     if (!file.name) return false;
     if (searching) return matches(normalize(file.name));
@@ -137,8 +142,16 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
             </div>}
             {page === "Technicals" && !searching && hints[tab] && <p>{hints[tab]}</p>}
             <ul key={page + tab + search} aria-label="Matching studies">
+              {showScripts && scripts.loading &&
+                <li className="indicator-empty" role="status">Loading My scripts…</li>}
+              {showScripts && scripts.loadError &&
+                <li className="indicator-empty" role="alert">{scripts.loadError}
+                  <Button variant="outline" size="sm" className="ml-2" onClick={scripts.retry}>Retry</Button>
+                </li>}
               {files.map(file => <li key={file.id}>
-                <Button variant="unstyled" className="indicator-name" onClick={() => edit(file.id)}><Braces />{file.name}<small>My scripts</small></Button>
+                <Button variant="unstyled" className="indicator-name" onClick={() => edit(file.id)}>
+                  <Braces /><span className="truncate" title={file.name}>{file.name}</span><small>{file.status}</small>
+                </Button>
                 {page === "On chart" && !searching && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name}`}
                   onClick={() => scripts.remove(file.id)}><X /></Button>}
               </li>)}
@@ -157,7 +170,7 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
                   </Button>
                 </li>;
               })}
-              {!filtered.length && !files.length && <li className="indicator-empty">
+              {!filtered.length && !files.length && !(showScripts && (scripts.loading || scripts.loadError)) && <li className="indicator-empty">
                 {searching ? "No matches. Try a name or abbreviation." : page === "Favorites"
                   ? "Use the star beside a study to save it here." : page === "My scripts"
                   ? "Create a script or open one from the editor." : "No studies on this chart yet."}
