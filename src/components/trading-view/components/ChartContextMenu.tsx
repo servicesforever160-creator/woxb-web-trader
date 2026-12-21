@@ -87,7 +87,7 @@ export default function ChartContextMenu(props: Props) {
           <ContextMenu.Popup className="chart-context-menu" aria-label="Chart actions"
             onKeyDown={event => {
               event.stopPropagation();
-              if (event.altKey && event.key.toLowerCase() === "r") {
+              if (event.altKey && !event.shiftKey && event.key.toLowerCase() === "r") {
                 event.preventDefault();
                 actions.current?.close();
                 props.onReset();

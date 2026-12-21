@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { addToast } from "@/src/components/ui/toast";
-import { DRAWING_POINTS, isPositionTool } from "./constants/chartDrawings";
+import { validAnnotation } from "./utils/annotations";
+import { DRAWING_POINTS, isAnnotationTool, isPositionTool } from "./constants/chartDrawings";
 import type { ChartDrawing } from "./types/chartDrawings";
 
 // Keep the current chart in this tab. The terminal mounts after session initialization.
-export function useChartPreference(key: string, fallback: string, initial?: string) {
+export function useChartPreference(key: string, fallback: string) {
   const [value, setValue] = useState(() => {
-    if (initial !== undefined) return initial;
     try {
       return sessionStorage.getItem(key) || fallback;
     } catch {
@@ -27,6 +27,7 @@ export function useChartPreference(key: string, fallback: string, initial?: stri
 function validDrawing(drawing: ChartDrawing) {
   if (!drawing || !Number.isSafeInteger(drawing.id) || drawing.id < 0 || drawing.id >= Number.MAX_SAFE_INTEGER
     || !Object.hasOwn(DRAWING_POINTS, drawing.tool) || drawing.tool === "Measure") return false;
+  if (isAnnotationTool(drawing.tool) && !validAnnotation(drawing)) return false;
   const position = isPositionTool(drawing.tool);
   const count = position ? 3 : DRAWING_POINTS[drawing.tool];
   if (!Array.isArray(drawing.points) || drawing.points.length < count

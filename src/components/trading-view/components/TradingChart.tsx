@@ -17,17 +17,29 @@ import { chartDate } from "@/src/terminal/settings/preferences";
 import { TickMarkType } from "lightweight-charts";
 import IndicatorLegend from "./IndicatorLegend";
 import ChartContextMenu, { type ChartTarget } from "./ChartContextMenu";
+import type { ChartDisplay } from "@/src/terminal/layout/workspaceLayouts";
+import PriceScaleMenu from "./PriceScaleMenu";
+import PriceActions from "./PriceActions";
+import { usePriceScale } from "./usePriceScale";
+import { useScaleLines } from "./useScaleLines";
 import ChartToolbar from "./ChartToolbar";
 import type { CursorMode } from "./CursorMenu";
 import { useCursorGestures } from "./useCursorGestures";
+import { Textarea } from "@/src/components/ui/textarea";
+import ChartTableEditor from "./ChartTableEditor";
+import { chartTextStyle, hasInlineContent, isInlineAnnotation, resizeTable, resizeTableBox, tableCellAt, tableStyle } from "../utils/annotations";
+import AnnotationDialog from "./AnnotationDialog";
 import LineToolEditor from "./LineToolEditor";
 import { CANDLE_COLORS } from "../constants/chart";
 import { INDICATORS } from "../constants/indicators";
-import { DRAWING_POINTS, isEditorTool, isPositionTool, isProjectionTool } from "../constants/chartDrawings";
+import { DRAWING_POINTS, isAnnotationTool, isFreehand, isShapeTool, isOpenEnded, isCycleTool, isPatternTool, isEditorTool, isPositionTool, isProjectionTool } from "../constants/chartDrawings";
 import type { ChartCandle, ChartSettings } from "../types/chart";
 import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
 import type { ChartNavigation } from "../utils/chartNavigation";
+import { squareCorner } from "../utils/fibGannDrawings";
+import { usesPatternBadges } from "../utils/patternDrawings";
 import { createDrawingLayer, moveDrawingAnchor, projectDrawingPoint } from "../utils/chartDrawings";
+import { attachCandleCountdown } from "../utils/countdownAxis";
 import { createChartSeries } from "../utils/chartSeries";
 import { ghostInputs } from "../utils/ghostFeed";
 import { DEFAULT_POSITION, updatePositionExits } from "../utils/positionDrawing";
@@ -42,6 +54,10 @@ function isCandlestick(bar: { time: Time }): bar is CandlestickData {
 export type ChartHandle = { download: () => void };
 
 type TradingChartProps = {
+  chartDisplay: ChartDisplay;
+  onCountdown: (checked: boolean) => void;
+  onPriceAlert?: (price: number) => void;
+  onOrderPanel?: () => void;
   ref: Ref<ChartHandle>;
   drawingKey: string;
   intervalSeconds: number;
@@ -63,6 +79,10 @@ type TradingChartProps = {
 };
 
 export default function TradingChart({
+  chartDisplay,
+  onCountdown,
+  onPriceAlert,
+  onOrderPanel,
   ref,
   drawingKey,
   intervalSeconds,
@@ -85,7 +105,8 @@ export default function TradingChart({
   const scripts = useScripts();
   const { prefs } = usePreferences();
   const { alignment, levels, positions: showPositions, offset } = prefs;
-  const ask = prefs.source === "Ask" ? quotes[symbol]?.ask?.price : undefined;
+  const scaleTrigger = useRef<HTMLButtonElement>(null);
+  const plusY = useRef<number | null>(null);
   const applied = scripts.applied;
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -99,6 +120,7 @@ export default function TradingChart({
       link.click();
     },
   }), [symbol]);
+  const countdownRef = useRef<HTMLSpanElement>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const updateChartSeries = useRef<ReturnType<typeof createChartSeries> | null>(null);
   const firstTimeRef = useRef<UTCTimestamp | undefined>(undefined);
@@ -130,6 +152,7 @@ export default function TradingChart({
   const [activeAnchor, setActiveAnchor] = useState<{ id: number; index: number } | null>(null);
   const anchorDragRef = useRef<{
     index: number; original: ChartDrawing; x: number; y: number; pointerId: number;
+    tableOrigin?: { x: number; y: number };
   } | null>(null);
   const [magnet, setMagnet] = useState(false);
   const [keepDrawing, setKeepDrawing] = useState(false);
@@ -139,9 +162,25 @@ export default function TradingChart({
   const [cursorTime, setCursorTime] = useState<DrawingPoint | null>(null);
   const copied = useRef<{ text: string; drawing: ChartDrawing } | null>(null);
   const pastePoint = useRef<{ x: number; y: number } | null>(null);
+  const textInput = useRef<HTMLTextAreaElement>(null);
+  const tableInput = useRef<HTMLDivElement>(null);
+  const focusedCell = useRef<HTMLInputElement>(null);
+  const [initialCell, setInitialCell] = useState(0);
+  const [inlineDraft, setInlineDraft] = useState<ChartDrawing | null>(null);
+  const [annotation, setAnnotation] = useState<ChartDrawing | null>(null);
   const [showObjects, setShowObjects] = useState(false);
   const [projectionOpen, setProjectionOpen] = useState(false);
   const [projectionStyle, setProjectionStyle] = useState<ChartDrawing["style"]>();
+
+  // A hidden palette must not leave an invisible drawing or eraser tool active.
+  if (!chartDisplay.toolbar && (tool !== "Cross" || erasing || projectionOpen)) {
+    setTool("Cross");
+    setErasing(false);
+    setProjectionOpen(false);
+    setDraft([]);
+    setPreviewPoint(null);
+    setMeasurement(null);
+  }
 
   const checkHistory = useEffectEvent((range: LogicalRange | null) => {
     if (!range || updatingDataRef.current) return;
@@ -150,7 +189,7 @@ export default function TradingChart({
     if (bars && bars.barsBefore < 25) onLoadOlder();
   });
 
-  const addDrawing = (drawingTool: DrawingTool, points: DrawingPoint[], text?: string) => {
+  const addDrawing = (drawingTool: DrawingTool, points: DrawingPoint[], extra: Pick<ChartDrawing, "text" | "closed"> = {}) => {
     const id = nextDrawingId.current++;
     const source = renderDrawingsRef.current?.candles;
     const pattern = drawingTool === "Bars Pattern" ? source?.range(points[0], points[1]) : undefined;
@@ -162,7 +201,7 @@ export default function TradingChart({
       ];
     }
     const style = isProjectionTool(drawingTool) ? projectionStyle : undefined;
-    const drawing: ChartDrawing = { id, tool: drawingTool, points, text, pattern, style };
+    const drawing: ChartDrawing = { id, tool: drawingTool, points, ...extra, pattern, style };
     if (drawingTool === "Ghost Feed") drawing.ghost = ghost;
     if (isPositionTool(drawingTool)) {
       const format = seriesRef.current?.options().priceFormat;
@@ -181,7 +220,47 @@ export default function TradingChart({
     if (!keepDrawing) setTool("Cross");
   };
 
-  const undoGhostPoint = () => {
+  function focusInlineEditor() {
+    const input = textInput.current ?? (focusedCell.current?.isConnected
+      ? focusedCell.current : tableInput.current?.querySelector("input"));
+    input?.focus({ preventScroll: true });
+  }
+
+  function finishInlineEdit(next = inlineDraft) {
+    setInlineDraft(null);
+    if (!next || !hasInlineContent(next)) {
+      setSelectedId(null);
+      return;
+    }
+    setDrawings(current => current.some(d => d.id === next.id)
+      ? current.map(d => d.id === next.id ? next : d)
+      : [...current, next]);
+  }
+
+  function closeInlineEditor(cancel: boolean) {
+    if (cancel) {
+      setInlineDraft(null);
+      setSelectedId(null);
+    } else finishInlineEdit();
+    chartContainerRef.current?.focus({ preventScroll: true });
+  }
+
+  const commitOutside = useEffectEvent((event: globalThis.PointerEvent) => {
+    const target = event.target;
+    if (annotation || !(target instanceof Element) || target === textInput.current || tableInput.current?.contains(target) ||
+      target.closest('.line-editor, .line-editor-popover, [role="listbox"]')) return;
+    finishInlineEdit();
+    setSelectedId(null);
+  });
+  const typing = !!inlineDraft;
+  useEffect(() => {
+    if (!typing) return;
+    const outside = (event: globalThis.PointerEvent) => commitOutside(event);
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [typing]);
+
+  const undoDrawingPoint = () => {
     setDraft(current => current.slice(0, -1));
     setPreviewPoint(null);
     chartContainerRef.current?.focus({ preventScroll: true });
@@ -271,32 +350,11 @@ export default function TradingChart({
   };
 
   const handleChartClick = useEffectEvent((x: number, y: number) => {
-    if (tool === "Cross" || tool === "Brush" || tool === "Measure" || isEditorTool(tool)) return;
-
+    if (tool !== "Icon") return;
     const point = getPoint(x, y, magnet);
     if (!point) return;
-
-    if (tool === "Text" || tool === "Icon") {
-      const text = window.prompt(
-        tool === "Text" ? "Chart annotation" : "Choose an icon or emoji",
-        tool === "Icon" ? "★" : "",
-      );
-      if (text?.trim()) addDrawing(tool, [point], text.trim());
-      return;
-    }
-
-    const points = [...draft, point];
-    if (points.length === DRAWING_POINTS[tool]) {
-      addDrawing(tool, points);
-    } else {
-      setDraft(points);
-    }
-  });
-
-  const updatePreview = useEffectEvent((point?: { x: number; y: number }) => {
-    if (tool !== "Cross" && tool !== "Brush" && tool !== "Measure" && !isEditorTool(tool) && draft.length) {
-      setPreviewPoint(point ? getPoint(point.x, point.y, magnet) : null);
-    }
+    const text = window.prompt("Choose an icon or emoji", "\u2605");
+    if (text?.trim()) addDrawing(tool, [point], { text: text.trim() });
   });
 
   function handleTradeLinePointer(event: PointerEvent<HTMLDivElement>, x: number, y: number) {
@@ -388,7 +446,7 @@ export default function TradingChart({
 
     const element = event.currentTarget;
     const bounds = element.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
+    const x = event.clientX - bounds.left - chart.priceScale("left").width();
     const y = event.clientY - bounds.top;
     const drag = anchorDragRef.current;
     if (!drag && !tradeDragRef.current) {
@@ -418,7 +476,26 @@ export default function TradingChart({
       const dy = y - drag.y;
       let next = original;
       if (event.type !== "pointercancel" && Math.hypot(dx, dy) > 2) {
-        if (index < 0) {
+        if (drag.tableOrigin) {
+          // At a pane edge the visible table can be offset from its stored anchor.
+          const { width, height } = chart.paneSize();
+          const left = Math.max(0, Math.min(width - 1, drag.tableOrigin.x + dx));
+          const top = Math.max(0, Math.min(height - 1, drag.tableOrigin.y + dy));
+          const point = getPoint(left, top, false);
+          if (original.screenAnchor) next = { ...original, screenAnchor: { x: left / width, y: top / height } };
+          else if (point) next = { ...original, points: [point] };
+        } else if (original.screenAnchor && (original.tool !== "Note" || index === 1)) {
+          const { width, height } = chart.paneSize();
+          next = { ...original, screenAnchor: {
+            x: Math.max(0, Math.min(1, original.screenAnchor.x + dx / width)),
+            y: Math.max(0, Math.min(1, original.screenAnchor.y + dy / height)),
+          } };
+        } else if (original.tool === "Note" && index === 1) {
+          // Keep the grab offset when moving a note by its text.
+          const label = projectDrawingPoint(chart, series, original.points[1]);
+          const point = label && getPoint(label.x + dx, label.y + dy, magnet);
+          if (point) next = moveDrawingAnchor(original, index, point);
+        } else if (index < 0 || original.tool === "Text" || original.tool === "Table") {
           const points = original.points.map(point => {
             const anchor = projectDrawingPoint(chart, series, point);
             return anchor && getPoint(anchor.x + dx, anchor.y + dy, false);
@@ -426,6 +503,16 @@ export default function TradingChart({
           if (points.every(p => p !== null)) next = { ...original, points };
         } else {
           let point = getPoint(x, y, magnet);
+          if (original.tool === "Gann Square Fixed" || (original.tool === "Gann Square" && event.shiftKey)) {
+            const fixed = projectDrawingPoint(chart, series, original.points[1 - index]);
+            const moving = projectDrawingPoint(chart, series, original.points[index]);
+            if (fixed && moving) {
+              const aspect = original.tool === "Gann Square Fixed" || moving.x === fixed.x
+                ? 1 : Math.abs((moving.y - fixed.y) / (moving.x - fixed.x));
+              const corner = squareCorner(fixed, { x, y }, aspect);
+              point = getPoint(corner.x, corner.y, false);
+            }
+          }
           if (original.position && (index === 0 || index === 3)) {
             const fixed = projectDrawingPoint(chart, series, original.points[index === 0 ? 1 : 0]);
             if (fixed) point = getPoint(index === 0 ? Math.min(x, fixed.x - 24) : Math.max(x, fixed.x + 24), y, false);
@@ -438,6 +525,13 @@ export default function TradingChart({
       }
 
       if (event.type !== "pointermove") {
+        if (event.type === "pointerup" && isInlineAnnotation(original.tool) && Math.hypot(dx, dy) <= 2) {
+          if (original.tool === "Table" && original.cells) {
+            const box = renderDrawingsRef.current?.annotationBounds(original.id);
+            setInitialCell(tableCellAt(original.cells, box, x, y));
+          }
+          setInlineDraft(original);
+        }
         anchorDragRef.current = null;
         element.releasePointerCapture(event.pointerId);
       }
@@ -453,7 +547,6 @@ export default function TradingChart({
 
     for (let drawingIndex = drawings.length - 1; drawingIndex >= 0; drawingIndex--) {
       const drawing = drawings[drawingIndex];
-      if (drawing.tool === "Brush") continue;
 
       const editable = isEditorTool(drawing.tool);
       const index = editable
@@ -475,7 +568,8 @@ export default function TradingChart({
         element.focus({ preventScroll: true });
         setSelectedId(editable ? drawing.id : null);
         if (drawing.locked) return;
-        anchorDragRef.current = { index, original: drawing, x, y, pointerId: event.pointerId };
+        const tableOrigin = drawing.tool === "Table" ? renderDrawingsRef.current?.annotationBounds(drawing.id) : undefined;
+        anchorDragRef.current = { index, original: drawing, x, y, pointerId: event.pointerId, tableOrigin };
         element.setPointerCapture(event.pointerId);
       }
       return;
@@ -487,25 +581,25 @@ export default function TradingChart({
 
   const handleDrawingDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button === 2) return;
-    if (tool !== "Brush" && tool !== "Measure" && !isEditorTool(tool)) return;
+    if (tool !== "Measure" && !isEditorTool(tool)) return;
     // Selecting a tool only arms it. Wait for a chart anchor before previewing.
+    if (!event.isPrimary) return;
     if (event.type === "pointermove" && isEditorTool(tool) && !lineStart.current && !draft.length) return;
     const chart = chartRef.current;
     if (!chart) return;
 
     const element = event.currentTarget;
     const bounds = element.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
+    const x = event.clientX - bounds.left - chart.priceScale("left").width();
     const y = event.clientY - bounds.top;
     const { width, height } = chart.paneSize();
-    const point = x >= 0 && x < width && y >= 0 && y < height
-      ? getPoint(x, y, tool !== "Brush" && magnet)
+    let point = x >= 0 && x < width && y >= 0 && y < height
+      ? getPoint(x, y, !isFreehand(tool) && magnet)
       : null;
 
     // The chart's click subscription drops the second of two fast clicks.
     // Capture line anchors directly so rapid taps and dragging both work.
-    if (isEditorTool(tool)) {
-      if (!event.isPrimary) return;
+    if (isEditorTool(tool) && !isFreehand(tool)) {
       const count = DRAWING_POINTS[tool];
       const start = lineStart.current;
       if (event.type === "pointerdown") {
@@ -521,7 +615,18 @@ export default function TradingChart({
         lineStart.current = { x, y, point };
         return;
       }
-      const dragged = start && !draft.length && count > 1 && Math.hypot(x - start.x, y - start.y) > 5;
+      // Place each ABCD vertex separately so a small drag on A cannot also commit B.
+      const dragged = start && !draft.length && count > 1 && tool !== "ABCD Pattern"
+        && Math.hypot(x - start.x, y - start.y) > 5;
+      const first = draft[0] ?? (dragged ? start.point : undefined);
+      if (point && first && tool === "Time Cycles") point = { ...point, price: first.price };
+      if (point && first && seriesRef.current && (tool === "Gann Square Fixed" || ((tool === "Gann Square" || tool === "Rectangle") && event.shiftKey))) {
+        const fixed = projectDrawingPoint(chart, seriesRef.current, first);
+        if (fixed) {
+          const corner = squareCorner(fixed, { x, y });
+          point = getPoint(corner.x, corner.y, false);
+        }
+      }
       if (event.type === "pointermove") {
         if (dragged) setDraft([start.point]);
         if (dragged || draft.length) setPreviewPoint(point);
@@ -541,12 +646,20 @@ export default function TradingChart({
         if (target && stop) addDrawing(tool, [point, target, stop]);
         return;
       }
+      if (tool === "ABCD Pattern" && !draft.length) point = start.point;
       const points = dragged ? [start.point, point] : [...draft, point];
-      if (tool === "Ghost Feed") {
+      if (isOpenEnded(tool)) {
+        if (tool === "Polyline" && draft.length >= 3 && seriesRef.current) {
+          const origin = projectDrawingPoint(chart, seriesRef.current, draft[0]);
+          if (origin && Math.hypot(x - origin.x, y - origin.y) <= 8) {
+            addDrawing(tool, draft, { closed: true });
+            return;
+          }
+        }
         const last = draft.at(-1);
         const series = seriesRef.current;
         const anchor = last && series && projectDrawingPoint(chart, series, last);
-        // A second click on the endpoint finishes without inserting another candle.
+        // A second click on the endpoint finishes without duplicating it.
         if (anchor && Math.hypot(x - anchor.x, y - anchor.y) <= 5) {
           if (draft.length >= count) addDrawing(tool, draft);
         } else {
@@ -554,8 +667,34 @@ export default function TradingChart({
         }
         return;
       }
+      if (isCycleTool(tool) && points.length === 2 && seriesRef.current) {
+        const origin = projectDrawingPoint(chart, seriesRef.current, points[0]);
+        const end = projectDrawingPoint(chart, seriesRef.current, points[1]);
+        if (origin && end && Math.abs(origin.x - end.x) < 2) {
+          setDraft([points[0]]);
+          return;
+        }
+      }
       if ((tool === "Regression Trend" || tool === "Bars Pattern") && points[0].time === points[1]?.time) {
         setDraft([points[0]]);
+        return;
+      }
+      if (points.length === count && isInlineAnnotation(tool)) {
+        setDraft([]);
+        const id = nextDrawingId.current++;
+        setSelectedId(id);
+        if (tool === "Table") {
+          setInitialCell(-1);
+          setInlineDraft({ id, tool, points, cells: resizeTable([], 3, 3) });
+        } else setInlineDraft({ id, tool, points, text: "" });
+        setHidden(false);
+        if (!keepDrawing) setTool("Cross");
+        return;
+      }
+      if (points.length === count && isAnnotationTool(tool)
+        && !["Price note", "Price label", "Pin", "Flag mark", "Signpost"].includes(tool)) {
+        setDraft([]);
+        setAnnotation({ id: -1, tool, points });
         return;
       }
       if (points.length === count) addDrawing(tool, points);
@@ -625,6 +764,7 @@ export default function TradingChart({
         },
       },
 
+      leftPriceScale: { borderColor: colors.grid },
       rightPriceScale: {
         borderColor: colors.grid,
       },
@@ -648,7 +788,21 @@ export default function TradingChart({
       },
     });
     seriesRef.current = series;
-    renderDrawingsRef.current = createDrawingLayer(chart, series, intervalSeconds, colors.background);
+    renderDrawingsRef.current = createDrawingLayer(chart, series, intervalSeconds, colors.background,
+      ({ x, y, w, h }, left) => {
+        const atTop = y < 55;
+        chartContainerRef.current?.toggleAttribute("data-label-at-top", atTop);
+        const input = textInput.current ?? tableInput.current;
+        if (!input) return;
+        input.style.opacity = "1";
+        input.style.transform = "translate(" + Math.round(x + left) + "px, " + Math.round(y) + "px)";
+        input.style.width = Math.ceil(w + (tableInput.current ? 0 : 1)) + "px";
+        if (tableInput.current) {
+          input.dataset.x = String(x);
+          input.dataset.y = String(y);
+        }
+        input.style.height = h + "px";
+      });
     tradeLinesRef.current = createTradeLineLayer(series, chart, intervalSeconds, () => {
       syncDraft.current?.();
       syncAlerts.current?.();
@@ -659,11 +813,7 @@ export default function TradingChart({
     chart.subscribeClick(({ point, paneIndex }) => {
       if (point && paneIndex === 0) handleChartClick(point.x, point.y);
     });
-    chart.subscribeCrosshairMove(({ point, paneIndex }) => {
-      updatePreview(paneIndex === 0 ? point : undefined);
-    });
 
-    const priceScale = chart.priceScale("right");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let zoomFrame: number | undefined;
     let lastFrame = 0;
@@ -677,6 +827,7 @@ export default function TradingChart({
 
     const animatePriceZoom = (now: number) => {
       zoomFrame = undefined;
+      const priceScale = series.priceScale();
       const range = priceScale.getVisibleRange();
       if (!range || range.to <= range.from) return stopPriceZoom();
 
@@ -696,16 +847,22 @@ export default function TradingChart({
     };
 
     const zoomPriceScale = (event: WheelEvent) => {
+      const { handleScale } = chart.options();
+      const dragAxes = typeof handleScale === "boolean" ? handleScale : handleScale.axisPressedMouseMove;
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32
         : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? container.clientHeight : 1;
       if (event.ctrlKey || event.metaKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
       const bounds = container.getBoundingClientRect();
-      if (event.clientX < bounds.right - priceScale.width() || event.clientY >= bounds.top + chart.paneSize().height) return;
+      const priceScale = series.priceScale();
+      const distance = chart.options().leftPriceScale.visible ? event.clientX - bounds.left : bounds.right - event.clientX;
+      if (distance > priceScale.width() || event.clientY >= bounds.top + chart.paneSize().height) return;
 
       // Intercept only the price axis before the chart turns the wheel into time zoom.
       event.preventDefault();
       event.stopPropagation();
-      if (event.buttons || tradeDragRef.current || anchorDragRef.current) return;
+      // The library accepts raw ranges only on a regular price scale.
+      if (event.buttons || tradeDragRef.current || anchorDragRef.current ||
+        priceScale.options().mode !== 0 || !(typeof dragAxes === "boolean" ? dragAxes : dragAxes.price)) return;
 
       const pixels = Math.max(-150, Math.min(150, event.deltaY * unit));
       // Reverse immediately, even if several wheel events are still easing out.
@@ -748,6 +905,18 @@ export default function TradingChart({
     };
   }, [symbol, theme, intervalSeconds]);
 
+  useEffect(() => {
+    chartRef.current?.applyOptions({
+      grid: {
+        vertLines: { visible: chartDisplay.grid },
+        horzLines: { visible: chartDisplay.grid },
+      },
+    });
+  }, [symbol, theme, intervalSeconds, chartDisplay.grid]);
+
+  const scaleControl = usePriceScale(chartRef, seriesRef, chartContainerRef,
+    drawingKey.slice(0, drawingKey.lastIndexOf(":")), theme);
+  const display = scaleControl.options;
   const chartCandles = useMemo(() => {
     const candlesByTime = new Map<UTCTimestamp, ChartCandle>();
 
@@ -781,7 +950,7 @@ export default function TradingChart({
     try {
       renderDrawingsRef.current?.candles.set(chartCandles);
       series.setData(chartCandles);
-      updateChartSeries.current?.(chartCandles, settings, applied);
+      updateChartSeries.current?.(chartCandles, settings, applied, display, symbol);
 
       if (firstTime !== undefined && previousFirstTime === undefined) {
         scale.setVisibleLogicalRange({ from: Math.max(0, chartCandles.length - 100), to: chartCandles.length + 4 });
@@ -796,7 +965,18 @@ export default function TradingChart({
     } finally {
       updatingDataRef.current = false;
     }
-  }, [symbol, theme, chartCandles, settings, applied]);
+  }, [symbol, theme, chartCandles, settings, applied, display]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    if (!chartDisplay.countdown || !chart || !series || !countdownRef.current) return;
+    const detach = attachCandleCountdown(chart, series, settings.type, intervalSeconds, countdownRef.current);
+    return () => {
+      // Chart removal already detaches all its primitives.
+      detach(seriesRef.current !== series);
+    };
+  }, [chartDisplay.countdown, settings.type, symbol, theme, intervalSeconds]);
 
   useEffect(() => {
     const scale = chartRef.current?.timeScale();
@@ -834,41 +1014,50 @@ export default function TradingChart({
     const displayed = editing && proposed
       ? new Map(positions).set(editing.id, { ...editing, ...proposed })
       : positions;
-    tradeLinesRef.current?.setPositions(symbol, displayed, marksHidden, { alignment, levels, positions: showPositions });
-  }, [positions, symbol, theme, marksHidden, editing, proposed, alignment, levels, showPositions]);
+    tradeLinesRef.current?.setPositions(symbol, displayed, marksHidden, { alignment, levels, positions: showPositions }, display.priceOnly);
+  }, [positions, symbol, theme, marksHidden, editing, proposed, alignment, levels, showPositions, display.priceOnly]);
 
-  useEffect(() => {
-    const series = seriesRef.current;
-    if (!series || !ask || !Number.isFinite(ask)) return;
-    const line = series.createPriceLine({ price: ask, color: "#0789f9", lineWidth: 1, title: "Ask" });
-    return () => { if (seriesRef.current === series) series.removePriceLine(line); };
-  }, [ask, symbol, theme]);
+  const spreadVisible = display.bidAskLabels || display.bidAskLines;
+  useScaleLines(chartRef, seriesRef, display, chartCandles,
+    spreadVisible ? quotes[symbol]?.bid?.price : undefined,
+    spreadVisible || prefs.source === "Ask" ? quotes[symbol]?.ask?.price : undefined,
+    prefs.source === "Ask", theme);
 
   useEffect(() => {
     // Format labels only. Candles, drawings and trades retain their original UTC timestamps.
     const local = (time: Time) => chartDate(Number(time) * 1000, offset);
     const month = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
+    const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" });
+    function clock(date: string, seconds: boolean) {
+      const hour = Number(date.slice(11, 13));
+      const minutes = date.slice(13, seconds ? 19 : 16);
+      return display.twelveHour ? (hour % 12 || 12) + minutes + (hour >= 12 ? " PM" : " AM") : date.slice(11, 13) + minutes;
+    }
+    const day = (date: string) => display.weekdays ? weekday.format(new Date(date)) + " " : "";
     chartRef.current?.applyOptions({
-      localization: { timeFormatter: (time: Time) => local(time).slice(0, 19).replace("T", " ") },
+      localization: { timeFormatter: (time: Time) => {
+        const date = local(time);
+        return day(date) + date.slice(0, 10) + " " + clock(date, display.seconds);
+      } },
       timeScale: {
         tickMarkFormatter(time: Time, type: TickMarkType) {
-          if (!offset || typeof time !== "number") return null;
+          if (typeof time !== "number" || (!offset && !display.weekdays && !display.twelveHour && !display.seconds)) return null;
           const date = local(time);
           if (type === TickMarkType.Year) return date.slice(0, 4);
           if (type === TickMarkType.Month) return month.format(new Date(date));
-          if (type === TickMarkType.DayOfMonth && intervalSeconds >= 86400) return date.slice(8, 10);
-          return date.slice(11, type === TickMarkType.TimeWithSeconds ? 19 : 16);
+          if (type === TickMarkType.DayOfMonth) return day(date) + date.slice(8, 10);
+          return clock(date, display.seconds);
         },
       },
     });
-  }, [symbol, theme, intervalSeconds, offset]);
+  }, [symbol, theme, intervalSeconds, offset, display.weekdays, display.twelveHour, display.seconds]);
 
   useEffect(() => {
     tradeLinesRef.current?.setPricing(quotes, account.currency);
   }, [quotes, account.currency, theme]);
 
   useEffect(() => {
-    const allowPan = tool !== "Brush" && tool !== "Measure" && !isEditorTool(tool);
+    const allowPan = tool !== "Measure" && !isEditorTool(tool);
     chartRef.current?.applyOptions({
       crosshair: {
         mode: cursorMode !== "Cross" && cursorMode !== "Dot" ? CrosshairMode.Hidden
@@ -883,12 +1072,14 @@ export default function TradingChart({
     });
   }, [theme, magnet, tool, cursorTime, cursorMode]);
 
+  const patternText = theme === "dark" ? "#92baff" : "#1f4bd1";
   useEffect(() => {
-    const visible = hidden ? [] : drawings.map(drawing => ({
+    const visible: ChartDrawing[] = hidden ? [] : drawings.filter(d => d.id !== inlineDraft?.id).map(drawing => ({
       ...drawing,
       selected: !locked && selectedId === drawing.id,
       activeAnchor: !locked && !drawing.locked && activeAnchor?.id === drawing.id ? activeAnchor.index : undefined,
     }));
+    if (inlineDraft) visible.push({ ...inlineDraft, selected: true, editingText: true });
     const points = previewPoint ? [...draft, previewPoint] : draft;
     const preview = tool !== "Cross" && draft.length
       ? [{ id: -1, tool, points, ghost: tool === "Ghost Feed" ? ghost : undefined, style: isProjectionTool(tool) ? projectionStyle : undefined }] : [];
@@ -896,15 +1087,24 @@ export default function TradingChart({
       id: -2, tool: "Vertical Line", points: [cursorTime], locked: true,
       style: { width: 1, color: theme === "dark" ? "#9da5a9" : "#68778b", dash: "dashed" },
     }] : [];
-    renderDrawingsRef.current?.render([...visible, ...preview, ...cursor, ...(measurement ? [measurement] : [])]);
-  }, [theme, cursorTime, hidden, locked, selectedId, activeAnchor, drawings, tool, draft, ghost, previewPoint, measurement, projectionStyle]);
+    const layers: ChartDrawing[] = [...visible, ...preview, ...cursor, ...(measurement ? [measurement] : [])];
+    renderDrawingsRef.current?.render(layers.map(drawing =>
+      isInlineAnnotation(drawing.tool)
+        ? { ...drawing, style: { ...drawing.style, ...chartTextStyle(drawing, theme === "dark"),
+            ...(drawing.tool === "Table" ? tableStyle(drawing, theme === "dark") : {}) } }
+        : ((isPatternTool(drawing.tool) && !usesPatternBadges(drawing.tool)) || isAnnotationTool(drawing.tool))
+        && !drawing.style?.textColor && !drawing.style?.color
+        ? { ...drawing, style: { ...drawing.style, textColor: patternText } } : drawing));
+  }, [theme, patternText, inlineDraft, cursorTime, hidden, locked, selectedId, activeAnchor, drawings, tool, draft, ghost, previewPoint, measurement, projectionStyle]);
 
-  const selected = !locked && !hidden && drawings.find(d => d.id === selectedId);
+  const selected = inlineDraft ?? (!locked && !hidden && drawings.find(d => d.id === selectedId));
+  const textInk = inlineDraft && chartTextStyle(inlineDraft, theme === "dark");
   const editorDrawing = selected || ((projectionOpen || isProjectionTool(tool)) && {
     id: -1, tool: "Long Position" as const, points: [], style: projectionStyle,
   });
   function removeSelected() {
     if (!selected || selected.locked) return;
+    setInlineDraft(null);
     setDrawings(current => current.filter(d => d.id !== selectedId));
     setSelectedId(null);
     setActiveAnchor(null);
@@ -916,7 +1116,7 @@ export default function TradingChart({
     const chart = chartRef.current;
     const count = seriesRef.current?.data().length;
     if (!chart || !count) return;
-    chart.priceScale("right").applyOptions({ autoScale: true });
+    scaleControl.fit();
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, count - 100), to: count + 4 });
   }
 
@@ -940,13 +1140,45 @@ export default function TradingChart({
     selectTool("Cross");
     setHidden(false);
     if (copied.current?.text === text) duplicateDrawing(copied.current.drawing, target);
-    else addDrawing("Text", [target.point], text.trim().slice(0, 240));
+    else addDrawing("Text", [target.point], { text: text.trim().slice(0, 240) });
+  }
+
+  function toggleLabelAnchor() {
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    if (!chart || !series || !selected || !isInlineAnnotation(selected.tool)) return;
+    const { width, height } = chart.paneSize();
+    const fixed = selected.screenAnchor;
+    const labelIndex = selected.points.length - 1;
+    const pixel = fixed ? { x: fixed.x * width, y: fixed.y * height } : projectDrawingPoint(chart, series, selected.points[labelIndex]);
+    if (!pixel || !width || !height) return;
+    const point = fixed ? getPoint(pixel.x, pixel.y, false) : selected.points[labelIndex];
+    if (!point) return;
+    const screenAnchor = fixed ? undefined : {
+      x: Math.max(0, Math.min(1, pixel.x / width)), y: Math.max(0, Math.min(1, pixel.y / height)),
+    };
+    const next = { ...moveDrawingAnchor(selected, labelIndex, point), screenAnchor };
+    if (inlineDraft) {
+      setInlineDraft(next);
+      focusInlineEditor();
+    } else setDrawings(current => current.map(d => d.id === next.id ? next : d));
   }
 
   function duplicateDrawing(original: ChartDrawing, target?: ChartTarget) {
     const chart = chartRef.current;
     const series = seriesRef.current;
     if (!chart || !series) return;
+    if (original.screenAnchor) {
+      const { width, height } = chart.paneSize();
+      const screenAnchor = {
+        x: target ? target.x / width : Math.min(1, original.screenAnchor.x + 24 / width),
+        y: target ? target.y / height : Math.max(0, original.screenAnchor.y - 24 / height),
+      };
+      const id = nextDrawingId.current++;
+      setDrawings(current => [...current, { ...original, id, screenAnchor, locked: false }]);
+      setSelectedId(id);
+      return;
+    }
     const first = projectDrawingPoint(chart, series, original.points[0]);
     if (!first) return;
     const dx = target ? target.x - first.x : 24;
@@ -963,13 +1195,33 @@ export default function TradingChart({
 
   return (
     <>
+      {annotation && (
+        <AnnotationDialog dark={theme === "dark"} drawing={annotation} onClose={() => {
+          if (annotation.id < 0 && !keepDrawing) selectTool("Cross");
+          setAnnotation(null);
+        }} onSave={next => {
+          if (inlineDraft) finishInlineEdit(next);
+          else if (next.id < 0) {
+            const id = nextDrawingId.current++;
+            setDrawings(current => [...current, { ...next, id }]);
+            if (!keepDrawing) {
+              setTool("Cross");
+              setSelectedId(id);
+            }
+          } else {
+            setDrawings(current => current.map(d => d.id === next.id ? next : d));
+          }
+          setAnnotation(null);
+        }} />
+      )}
       {edit && editing && (
         <ModifyPosition
           edit={edit} trade={editing} symbol={symbol} quotes={quotes} account={account}
           onPreview={setProposed} onSave={onChangeProtection} onDismiss={() => setEdit(null)}
         />
       )}
-      <ChartToolbar
+      {chartDisplay.toolbar && <ChartToolbar
+        selectedDrawing={selected ? selected.tool : undefined}
         cursor={{
           mode,
           showValues: values === "on",
@@ -987,26 +1239,65 @@ export default function TradingChart({
         locked={locked}
         onAction={selectTool}
         onProjectionOpen={setProjectionOpen}
-      />
+      />}
 
-      <div className="chart-plot" onKeyDown={(event) => {
-        if (event.altKey && event.key.toLowerCase() === "r" && event.target === chartContainerRef.current) {
-          event.preventDefault();
-          resetView();
-        }
-        if (event.key === "Escape") selectTool("Cross");
-        if (tool === "Ghost Feed" && event.target === chartContainerRef.current && !lineStart.current) {
-          if (event.key === "Enter" && draft.length >= DRAWING_POINTS[tool]) addDrawing(tool, draft);
-          if (event.key === "Backspace" && draft.length) {
-            event.preventDefault();
-            undoGhostPoint();
+      <div className="chart-plot" data-scale-left={display.left}
+        onContextMenuCapture={event => {
+          const rect = chartContainerRef.current?.getBoundingClientRect();
+          const axis = seriesRef.current?.priceScale();
+          if (!rect || !axis || !chartContainerRef.current?.contains(event.target as Node)) return;
+          const distance = display.left ? event.clientX - rect.left : rect.right - event.clientX;
+          if (distance > axis.width()) {
+            if (tool === "Polyline" && draft.length >= DRAWING_POINTS.Polyline) {
+              event.preventDefault();
+              event.stopPropagation();
+              addDrawing(tool, draft);
+            }
+            return;
           }
-        }
-        if (event.key === "Delete" && selected && event.target === chartContainerRef.current) removeSelected();
-      }}>
+          event.preventDefault();
+          event.stopPropagation();
+          scaleTrigger.current?.click();
+        }}
+        onPointerMove={event => {
+          if (!display.plus || event.buttons || !chartContainerRef.current?.contains(event.target as Node)) return;
+          const height = chartRef.current?.paneSize().height;
+          if (!height) return;
+          const y = Math.max(11, Math.min(height - 11, event.clientY - event.currentTarget.getBoundingClientRect().top));
+          plusY.current = y;
+          event.currentTarget.style.setProperty("--plus-y", y + "px");
+        }}
+        onKeyDown={(event) => {
+          if (event.altKey && !event.shiftKey && !event.ctrlKey && event.target === chartContainerRef.current) {
+            const key = event.key.toLowerCase();
+            if (key === "r") scaleControl.fit();
+            else if (key === "i") scaleControl.change({ invert: !display.invert });
+            else if (key === "p" || key === "l") {
+              const mode = key === "p" ? 2 : 1;
+              scaleControl.change({ mode: display.mode === mode ? 0 : mode });
+            } else return;
+            event.preventDefault();
+          }
+          if (event.key === "Escape") {
+            if ((tool === "Path" || tool === "Polyline") && draft.length >= DRAWING_POINTS[tool]) addDrawing(tool, draft);
+            else {
+              setInlineDraft(null);
+              selectTool("Cross");
+            }
+          }
+          if ((isOpenEnded(tool) || isShapeTool(tool) || isPatternTool(tool)) && event.target === chartContainerRef.current && !lineStart.current) {
+            if (isOpenEnded(tool) && event.key === "Enter" && draft.length >= DRAWING_POINTS[tool]) addDrawing(tool, draft);
+            if (event.key === "Backspace" && draft.length) {
+              event.preventDefault();
+              undoDrawingPoint();
+            }
+          }
+          if (event.key === "Delete" && selected && event.target === chartContainerRef.current) removeSelected();
+        }}>
         <ChartContextMenu
           captureLongPress={showValues || erasing || cursorMode === "Demonstration"}
-          candles={candles} symbol={symbol} formatPrice={formatPrice} targetAt={targetAt}
+          candles={candles} symbol={symbol} formatPrice={formatPrice}
+          targetAt={(x, y) => targetAt(x - (chartRef.current?.priceScale("left").width() ?? 0), y)}
           drawings={locked ? 0 : drawings.filter(d => !d.locked).length} indicators={settings.indicators.length + applied.length}
           cursorLocked={!!cursorTime} marksHidden={marksHidden}
           onReset={resetView} onPaste={pasteOnChart}
@@ -1023,7 +1314,7 @@ export default function TradingChart({
           <div
             ref={chartContainerRef}
             data-cursor={cursorMode}
-            className={`trading-chart ${tool === "Brush" || tool === "Measure" || isEditorTool(tool) ? "touch-none" : ""}`}
+            className={`trading-chart ${tool === "Measure" || isEditorTool(tool) ? "touch-none" : ""}`}
             tabIndex={0}
             aria-label="Market chart"
             onPointerDownCapture={event => {
@@ -1033,7 +1324,7 @@ export default function TradingChart({
             }}
             onPointerMoveCapture={event => {
               const bounds = event.currentTarget.getBoundingClientRect();
-              pastePoint.current = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+              pastePoint.current = { x: event.clientX - bounds.left - (chartRef.current?.priceScale("left").width() ?? 0), y: event.clientY - bounds.top };
               handleAnchorPointer(event);
             }}
             onCopy={event => {
@@ -1057,6 +1348,10 @@ export default function TradingChart({
             onLostPointerCapture={(event) => {
               gestures.cancelHold();
               lineStart.current = null;
+              if (brushRef.current.length) {
+                brushRef.current = [];
+                setDraft([]);
+              }
               if (anchorDragRef.current?.pointerId === event.pointerId) anchorDragRef.current = null;
               if (tradeDragRef.current) handleAnchorPointer(event);
             }}
@@ -1066,13 +1361,33 @@ export default function TradingChart({
               if (isEditorTool(tool)) setPreviewPoint(null);
               setActiveAnchor(null);
             }}
+            onDoubleClick={event => {
+              if (tool !== "Cross" || locked || hidden || erasing) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const hit = renderDrawingsRef.current?.drawingAt(
+                event.clientX - rect.left - (chartRef.current?.priceScale("left").width() ?? 0), event.clientY - rect.top);
+              if (hit && !hit.locked && !isInlineAnnotation(hit.tool) && isAnnotationTool(hit.tool)) setAnnotation(hit);
+            }}
             onPointerDown={handleDrawingDrag}
             onPointerMove={handleDrawingDrag}
             onPointerUp={handleDrawingDrag}
             onPointerCancel={handleDrawingDrag}
           />
         </ChartContextMenu>
+        <PriceScaleMenu control={scaleControl} trigger={scaleTrigger} countdown={chartDisplay.countdown} onCountdown={onCountdown} />
+        {display.plus && <PriceActions left={display.left} onAlert={onPriceAlert} onOrder={onOrderPanel}
+          getTarget={() => {
+            const pane = chartRef.current?.paneSize();
+            if (!pane) return null;
+            return targetAt(display.left ? 2 : pane.width - 2, Math.min(pane.height - 11, plusY.current ?? pane.height / 2));
+          }}
+          onLine={target => {
+            selectTool("Cross");
+            setHidden(false);
+            addDrawing("Horizontal Line", [target.point]);
+          }} />}
         {gestures.overlay}
+        {chartDisplay.countdown && <span ref={countdownRef} role="timer" className="sr-only" aria-label="Time until candle close" />}
         {prefs.alerts && <AlertLines ref={syncAlerts} chart={chartRef} series={seriesRef} symbol={symbol}
           interactive={tool === "Cross" && !erasing} />}
         {children}
@@ -1081,32 +1396,83 @@ export default function TradingChart({
             chart={chartRef} series={seriesRef} dragLines={tool === "Cross" && !erasing} />
         )}
         <IndicatorLegend settings={settings} onChange={onSettingsChange} onOpenScript={onOpenScript} />
+        {selected && selected.tool === "Table" && !selected.locked ? (
+          <ChartTableEditor key={selected.id} drawing={selected} dark={theme === "dark"} editing={!!inlineDraft}
+            container={tableInput} focused={focusedCell} initialCell={initialCell}
+            onChange={cells => setInlineDraft({ ...selected, cells })}
+            onDrag={({ box, corner }, dx, dy) => {
+              const pane = chartRef.current?.paneSize();
+              const cells = selected.cells;
+              if (!pane || !cells || !pane.width || !pane.height) return;
+              const { x, y, w, h } = resizeTableBox(box, corner, dx, dy, pane, cells[0].length, cells.length);
+              const point = getPoint(x, y, false);
+              if (!selected.screenAnchor && !point) return;
+              const next = { ...selected };
+              if (selected.screenAnchor) next.screenAnchor = { x: x / pane.width, y: y / pane.height };
+              else if (point) next.points = [point];
+              if (corner !== "move") next.tableCellSize = { width: w / cells[0].length, height: h / cells.length };
+              if (inlineDraft) setInlineDraft(next);
+              else setDrawings(current => current.map(d => d.id === next.id ? next : d));
+            }}
+            onFinish={closeInlineEditor} />
+        ) : inlineDraft && textInk && (
+          <Textarea key={inlineDraft.id} ref={textInput} className="chart-text-input" autoFocus
+            aria-label={"Chart " + inlineDraft.tool.toLowerCase()} placeholder={inlineDraft.tool} rows={1} maxLength={400} spellCheck={false}
+            style={{ color: textInk.textColor, fontSize: textInk.textSize, lineHeight: (textInk.textSize + 6) + "px" }}
+            value={inlineDraft.text ?? ""}
+            onChange={event => setInlineDraft({ ...inlineDraft, text: event.target.value })}
+            onKeyDown={event => {
+              event.stopPropagation();
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+                event.preventDefault();
+                closeInlineEditor(event.key === "Escape");
+              }
+            }} />
+        )}
         {editorDrawing && (
           <LineToolEditor
             drawing={editorDrawing}
+            patternText={patternText}
+            dark={theme === "dark"}
+            onToggleAnchor={toggleLabelAnchor}
+            onEditAnnotation={() => { if (selected) setAnnotation(selected); }}
             onChange={patch => {
-              if (editorDrawing.id < 0) setProjectionStyle(patch.style);
+              if (inlineDraft) {
+                const next = { ...inlineDraft, ...patch };
+                if (next.locked) finishInlineEdit(next);
+                else {
+                  setInlineDraft(next);
+                  if (inlineDraft.tool !== "Table") requestAnimationFrame(focusInlineEditor);
+                }
+              } else if (editorDrawing.tool === "Table" && patch.cells) {
+                setInitialCell(-1);
+                setInlineDraft({ ...editorDrawing, ...patch });
+              } else if (editorDrawing.id < 0) setProjectionStyle(patch.style);
               else setDrawings(current => current.map(d => d.id === selectedId ? { ...d, ...patch } : d));
             }}
-            onDuplicate={() => { if (selected) duplicateDrawing(selected); }}
+            onDuplicate={() => {
+              if (inlineDraft) finishInlineEdit();
+              if (selected && (!inlineDraft || hasInlineContent(inlineDraft))) duplicateDrawing(selected);
+            }}
             onRemove={removeSelected}
-            onClose={() => setSelectedId(null)}
+            onClose={() => { if (inlineDraft) finishInlineEdit(); setSelectedId(null); }}
           />
         )}
 
-        {tool === "Ghost Feed" ? (
-          <div className="ghost-actions" role="group" aria-label="Ghost Feed drawing">
-            <span>{!draft.length ? "Click to start" : draft.length === 1 ? "Click to add points" : "Double-click to finish"}</span>
-            {!!draft.length && <Button variant="unstyled" type="button" onClick={undoGhostPoint} title="Undo last point (Backspace)">Undo</Button>}
+        {isOpenEnded(tool) ? (
+          <div className="ghost-actions" role="group" aria-label={tool + " drawing"}>
+            <span>{!draft.length ? "Click to start" : draft.length === 1 ? "Click to add points" : tool === "Polyline" ? "Click first point to close" : "Double-click to finish"}</span>
+            {!!draft.length && <Button variant="unstyled" type="button" onClick={undoDrawingPoint} title="Undo last point (Backspace)">Undo</Button>}
             {draft.length >= DRAWING_POINTS[tool] && (
-              <Button variant="unstyled" type="button" onClick={() => addDrawing(tool, draft)} title="Finish Ghost Feed (Enter)">Finish</Button>
+              <Button variant="unstyled" type="button" onClick={() => addDrawing(tool, draft)} title={"Finish " + tool + " (Enter)"}>Finish</Button>
             )}
-            <Button variant="unstyled" type="button" aria-label="Cancel Ghost Feed" title="Cancel (Esc)" onClick={() => selectTool("Cross")}>×</Button>
+            <Button variant="unstyled" type="button" aria-label={"Cancel " + tool} title={tool === "Path" || tool === "Polyline" ? "Cancel" : "Cancel (Esc)"} onClick={() => selectTool("Cross")}>×</Button>
           </div>
         ) : tool !== "Cross" && (
           <p className="pointer-events-none absolute right-16 top-2 rounded bg-[var(--terminal-card)] p-1 text-xs text-[var(--terminal-text)]">
-            {tool === "Brush" || tool === "Measure"
-              ? tool === "Brush" ? "Drag to draw" : "Drag to measure"
+            {isFreehand(tool) || tool === "Measure"
+              ? isFreehand(tool) ? "Drag to draw" : "Drag to measure"
               : isPositionTool(tool)
                 ? "Click to place the entry. Drag the anchors to adjust."
                 : `${tool} · Point ${draft.length + 1} of ${DRAWING_POINTS[tool]}`}

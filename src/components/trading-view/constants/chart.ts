@@ -19,6 +19,8 @@ export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   indicators: [],
 };
 
+export const LINE_COLOR = "#2962ff";
+
 export const CANDLE_COLORS = {
   upColor: "#0789f9",
   downColor: "#ef4848",

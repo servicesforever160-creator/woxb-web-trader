@@ -96,7 +96,6 @@
   width: 3px;
   height: 24px;
 }
-.terminal :is(.resize-line, .vertical-resize-line)[aria-disabled=true]::after { display: none; }
 .terminal .resize-line::after { width: 24px; height: 3px; }
 .terminal :is(.resize-line, .vertical-resize-line):is(:hover, :focus-visible, [data-separator=active])::after {
   background: var(--primary);
@@ -192,14 +191,6 @@
 }
 .workspace-option > svg { color: var(--muted-foreground); }
 .workspace-option:hover { background: var(--muted); }
-.workspace-option:has(+ .workspace-option:nth-of-type(5)) { margin-bottom: 8px; }
-.workspace-option:nth-of-type(5) { position: relative; }
-.workspace-option:nth-of-type(5)::before {
-  content: "";
-  position: absolute;
-  inset: -4px 4px auto;
-  border-top: 1px solid var(--border);
-}
 .workspace-menu [data-slot="tab-nav"] button { height: 26px; font-size: 12px; }
 .workspace-menu .workspace-preset {
   height: 62px;

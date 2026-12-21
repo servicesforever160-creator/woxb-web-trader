@@ -4,7 +4,7 @@ import { Table, TableRow, TableHead, TableCell } from "@/src/components/ui/table
 import { TabNav } from "@/src/components/ui/tabs";
 import { Button } from "@/src/components/ui/button";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, CircleX, EllipsisVertical, Filter, Layers, X } from "lucide-react";
+import { ChevronDown, CircleX, EllipsisVertical, Layers } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import { FloatingProfit } from "../topbar/AccountPulse";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
@@ -12,7 +12,6 @@ import { readOpenTradeBody, type PendingOpenTrade } from "../utils/openTradeSubm
 import { getTradeHistory } from "@/src/services/api/trade/get-trade-history.api";
 import type { Trade, TradePage } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
-import { getQuoteSymbol } from "../market-watch/symbols.data";
 import { positionMark } from "./positionMark";
 import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
 import "./Positions.css";
@@ -42,8 +41,6 @@ function getCellClass(value: string, column: string) {
 type PositionsPanelProps = {
   accountId?: string;
   floating?: string;
-  filterSymbol?: string;
-  onClearFilter: () => void;
   hideBalance: boolean;
   submissions: PendingOpenTrade[];
   currency?: string;
@@ -58,7 +55,6 @@ type TradeTabId = Exclude<PositionTabId, "accountHistory">;
 type TradeTableProps = PositionsPanelProps & {
   tab: TradeTabId;
   showRisk: boolean;
-  openTrades: Trade[];
 };
 
 type TradeLoad = {
@@ -86,7 +82,7 @@ function TradeSymbol({ trade, price }: { trade: Trade; price?: number }) {
   </details>;
 }
 
-function TradeTable({ tab, accountId, live, openTrades, filterSymbol, busy, onClose, currency, quotes, showRisk }: TradeTableProps) {
+function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, showRisk }: TradeTableProps) {
   const [requestedPage, setPage] = useState(1);
   const [loaded, setLoaded] = useState<TradeLoad>();
   const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
@@ -96,7 +92,10 @@ function TradeTable({ tab, accountId, live, openTrades, filterSymbol, busy, onCl
     TP: "T/P", SL: "S/L", "P/L": currency ? "P/L, " + currency : "P/L", Action: "",
   };
   const isHistory = tab === "history";
-  const { closed, ready, error: positionsError, reconnects } = live;
+  const { positions, closed, ready, error: positionsError, reconnects } = live;
+  const openTrades = useMemo(() => [...positions.values()].sort((first, second) =>
+    (second.open_time ?? "").localeCompare(first.open_time ?? ""),
+  ), [positions]);
   const totalOpenPages = Math.max(1, Math.ceil(openTrades.length / TRADE_PAGE_SIZE));
   const page = isHistory ? requestedPage : Math.min(requestedPage, totalOpenPages);
 
@@ -155,7 +154,7 @@ function TradeTable({ tab, accountId, live, openTrades, filterSymbol, busy, onCl
     setFeedback(await onClose(trade.id));
   }
 
-  let message = isHistory ? "No closed trades." : filterSymbol ? "No open trades for " + filterSymbol + "." : "No open trades.";
+  let message = isHistory ? "No closed trades." : "No open trades.";
   if (!accountId) message = "Start an account session to view trades.";
   else if (error) message = error;
   else if (!loadedPage) message = "Loading trades…";
@@ -273,13 +272,7 @@ export default function PositionsPanel(props: PositionsPanelProps) {
   const [activeTab, setActiveTab] = useState<PositionTabId | "pending">("positions");
   const [showRisk, setShowRisk] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const { filterSymbol, live: { positions } } = props;
-  const openTrades = useMemo(() => [...positions.values()]
-    .filter(trade => !filterSymbol || getQuoteSymbol(trade.symbol) === filterSymbol)
-    .sort((first, second) => (second.open_time ?? "").localeCompare(first.open_time ?? "")),
-    [positions, filterSymbol]);
-  const visibleCount = filterSymbol ? openTrades.length + "/" + positions.size : positions.size;
-  const count = props.live.ready && !props.live.error ? " (" + visibleCount + ")" : "";
+  const count = props.live.ready && !props.live.error ? " (" + props.live.positions.size + ")" : "";
   const tabs = [
     { value: "positions", label: "Open" + count },
     { value: "pending", label: props.submissions.length ? `Pending (${props.submissions.length})` : "Pending" },
@@ -292,14 +285,8 @@ export default function PositionsPanel(props: PositionsPanelProps) {
         <TabNav label="Trade views" tabs={tabs} value={activeTab} onChange={setActiveTab}
           className="shrink-0 bg-transparent p-0" buttonClassName="positions-tab flex-none" />
         {EXTRA_POSITION_TABS.filter(({ id }) => id === activeTab).map(({ id, label }) => <span key={id}>{label}</span>)}
-        {activeTab === "positions" && filterSymbol && (
-          <Button size="sm" variant="outline" className="shrink-0 text-xs" onClick={props.onClearFilter}
-            aria-label="Show all open positions" title="Show all open positions">
-            <Filter />{filterSymbol}<X />
-          </Button>
-        )}
         {activeTab === "positions" && !props.hideBalance && props.floating && (
-          <span className="positions-total">{filterSymbol ? "Account floating P/L" : "Floating P/L"} <FloatingProfit value={props.floating} currency={props.currency} /></span>
+          <span className="positions-total">Floating P/L <FloatingProfit value={props.floating} currency={props.currency} /></span>
         )}
         <Button variant="ghost" size="icon-sm" className="icon-button" disabled={activeTab !== "positions"} title="Show risk score"
           aria-pressed={showRisk} aria-label="Show risk score" onClick={() => setShowRisk(!showRisk)}>
@@ -320,7 +307,7 @@ export default function PositionsPanel(props: PositionsPanelProps) {
       ) : activeTab === "pending" ? (
         <PendingTrades submissions={props.submissions} />
       ) : (
-        <TradeTable key={activeTab === "positions" ? filterSymbol ?? activeTab : activeTab} openTrades={openTrades} tab={activeTab} showRisk={showRisk} {...props} />
+        <TradeTable key={activeTab} tab={activeTab} showRisk={showRisk} {...props} />
       )}
     </section>
   );

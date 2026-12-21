@@ -1,13 +1,18 @@
 import { io, Socket } from "socket.io-client";
+import { signout } from "../api/auth/auth.api";
 import { setSocketReconnecting } from "./connection-status";
 
 let socket: Socket | null = null;
 
+// const MAX_RECONNECT_ATTEMPTS = 20;
 const RECONNECT_DELAY = 5000;
 
+let reconnectAttempts = 0;
 let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+let signingOut = false;
 
 const resetReconnect = () => {
+    reconnectAttempts = 0;
     if (reconnectTimeout) {
         clearTimeout(reconnectTimeout);
         reconnectTimeout = null;
@@ -27,6 +32,11 @@ export const createSocket = (accessToken: string) => {
         resetReconnect();
         setSocketReconnecting(false);
 
+        if (reconnectTimeout) {
+            clearTimeout(reconnectTimeout);
+            reconnectTimeout = null;
+        }
+
         console.log("Socket connected:", newSocket.id);
     });
 
@@ -44,20 +54,66 @@ export const createSocket = (accessToken: string) => {
         scheduleReconnect(newSocket);
     });
 
+    newSocket.on("logout", async () => {
+        if (signingOut) return;
+        signingOut = true;
+
+        if (newSocket !== socket) {
+            newSocket.disconnect();
+        }
+        disconnectSocket();
+
+        try {
+            const result = await signout();
+
+            if (!result.success) {
+                sessionStorage.removeItem("accessToken");
+                sessionStorage.removeItem("refreshToken");
+                await fetch("/api/remove-session", { method: "DELETE" });
+            }
+        } catch (error) {
+            console.error("Failed to clear the session after socket logout:", error);
+        } finally {
+            window.location.replace("/sign-in");
+        }
+    });
+
     return newSocket;
 };
 
 const scheduleReconnect = (socketInstance: Socket) => {
-    if (socketInstance.connected) return;
+    if (signingOut || socketInstance.connected) return;
 
     setSocketReconnecting(true);
 
+    // if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+    //     console.log(
+    //         `Socket reconnect failed after ${MAX_RECONNECT_ATTEMPTS} attempts`
+    //     );
+    //     return;
+    // }
+
     if (reconnectTimeout) return;
+
+    reconnectAttempts++;
+
+    // console.log(
+    //     `Socket reconnect attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS} in ${RECONNECT_DELAY}ms`
+    // );
 
     reconnectTimeout = setTimeout(() => {
         reconnectTimeout = null;
 
         if (!socketInstance.connected) {
+            const latestAccessToken =
+                typeof window !== "undefined"
+                    ? window.sessionStorage.getItem("accessToken")
+                    : null;
+
+            if (latestAccessToken) {
+                socketInstance.auth = { token: latestAccessToken };
+            }
+
             socketInstance.connect();
         }
     }, RECONNECT_DELAY);

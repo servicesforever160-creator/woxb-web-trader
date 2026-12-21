@@ -203,7 +203,7 @@ export function createTradeLineLayer(
 
   return {
     setPositions(symbol: string, positions: ReadonlyMap<string, Trade>, marksHidden: boolean,
-      display: Pick<Preferences, "alignment" | "levels" | "positions">) {
+      display: Pick<Preferences, "alignment" | "levels" | "positions">, priceOnly: boolean) {
       market = symbol;
       alignment = display.alignment;
       labels = [];
@@ -235,7 +235,7 @@ export function createTradeLineLayer(
       series.applyOptions({
         autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
           const info = original();
-          if (!info?.priceRange || !lines.length) return info;
+          if (priceOnly || !info?.priceRange || !lines.length) return info;
 
           const priceRange = { ...info.priceRange };
           for (const { price } of lines) {

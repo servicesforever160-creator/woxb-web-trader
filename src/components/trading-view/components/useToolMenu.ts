@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
-export function useToolMenu(alignToPlot = false) {
+export function useToolMenu(alignToPlot = false, extendBelowPlot = false) {
   const menuId = useId();
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -17,13 +17,15 @@ export function useToolMenu(alignToPlot = false) {
       const rect = chart.getBoundingClientRect();
       const left = button.getBoundingClientRect().right;
       panel.style.left = Math.min(left, Math.max(0, window.innerWidth - panel.offsetWidth)) + "px";
-      panel.style.maxHeight = rect.height + "px";
+      const bottom = extendBelowPlot ? window.innerHeight - 8 : rect.bottom;
+      panel.style.maxHeight = Math.max(0, bottom - rect.top) + "px";
       const top = (alignToPlot ? button.closest(".chart-body") ?? button : button).getBoundingClientRect().top;
-      panel.style.top = Math.max(rect.top, Math.min(top, rect.bottom - panel.offsetHeight)) + "px";
+      panel.style.top = Math.max(rect.top, Math.min(top, bottom - panel.offsetHeight)) + "px";
     };
 
     position();
-    const current = panel.querySelector<HTMLButtonElement>('[aria-current="true"]');
+    const current = panel.querySelector<HTMLButtonElement>('[aria-current="true"]')
+      ?? panel.querySelector<HTMLButtonElement>(".line-tool-option");
     current?.focus({ preventScroll: true });
     current?.scrollIntoView({ block: "nearest" });
     const observer = new ResizeObserver(position);
@@ -34,7 +36,7 @@ export function useToolMenu(alignToPlot = false) {
       observer.disconnect();
       window.removeEventListener("resize", position);
     };
-  }, [open, alignToPlot]);
+  }, [open, alignToPlot, extendBelowPlot]);
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;

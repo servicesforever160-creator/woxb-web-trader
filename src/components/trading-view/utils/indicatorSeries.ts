@@ -1,5 +1,6 @@
 import { HistogramSeries, LineSeries, LineStyle } from "lightweight-charts";
-import type { IChartApi, IPaneApi, ISeriesApi, PriceFormat, Time } from "lightweight-charts";
+import type { AutoscaleInfo, IChartApi, IPaneApi, ISeriesApi, PriceFormat, Time } from "lightweight-charts";
+import type { ScaleOptions } from "./priceScale";
 import { INDICATORS } from "../constants/indicators";
 import type { AppliedIndicator } from "@/src/terminal/scripts/ScriptWorkspace";
 import type { ChartCandle, ChartSettings } from "../types/chart";
@@ -7,6 +8,7 @@ import type { IndicatorDefinition, IndicatorPlot } from "../types/indicators";
 
 type RenderedIndicator = {
   definition: IndicatorDefinition;
+  display?: ScaleOptions;
   pane?: IPaneApi<Time>;
   series: ISeriesApi<"Line" | "Histogram">[];
 };
@@ -54,7 +56,7 @@ function createPlot(
 export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat) {
   const active = new Map<string, RenderedIndicator>();
 
-  return (candles: ChartCandle[], settings: ChartSettings, scripts: AppliedIndicator[]) => {
+  return (candles: ChartCandle[], settings: ChartSettings, scripts: AppliedIndicator[], display: ScaleOptions) => {
     const visible = new Map<string, { definition: IndicatorDefinition; period: number }>();
     for (const id of settings.indicators) {
       if (settings.hiddenIndicators?.includes(id)) continue;
@@ -96,6 +98,15 @@ export function createIndicatorSeries(chart: IChartApi, priceFormat: PriceFormat
         active.set(id, indicator);
       }
 
+      if (indicator.display !== display) {
+        indicator.display = display;
+        indicator.series.forEach((series, index) => series.applyOptions({
+          title: display.indicatorLabels ? plots[index].title : "",
+          lastValueVisible: display.indicatorLabels,
+          priceLineVisible: display.indicatorLines,
+          autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => display.priceOnly && definition.placement === "price" ? null : original(),
+        }));
+      }
       plots.forEach(({ values, colors }, index) => {
         indicator.series[index].setData(candles.map(({ time }, barIndex) => {
           const value = values[barIndex];

@@ -4,7 +4,9 @@ import type {
   ISeriesPrimitiveAxisView,
   ISeriesApi,
 } from "lightweight-charts";
-import { DRAWING_BLUE, FIB_LEVELS, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
+import { drawAnnotation, localImage } from "./annotations";
+import { fibPrices } from "./fibGannDrawings";
+import { defaultDrawingColor, DRAWING_BLUE, isAnnotationTool, isFreehand, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
 import { drawBands, drawLineTool, hitLine, layoutLineTool, nearSegment, type LineLayout } from "./lineDrawings";
 import { createCandleIndex } from "./projectionData";
 import { createRegressionCache } from "./regression";
@@ -14,25 +16,22 @@ function drawingColor(drawing: ChartDrawing) {
   if (drawing.tool === "Measure" && drawing.points.length >= 2) {
     return drawing.points[1].price < drawing.points[0].price ? "#f23645" : DRAWING_BLUE;
   }
-  return drawing.style?.color ?? DRAWING_BLUE;
+  return drawing.style?.color ?? defaultDrawingColor(drawing.tool);
 }
 
 function drawingPrices(drawing: ChartDrawing) {
   const { points, tool } = drawing;
-  if (drawing.style?.showCoordinates === false) return [];
+  if (drawing.tool === "Table" || drawing.screenAnchor || drawing.style?.showCoordinates === false) return [];
   if (tool === "Ghost Feed" || tool === "Vertical Line" || tool === "Regression Trend" || tool === "Date Range"
     || tool === "Fixed Range Volume Profile" || tool === "Anchored VWAP" || tool === "Bars Pattern") return [];
   if (isEditorTool(tool) && !isPositionTool(tool) && !drawing.selected && drawing.id >= 0 && drawing.activeAnchor === undefined
     && tool !== "Horizontal Ray" && tool !== "Horizontal Line" && tool !== "Cross Line") return [];
-  if (tool === "Fib Retracement" && points.length === 2) {
-    const [first, last] = points;
-    return FIB_LEVELS.map(({ level, color }) => ({
-      price: last.price + (first.price - last.price) * level,
-      color,
-    }));
+  if (tool === "Fib Retracement" || tool === "Trend-Based Fib Extension") {
+    return fibPrices(tool, points, drawing.style);
   }
+  if (tool === "Fib Time Zone" || tool === "Trend-Based Fib Time" || tool === "Cyclic Lines") return [];
 
-  const anchors = tool === "Brush" && points.length > 1 ? [points[0], points[points.length - 1]] : points;
+  const anchors = isFreehand(tool) && points.length > 1 ? [points[0], points[points.length - 1]] : points;
   return anchors.map(({ price }, index) => ({
     price,
     color: isPositionTool(tool)
@@ -43,6 +42,21 @@ function drawingPrices(drawing: ChartDrawing) {
 }
 
 export function moveDrawingAnchor(drawing: ChartDrawing, index: number, point: DrawingPoint) {
+  if (drawing.tool === "Rectangle" && index >= 2) {
+    // The four edge grips and two secondary corners share two stored anchors.
+    const [a, b] = drawing.points;
+    const column = { time: point.time, barOffset: point.barOffset };
+    const first = { ...a }, last = { ...b };
+    if (index === 2 || index === 4) first.price = point.price;
+    if (index === 3 || index === 6) last.price = point.price;
+    if (index === 2 || index === 5) Object.assign(last, column);
+    if (index === 3 || index === 7) Object.assign(first, column);
+    return { ...drawing, points: [first, last] };
+  }
+  if (drawing.tool === "Time Cycles") {
+    const points = drawing.points.map((anchor, i) => i === index ? point : { ...anchor, price: point.price });
+    return { ...drawing, points };
+  }
   if (isPositionTool(drawing.tool)) {
     const points = drawing.points.map((anchor, i) => {
       if (index === 3 && i > 0) return { ...anchor, time: point.time, barOffset: point.barOffset };
@@ -85,6 +99,7 @@ function formatTime(point: DrawingPoint, intervalSeconds: number) {
 
 export function createDrawingLayer(
   chart: IChartApi, series: ISeriesApi<"Candlestick">, intervalSeconds: number, backgroundColor: string,
+  positionEditor: (bounds: NonNullable<LineLayout["annotation"]>, left: number) => void,
 ) {
   const { fontFamily } = chart.options().layout;
   let drawings: ChartDrawing[] = [];
@@ -93,6 +108,7 @@ export function createDrawingLayer(
   let timeViews: ISeriesPrimitiveAxisView[] = [];
   const candles = createCandleIndex();
   const layouts = new Map<number, LineLayout>();
+  const images = new Map<string, HTMLImageElement>();
   const textWidths = new Map<number, number>();
   const regression = createRegressionCache(chart, series);
   const axisHighlight = (axis: "x" | "y"): IPrimitivePaneView => ({
@@ -102,7 +118,7 @@ export function createDrawingLayer(
         const selected = drawings.find(d => (d.selected || (d.id < 0 && d.tool === "Ghost Feed")) && d.style?.showCoordinates !== false);
         if (!selected || selected.points.length < 2) return;
         const layout = layouts.get(selected.id);
-        if (!layout) return;
+        if (!layout?.handles.length) return;
         const values = layout.handles.map(p => p[axis]);
         const start = Math.min(...values);
         const length = Math.max(...values) - start;
@@ -130,7 +146,11 @@ export function createDrawingLayer(
           layouts.clear();
           for (const drawing of drawings) {
             if (!isEditorTool(drawing.tool)) continue;
-            const points = drawing.points.map(point => projectDrawingPoint(chart, series, point));
+            const fixed = drawing.screenAnchor;
+            // Pin only the label. A note's first point follows its candle.
+            const points = drawing.points.map((point, index) => fixed && index === drawing.points.length - 1
+              ? { x: fixed.x * mediaSize.width, y: fixed.y * mediaSize.height }
+              : projectDrawingPoint(chart, series, point));
             if (points.some(p => !p)) continue;
             const layout = layoutLineTool(drawing, points.filter(p => p !== null), mediaSize, chart, series, regression, candles, intervalSeconds);
             layouts.set(drawing.id, layout);
@@ -153,7 +173,14 @@ export function createDrawingLayer(
           for (const drawing of drawings) {
             if (isEditorTool(drawing.tool)) {
               const layout = layouts.get(drawing.id);
-              if (layout) drawLineTool(context, drawing, layout, backgroundColor, fontFamily);
+              if (!layout) continue;
+              if (isAnnotationTool(drawing.tool)) {
+                drawAnnotation(context, drawing.tool, drawing, layout, fontFamily, backgroundColor,
+                  series.priceFormatter().format(drawing.points[0].price), drawing.image ? images.get(drawing.image) : undefined);
+                if (layout.annotation && (drawing.editingText || (drawing.selected && drawing.tool === "Table"))) {
+                  positionEditor(layout.annotation, chart.priceScale("left").width());
+                }
+              } else drawLineTool(context, drawing, layout, backgroundColor, fontFamily);
               continue;
             }
             const points = drawing.points.map((point) => projectDrawingPoint(chart, series, point));
@@ -193,6 +220,15 @@ export function createDrawingLayer(
 
   function render(nextDrawings: ChartDrawing[]) {
     drawings = nextDrawings;
+    const sources = new Set(drawings.map(d => d.image).filter((src): src is string => !!src));
+    for (const src of images.keys()) if (!sources.has(src)) images.delete(src);
+    for (const src of sources) {
+      if (images.has(src) || !localImage(src)) continue;
+      const image = new Image();
+      image.onload = () => requestUpdate?.();
+      images.set(src, image);
+      image.src = src;
+    }
     const labels = new Map<number, { color: string; precision?: number }>();
     for (const drawing of drawings) {
       for (const label of drawingPrices(drawing)) labels.set(label.price, label);
@@ -209,11 +245,12 @@ export function createDrawingLayer(
       },
     }));
     timeViews = drawings.flatMap(drawing => {
-      if (drawing.style?.showCoordinates === false) return [];
+      if (drawing.tool === "Table" || drawing.screenAnchor || drawing.style?.showCoordinates === false) return [];
       if (drawing.tool !== "Vertical Line" && drawing.tool !== "Cross Line"
         && !(drawing.selected && isEditorTool(drawing.tool) && drawing.tool !== "Horizontal Line")) return [];
       if (drawing.tool === "Price Range" || drawing.tool === "Ghost Feed") return [];
-      const points = isPositionTool(drawing.tool) ? drawing.points.slice(0, 2) : drawing.points;
+      const points = isPositionTool(drawing.tool) ? drawing.points.slice(0, 2)
+        : isFreehand(drawing.tool) ? [drawing.points[0], drawing.points.at(-1)!] : drawing.points;
       const positions = points.map(point => () => projectDrawingPoint(chart, series, point)?.x ?? -1);
       return points.map((point, index) => {
         const coordinate = positions[index];
@@ -249,15 +286,14 @@ export function createDrawingLayer(
         if (drawing.text) return x >= start.x - 4 && x <= start.x + (textWidths.get(drawing.id) ?? 0) + 4
           && y >= start.y - 15 && y <= start.y + 5;
         if (!end) return Math.hypot(x - start.x, y - start.y) <= 8;
-        if (drawing.tool === "Fib Retracement") return FIB_LEVELS.some(({ level }) => {
-          const lineY = end.y + (start.y - end.y) * level;
-          return nearSegment({ x: start.x, y: lineY }, { x: end.x, y: lineY }, x, y);
-        });
         return points.some((point, i) => {
           const previous = points[i - 1];
           return point && previous && nearSegment(previous, point, x, y);
         });
       });
+    },
+    annotationBounds(id: number) {
+      return layouts.get(id)?.annotation;
     },
     hitTest(id: number, x: number, y: number) {
       const layout = layouts.get(id);
@@ -276,38 +312,17 @@ function drawDrawing(
   const [start, end] = points;
   if (!start) return;
 
-  const line = (from: ScreenPoint, to: ScreenPoint) => {
-    context.beginPath();
-    context.moveTo(from.x, from.y);
-    context.lineTo(to.x, to.y);
-    context.stroke();
-  };
-
   if (drawing.text) {
     context.fillText(drawing.text, start.x, start.y);
   } else if (points.length === 1) {
     context.beginPath();
     context.arc(start.x, start.y, 3, 0, 2 * Math.PI);
     context.fill();
-  } else if (drawing.tool === "Fib Retracement" && end) {
-    for (const { level, color } of FIB_LEVELS) {
-      context.strokeStyle = color;
-      context.fillStyle = color;
-      const y = end.y + (start.y - end.y) * level;
-      line({ x: start.x, y }, { x: end.x, y });
-      const [first, last] = drawing.points;
-      const price = last.price + (first.price - last.price) * level;
-      context.fillText(`${level} (${Number(price.toPrecision(7))})`, Math.max(start.x, end.x) + 4, y - 3);
-    }
   } else {
     context.beginPath();
     context.moveTo(start.x, start.y);
     for (const point of points.slice(1)) context.lineTo(point.x, point.y);
     context.stroke();
-
-    if (drawing.tool === "XABCD Pattern") {
-      points.forEach((point, index) => context.fillText("XABCD"[index], point.x + 4, point.y - 4));
-    }
 
     if (drawing.tool === "Measure" && end) {
       const [first, last] = drawing.points;

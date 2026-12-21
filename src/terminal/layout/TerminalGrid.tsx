@@ -1,7 +1,6 @@
-import { addToast } from "@/src/components/ui/toast";
 import { Spinner } from "@/src/components/ui/spinner";
 import { Card } from "@/src/components/ui/card";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Candle } from "@/src/types/market";
 import { dayPreview, type DayPreview } from "../market-watch/quotePreview";
 import "../terminal.css";
@@ -40,7 +39,7 @@ import { useTheme } from "../hooks/useTheme";
 import { useTopbarInstruments } from "../topbar/useTopbarInstruments";
 
 import { useWorkspace } from "./WorkspaceMenu";
-import { defaultPositions, defaultSidebarWidth, readStartupLayout, type WorkspaceLayout } from "./workspaceLayouts";
+import { defaultChartDisplay, defaultPositions, defaultSidebarWidth, type WorkspaceLayout } from "./workspaceLayouts";
 import "./workspace.css";
 
 export default function TerminalGrid({
@@ -50,10 +49,7 @@ export default function TerminalGrid({
   accountId?: string;
   accountDetails: AccountDetail[];
 }) {
-  const startupKey = "woxb.startup.v1:" + (accountId ?? "guest");
-  const [initial] = useState(() => readStartupLayout(startupKey));
-  const [restore, setRestore] = useState(!!initial);
-  const [activeTab, setActiveTab] = useState<TerminalTab>(initial?.sidebar ?? "market-watch");
+  const [activeTab, setActiveTab] = useState<TerminalTab>("market-watch");
   const [category, setCategory] = useMarketCategory(accountId);
   const marketPanel = usePanelRef();
   const terminal = useRef<HTMLDivElement>(null);
@@ -62,15 +58,13 @@ export default function TerminalGrid({
     const preview = dayPreview(candles);
     if (preview) setPreviews(current => ({ ...current, [symbol]: preview }));
   }, []);
-  const workspace = useWorkspace(initial);
-  const initialWidth = initial?.sidebarWidth ?? defaultSidebarWidth;
-  const initialPositions = initial?.positions ?? defaultPositions;
-  const [marketCollapsed, setMarketCollapsed] = useState(initialWidth === 0);
+  const workspace = useWorkspace();
+  const [marketCollapsed, setMarketCollapsed] = useState(false);
   const portfolioPanel = usePanelRef();
   // Focus hides panels with CSS, so their measured sizes temporarily become zero.
-  const panelSizes = useRef({ sidebarWidth: initialWidth, positions: initialPositions });
+  const panelSizes = useRef({ sidebarWidth: defaultSidebarWidth, positions: defaultPositions });
   // Drawers should never cover the chart automatically on small screens.
-  const [orderHidden, setOrderHidden] = useState(() => initial?.order === false || window.matchMedia("(max-width: 940px)").matches);
+  const [orderHidden, setOrderHidden] = useState(() => window.matchMedia("(max-width: 940px)").matches);
   const [mobileMarket, setMobileMarket] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 700px)").matches);
   const marketVisible = isMobile ? mobileMarket : !marketCollapsed;
@@ -142,8 +136,7 @@ export default function TerminalGrid({
       focus: workspace.focus,
       tabs: workspace.tabs,
       status: workspace.status,
-      locked: workspace.locked,
-      filterOpen: workspace.filterOpen,
+      chartDisplay: workspace.chartDisplay,
       order: !orderHidden,
       sidebar: activeTab,
       sidebarWidth: isMobile ? (mobileMarket ? defaultSidebarWidth : 0) : panelSizes.current.sidebarWidth,
@@ -151,47 +144,13 @@ export default function TerminalGrid({
     };
   }
 
-  function toggleRestore() {
-    try {
-      if (restore) localStorage.removeItem(startupKey);
-      else localStorage.setItem(startupKey, JSON.stringify(captureLayout()));
-      setRestore(!restore);
-    } catch {
-      addToast({ type: "error", title: "Could not update startup settings in this browser." });
-    }
-  }
-
-  const saveLastLayout = useEffectEvent(() => {
-    try {
-      // Another tab may have switched off automatic restore.
-      if (restore && localStorage.getItem(startupKey)) localStorage.setItem(startupKey, JSON.stringify(captureLayout()));
-    } catch {
-      addToast({ type: "error", title: "Could not save the last workspace layout." });
-    }
-  });
-
-  useEffect(() => {
-    if (!restore) return;
-    const save = () => saveLastLayout();
-    // Include the final drag size without writing to storage on every pointer move.
-    const onHidden = () => { if (document.hidden) save(); };
-    window.addEventListener("pagehide", save);
-    document.addEventListener("visibilitychange", onHidden);
-    return () => {
-      window.removeEventListener("pagehide", save);
-      document.removeEventListener("visibilitychange", onHidden);
-      save();
-    };
-  }, [restore]);
-
   function applyLayout(layout: WorkspaceLayout) {
     workspace.setDensity(layout.density);
     workspace.setDock(layout.dock);
     workspace.setFocus(layout.focus);
     workspace.setTabs(layout.tabs);
     workspace.setStatus(layout.status);
-    workspace.setLocked(layout.locked ?? false);
-    workspace.setFilterOpen(layout.filterOpen ?? false);
+    workspace.setChartDisplay(layout.chartDisplay ?? defaultChartDisplay);
     setActiveTab(layout.sidebar);
     panelSizes.current = { sidebarWidth: layout.sidebarWidth, positions: layout.positions };
     setMarketCollapsed(layout.sidebarWidth === 0);
@@ -248,7 +207,7 @@ export default function TerminalGrid({
           previews={previews}
           quotes={quotes}
           floating={accountUpdate?.floating_pnl}
-          workspace={{ ...workspace, accountId, captureLayout, applyLayout, restore, toggleRestore }}
+          workspace={{ ...workspace, accountId, captureLayout, applyLayout }}
           privacy={privacy}
           onDownloadLog={livePositions.ready && !livePositions.error
             ? () => downloadTradingLog(livePositions.positions, livePositions.closed)
@@ -286,7 +245,7 @@ export default function TerminalGrid({
           <Panel
             panelRef={marketPanel}
             groupResizeBehavior="preserve-pixel-size"
-            defaultSize={initialWidth}
+            defaultSize={defaultSidebarWidth}
             minSize={defaultSidebarWidth}
             maxSize="760px"
             onResize={({ inPixels }) => {
@@ -334,15 +293,17 @@ export default function TerminalGrid({
             </Card>
           </Panel>
 
-          <Separator className="vertical-resize-line" disabled={workspace.locked} />
+          <Separator className="vertical-resize-line" />
 
           <Panel minSize="12%">
             <div className="chart-wrapper">
               <Group orientation="vertical" className="chart-panels">
-                <Panel defaultSize={100 - initialPositions + "%"} minSize="40%">
+                <Panel defaultSize={100 - defaultPositions + "%"} minSize="40%">
                   <Card size="panel" className="chart-panel-content">
                     {activeSymbol ? (
                       <ChartArea
+                        chartDisplay={workspace.chartDisplay}
+                        onCountdown={countdown => workspace.setChartDisplay(current => ({ ...current, countdown }))}
                         onChartHistory={onChartHistory}
                         key={activeSymbol}
                         accountId={accountId}
@@ -363,9 +324,9 @@ export default function TerminalGrid({
                   </Card>
                 </Panel>
 
-                <Separator className="resize-line" disabled={workspace.locked} />
+                <Separator className="resize-line" />
 
-                <Panel panelRef={portfolioPanel} defaultSize={initialPositions + "%"} minSize="90px" collapsible
+                <Panel panelRef={portfolioPanel} defaultSize={defaultPositions + "%"} minSize="90px" collapsible
                   onResize={size => {
                     if (workspace.focus) return;
                     panelSizes.current.positions = size.asPercentage;
@@ -378,8 +339,6 @@ export default function TerminalGrid({
                       hideBalance={privacy.hideBalance !== false}
                       floating={accountUpdate?.floating_pnl}
                       live={livePositions}
-                      filterSymbol={workspace.filterOpen ? activeSymbol : undefined}
-                      onClearFilter={() => workspace.setFilterOpen(false)}
                       quotes={quotes}
                       submissions={trades.submissions}
                       currency={currency}

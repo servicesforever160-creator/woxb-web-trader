@@ -1,13 +1,15 @@
 import type { TerminalTab } from "../settings-bar/SettingsBar";
 
+export const defaultChartDisplay = { grid: true, toolbar: true, countdown: false };
+export type ChartDisplay = typeof defaultChartDisplay;
+
 export type WorkspaceLayout = {
+  chartDisplay?: ChartDisplay;
   density: "regular" | "compact";
   dock: "left" | "right";
   focus: boolean;
   tabs: boolean;
   status: boolean;
-  locked?: boolean;
-  filterOpen?: boolean;
   order: boolean;
   sidebar: TerminalTab;
   sidebarWidth: number; // pixels, zero when collapsed
@@ -25,6 +27,7 @@ export const presets = {
 
 export function presetLayout(name: keyof typeof presets, width: number): WorkspaceLayout {
   return {
+    chartDisplay: defaultChartDisplay,
     density: "regular",
     dock: "right",
     focus: name === "Chart",
@@ -45,7 +48,8 @@ function isLayout(layout: WorkspaceLayout) {
     && ["left", "right"].includes(layout.dock)
     && ["market-watch", "calendar", "alarm", "scripts", "settings"].includes(layout.sidebar)
     && [layout.focus, layout.tabs, layout.status, layout.order].every(value => typeof value === "boolean")
-    && [layout.locked, layout.filterOpen].every(value => value === undefined || typeof value === "boolean")
+    && (layout.chartDisplay === undefined || [layout.chartDisplay?.grid, layout.chartDisplay?.toolbar,
+      layout.chartDisplay?.countdown ?? false].every(value => typeof value === "boolean"))
     && Number.isFinite(layout.sidebarWidth) && layout.sidebarWidth >= 0 && layout.sidebarWidth <= 760
     && Number.isFinite(layout.positions) && layout.positions >= 0 && layout.positions <= 100;
 }
@@ -53,17 +57,17 @@ function isLayout(layout: WorkspaceLayout) {
 export function readLayouts(key: string): SavedLayout[] {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(saved) ? saved.filter(item => typeof item?.name === "string" && item.name.trim() && isLayout(item.layout)) : [];
+    if (!Array.isArray(saved)) return [];
+    return saved.filter(item => typeof item?.name === "string" && item.name.trim() && isLayout(item.layout))
+      .map((item: SavedLayout) => {
+        const display = item.layout.chartDisplay;
+        // Older layouts had a text-size switch in place of the countdown.
+        if (display) item.layout.chartDisplay = {
+          grid: display.grid, toolbar: display.toolbar, countdown: display.countdown ?? false,
+        };
+        return item;
+      });
   } catch {
     return [];
-  }
-}
-
-export function readStartupLayout(key: string): WorkspaceLayout | undefined {
-  try {
-    const layout = JSON.parse(localStorage.getItem(key) ?? "null");
-    return isLayout(layout) ? layout : undefined;
-  } catch {
-    return undefined;
   }
 }

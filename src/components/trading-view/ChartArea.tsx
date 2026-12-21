@@ -11,12 +11,13 @@ import {
   SelectValue,
 } from "@/src/components/ui/select";
 import "./ChartArea.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Candle, MarketQuote, MarketQuotes, MarketTick } from "@/src/types/market";
 import type { Trade, ChangeProtection, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { EstimateAccount } from "@/src/terminal/order-panel/protectionEstimate";
 import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import { orderPrices } from "@/src/terminal/order-panel/orderPrices";
+import type { ChartDisplay } from "@/src/terminal/layout/workspaceLayouts";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
@@ -30,10 +31,13 @@ import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types
 import type { ChartNavigation } from "./utils/chartNavigation";
 import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 import { useChartPreference } from "./useChartStorage";
+import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 
 type ChartAreaProps = {
+  chartDisplay: ChartDisplay;
+  onCountdown: (checked: boolean) => void;
   onChartHistory: (symbol: string, candles: Candle[]) => void;
   accountId?: string;
   symbol: string;
@@ -49,6 +53,8 @@ type ChartAreaProps = {
 };
 
 export default function ChartArea({
+  chartDisplay,
+  onCountdown,
   onChartHistory,
   accountId,
   symbol,
@@ -70,6 +76,8 @@ export default function ChartArea({
 
   return (
     <ChartSession
+      chartDisplay={chartDisplay}
+      onCountdown={onCountdown}
       onChartHistory={onChartHistory}
       key={drawingKey}
       drawingKey={drawingKey}
@@ -92,6 +100,8 @@ export default function ChartArea({
 }
 
 function ChartSession({
+  chartDisplay,
+  onCountdown,
   onChartHistory,
   drawingKey,
   symbol,
@@ -116,6 +126,7 @@ function ChartSession({
   onSettingsChange: (settings: ChartSettings) => void;
 }) {
   const chart = useRef<ChartHandle>(null);
+  const alerts = useContext(ChartAlertsContext);
   const [expanded, setExpanded] = useState(false);
   const scripts = useScripts();
   const { prefs, update } = usePreferences();
@@ -398,6 +409,10 @@ function ChartSession({
 
       <div className="chart-body">
         <TradingChart
+          chartDisplay={chartDisplay}
+          onCountdown={onCountdown}
+          onPriceAlert={alerts ? price => { setExpanded(false); alerts.createAt(price); } : undefined}
+          onOrderPanel={orderShortcut || expanded ? () => showOrderPanel() : undefined}
           ref={chart}
           onOpenScript={openScript}
           drawingKey={drawingKey}

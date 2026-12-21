@@ -3,29 +3,25 @@ import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
 import { Switch } from "@/src/components/ui/switch";
-import { ArrowLeft, ArrowUpRight, Bookmark, Filter, Focus, History, LayoutDashboard, LockKeyhole, PanelBottom, Rows3, Save, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Bookmark, Focus, Grid3X3, LayoutDashboard, PanelBottom, PencilRuler, Rows3, Save, Trash2, Timer, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { HeaderBtn } from "@/src/components/dashboard/btn";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import { useState } from "react";
-import { presetLayout, presets, readLayouts, type SavedLayout, type WorkspaceLayout } from "./workspaceLayouts";
+import { defaultChartDisplay, presetLayout, presets, readLayouts, type SavedLayout, type WorkspaceLayout } from "./workspaceLayouts";
 
-export function useWorkspace(initial?: WorkspaceLayout) {
-  const [density, setDensity] = useChartPreference("woxb.density", "regular", initial?.density);
-  const [dock, setDock] = useChartPreference("woxb.orderDock", "right", initial?.dock);
-  const [focus, setFocus] = useState(initial?.focus ?? false);
-  const [tabs, setTabs] = useState(initial?.tabs ?? true);
-  const [status, setStatus] = useState(initial?.status ?? true);
-  const [locked, setLocked] = useState(initial?.locked ?? false);
-  const [filterOpen, setFilterOpen] = useState(initial?.filterOpen ?? false);
-  return { density, setDensity, dock, setDock, focus, setFocus, tabs, setTabs, status, setStatus,
-    locked, setLocked, filterOpen, setFilterOpen };
+export function useWorkspace() {
+  const [density, setDensity] = useChartPreference("woxb.density", "regular");
+  const [dock, setDock] = useChartPreference("woxb.orderDock", "right");
+  const [focus, setFocus] = useState(false);
+  const [tabs, setTabs] = useState(true);
+  const [status, setStatus] = useState(true);
+  const [chartDisplay, setChartDisplay] = useState(defaultChartDisplay);
+  return { density, setDensity, dock, setDock, focus, setFocus, tabs, setTabs, status, setStatus, chartDisplay, setChartDisplay };
 }
 
 export type Workspace = ReturnType<typeof useWorkspace> & {
   accountId?: string;
-  restore: boolean;
-  toggleRestore: () => void;
   captureLayout: () => WorkspaceLayout;
   applyLayout: (layout: WorkspaceLayout) => void;
 };
@@ -102,10 +98,13 @@ export function WorkspaceMenu({ workspace: w }: { workspace: Workspace }) {
       toggle: () => w.setDensity(w.density === "compact" ? "regular" : "compact") },
     { name: "Instrument tabs", icon: LayoutDashboard, on: w.tabs, toggle: () => w.setTabs(!w.tabs) },
     { name: "Status bar", icon: PanelBottom, on: w.status, toggle: () => w.setStatus(!w.status) },
-    { name: "Lock panel sizes", icon: LockKeyhole, on: w.locked, toggle: () => w.setLocked(!w.locked) },
-    { name: "Restore last layout", icon: History, on: w.restore, toggle: w.toggleRestore },
-    { name: "Filter open positions by chart", icon: Filter, on: w.filterOpen, toggle: () => w.setFilterOpen(!w.filterOpen) },
   ];
+
+  const chartChoices = [
+    { key: "grid", name: "Grid lines", icon: Grid3X3 },
+    { key: "toolbar", name: "Drawing toolbar", icon: PencilRuler },
+    { key: "countdown", name: "Candle countdown", icon: Timer },
+  ] as const;
 
   function apply(layout: WorkspaceLayout) {
     w.applyLayout(layout);
@@ -142,6 +141,15 @@ export function WorkspaceMenu({ workspace: w }: { workspace: Workspace }) {
               <Icon size={16} aria-hidden="true" />{name}
               <Switch size="sm" className="ml-auto" aria-label={name} checked={on} onCheckedChange={toggle} />
             </Label>)}
+          <div role="group" aria-label="Chart display" className="mt-1 border-t pt-2">
+            <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">Chart display</div>
+            {chartChoices.map(({ key, name, icon: Icon }) =>
+              <Label inline key={key} className="workspace-option">
+                <Icon size={16} aria-hidden="true" />{name}
+                <Switch size="sm" className="ml-auto" aria-label={name} checked={w.chartDisplay[key]}
+                  onCheckedChange={checked => w.setChartDisplay(current => ({ ...current, [key]: checked }))} />
+              </Label>)}
+          </div>
           <div className="hidden min-[941px]:flex items-center justify-between gap-2 border-t mt-2 pt-2 px-1">
             <span className="text-xs text-muted-foreground">Order panel side</span>
             <TabNav label="Order panel side" className="w-32" value={w.dock} onChange={w.setDock}
