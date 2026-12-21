@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { closeTrade } from "@/src/services/api/trade/close-trade.api";
 import { getOpenTrades } from "@/src/services/api/trade/get-open-trades.api";
-import { openTrade, prepareOpenTrade } from "@/src/services/api/trade/open-trade.api";
+import { prepareOpenTrade } from "@/src/services/api/trade/open-trade.api";
 import type { OpenTradeRequest, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import { closeTrade } from "@/src/services/socket/trade/close-trade.socket";
+import { openTrade } from "@/src/services/socket/trade/open-trade.socket";
 import { TRADE_PAGE_SIZE } from "./useLivePositions";
+import { usePendingTrades } from "./usePendingTrades";
 import { getBaseSymbol } from "../market-watch/symbols.data";
 import { playTradeSound, prepareTradeAudio } from "../utils/tradeSound";
 import {
@@ -66,6 +68,8 @@ export function useTradeActions({
   const submissionsRef = useRef(submissions);
   const [acceptedKey, setAcceptedKey] = useState<string>();
   const [openFeedback, setOpenFeedback] = useState<OpenFeedback>();
+  const pendingTrades = usePendingTrades(accountId, subscribeToTrades);
+  const closeKeys = useRef(new Map<string, string>());
 
   function remember(key: string, next?: PendingOpenTrade) {
     const orders = submissionsRef.current.filter(item => item.key !== key);
@@ -116,13 +120,15 @@ export function useTradeActions({
       return;
     }
 
-    // Wait for the HTTP response before falling back to a position match.
+    // Wait for the command acknowledgement before falling back to a position match.
     if (getActiveSubmission(orders)?.phase === "sending") {
       earlyExecutions.current.set(execution.orderLinkId, execution);
       return;
     }
 
-    const candidates = orders.filter(item => !item.orderLinkId && !item.tradeId);
+    const candidates = orders.filter(item =>
+      !item.orderLinkId && !item.tradeId && readOpenTradeBody(item.body)?.order_type !== "pending",
+    );
     if (!candidates.length) return;
     handledExecutions.current.add(execution.orderLinkId);
     if (!execution.success) {
@@ -183,6 +189,7 @@ export function useTradeActions({
   }
 
   async function sendOpen(next: PendingOpenTrade) {
+    const isPendingOrder = readOpenTradeBody(next.body)?.order_type === "pending";
     busyRef.current = true;
     setBusy(true);
     setOpenFeedback(undefined);
@@ -193,7 +200,9 @@ export function useTradeActions({
       const result = await openTrade(next);
       if (!listening.current || !submissionsRef.current.some(item => item.key === next.key)) return;
 
-      if (result.success && isRealAccount) {
+      if (isPendingOrder && (result.success || result.outcomeUnknown)) pendingTrades.refresh();
+
+      if (result.success && isRealAccount && !isPendingOrder) {
         const orderLinkId = result.data?.order_link_id || next.orderLinkId;
         const tradeId = result.data && typeof result.data === "object" && "id" in result.data ? result.data.id : next.tradeId;
         remember(next.key, { ...next, orderLinkId, tradeId, phase: "pending" });
@@ -206,7 +215,9 @@ export function useTradeActions({
         if (result.success) {
           setAcceptedKey(next.key);
           const { data } = result;
-          onConfirmedOpen(data && typeof data === "object" && "id" in data ? data : undefined);
+          if (!isPendingOrder) {
+            onConfirmedOpen(data && "open_price" in data ? data : undefined);
+          }
         }
         if (result.success && audio.current) void playTradeSound(audio.current);
       }
@@ -250,15 +261,21 @@ export function useTradeActions({
     if (current && canSubmit()) void sendOpen(current);
   }
 
-  async function close(tradeId: string) {
+  async function close(tradeId: string, orderType: "market" | "pending" = "market") {
     if (busyRef.current) return { success: false, message: "A trade request is already in progress." };
+
+    const submissionId = `${orderType}:${tradeId}`;
+    const key = closeKeys.current.get(submissionId) ?? crypto.randomUUID();
 
     busyRef.current = true;
     setBusy(true);
     const closeAudio = prepareTradeAudio();
 
     try {
-      const result = await closeTrade({ trade_id: tradeId });
+      const result = await closeTrade({ trade_id: tradeId, order_type: orderType }, key);
+      if (result.outcomeUnknown) closeKeys.current.set(submissionId, key);
+      else closeKeys.current.delete(submissionId);
+      if (orderType === "pending" && (result.success || result.outcomeUnknown)) pendingTrades.refresh();
       if (result.success) void playTradeSound(closeAudio);
       return result;
     } finally {
@@ -269,5 +286,5 @@ export function useTradeActions({
 
   const activeSubmission = getActiveSubmission(submissions);
   const pendingCount = submissions.filter(item => item.phase === "pending").length;
-  return { busy, open, close, retryOpen, openFeedback, activeSubmission, submissions, pendingCount, acceptedKey };
+  return { busy, open, close, retryOpen, openFeedback, activeSubmission, submissions, pendingCount, acceptedKey, pendingTrades };
 }

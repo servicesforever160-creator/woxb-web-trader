@@ -136,6 +136,8 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
     }
 
     const unsubscribe = subscribeToTrades((event) => {
+      if (event.type === "pending") return;
+
       if (event.type === "execution") {
         const payload = event.payload;
         if (!payload || typeof payload !== "object" || !("action" in payload) || payload.action !== "close"

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { TradeProtectionLevel, TradeSide } from "@/src/services/api/trade/trade.types";
+import type { PendingTradeKind, TradeProtectionLevel, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
 import { protectionEstimate, type EstimateAccount } from "./protectionEstimate";
 
@@ -8,7 +8,16 @@ export const defaultVolume = "0.10";
 const blank: ProtectionField = { unit: "price", value: "" };
 
 function emptyOrder(symbol: string, volume = defaultVolume) {
-  return { symbol, volume, side: undefined as TradeSide | undefined, stop_loss: blank, take_profit: blank };
+  return {
+    symbol,
+    volume,
+    side: undefined as TradeSide | undefined,
+    orderType: "market" as "market" | "pending",
+    pendingType: "limit" as PendingTradeKind,
+    entryPrice: "",
+    stop_loss: blank,
+    take_profit: blank,
+  };
 }
 
 export const direction = (side: TradeSide, level: TradeProtectionLevel) =>
@@ -31,8 +40,11 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
 
   const { pipSize, precision } = protectionFormat(symbol);
   const { side } = order;
-  const entry = side === "Buy" ? quote?.ask?.price : quote?.bid?.price;
-  const reference = entry ?? quote?.bid?.price ?? quote?.ask?.price;
+  const pendingPrice = Number(order.entryPrice);
+  const trigger = Number.isFinite(pendingPrice) && pendingPrice > 0 ? pendingPrice : undefined;
+  const quoteFor = (selected: TradeSide | undefined) => selected === "Buy" ? quote?.ask?.price : quote?.bid?.price;
+  const entry = order.orderType === "pending" ? trigger : quoteFor(side);
+  const reference = order.orderType === "pending" ? trigger : entry ?? quote?.bid?.price ?? quote?.ask?.price;
   const round = (price: number) => Number(price.toFixed(precision));
 
   function priceAt(level: TradeProtectionLevel, base: number) {
@@ -60,10 +72,11 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
     const name = level === "take_profit" ? "Take Profit" : "Stop Loss";
     if (!Number.isFinite(value) || value <= 0) return name + " must be positive.";
     if (field.unit === "pips") return "";
-    const base = selected === "Buy" ? quote?.ask?.price : quote?.bid?.price;
+    const base = order.orderType === "pending" ? trigger : quoteFor(selected);
     const sign = direction(selected, level);
     if (base !== undefined && (value - base) * sign <= 0) {
-      return name + " must be " + (sign === 1 ? "above" : "below") + " the " + selected + " price.";
+      const entryLabel = order.orderType === "pending" ? "entry" : selected;
+      return name + " must be " + (sign === 1 ? "above" : "below") + " the " + entryLabel + " price.";
     }
     return "";
   }
@@ -71,6 +84,9 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
   return {
     ...order, entry, reference, pipSize, precision, priceAt, setLevel, errorFor, estimate,
     setVolume: (volume: string) => setOrder(current => ({ ...current, volume })),
+    setOrderType: (orderType: "market" | "pending") => setOrder(current => ({ ...current, orderType })),
+    setPendingType: (pendingType: PendingTradeKind) => setOrder(current => ({ ...current, pendingType })),
+    setEntryPrice: (entryPrice: string) => setOrder(current => ({ ...current, entryPrice })),
     selectSide: (next: TradeSide) => setOrder(current => ({ ...current, side: next })),
     cancel: () => setOrder(emptyOrder(symbol, order.volume)),
   };

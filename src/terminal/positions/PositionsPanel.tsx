@@ -14,6 +14,7 @@ import type { Trade, TradePage } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
 import { positionMark } from "./positionMark";
 import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
+import type { usePendingTrades } from "../hooks/usePendingTrades";
 import "./Positions.css";
 import { EXTRA_POSITION_TABS, TRADE_COLUMNS, getTradeCells } from "./positions.data";
 import type { PositionTabId } from "./positions.data";
@@ -43,11 +44,12 @@ type PositionsPanelProps = {
   floating?: string;
   hideBalance: boolean;
   submissions: PendingOpenTrade[];
+  pendingTrades: ReturnType<typeof usePendingTrades>;
   currency?: string;
   quotes: MarketQuotes;
   live: ReturnType<typeof useLivePositions>;
   busy: boolean;
-  onClose: (tradeId: string) => Promise<{ success: boolean; message: string }>;
+  onClose: (tradeId: string, orderType?: "market" | "pending") => Promise<{ success: boolean; message: string }>;
 };
 
 type TradeTabId = Exclude<PositionTabId, "accountHistory">;
@@ -239,18 +241,49 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
   );
 }
 
-function PendingTrades({ submissions }: Pick<PositionsPanelProps, "submissions">) {
-  if (!submissions.length) return <p className="positions-empty" role="status">No pending submissions in this session.</p>;
+function PendingTrades({
+  accountId, submissions, pendingTrades, busy, onClose,
+}: Pick<PositionsPanelProps, "accountId" | "submissions" | "pendingTrades" | "busy" | "onClose">) {
+  const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
+  const { orders, error, loading, refresh } = pendingTrades;
+
+  async function cancelOrder(id: string) {
+    setFeedback(undefined);
+    setFeedback(await onClose(id, "pending"));
+  }
+
+  const emptyMessage = accountId ? "No pending orders." : "Start an account session to view pending orders.";
+
   return (
     <div className="positions-table-wrap">
-      <Table className="positions-table" aria-label="Pending submissions">
+      <Table className="positions-table" aria-label="Pending orders">
         <thead><TableRow>
           <TableHead data-column="Symbol">Symbol</TableHead>
           <TableHead data-column="Type">Type</TableHead>
           <TableHead>Volume, lots</TableHead>
+          <TableHead>Entry price</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead><span className="sr-only">Action</span></TableHead>
         </TableRow></thead>
         <tbody>
+          {orders.map((order) => (
+            <TableRow key={order.id}>
+              <TableCell data-column="Symbol">{order.symbol}</TableCell>
+              <TableCell data-column="Type" className={getCellClass(order.type, "Type")}>
+                {order.type} {order.pending_type}
+              </TableCell>
+              <TableCell>{order.lots}</TableCell>
+              <TableCell>{order.entry_price}</TableCell>
+              <TableCell>Pending</TableCell>
+              <TableCell>
+                <Button variant="unstyled" type="button" className="table-action" disabled={busy}
+                  aria-label={`Cancel ${order.symbol} ${order.type.toLowerCase()} ${order.pending_type} at ${order.entry_price}`}
+                  onClick={() => void cancelOrder(order.id)}>
+                  <CircleX size={16} />
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
           {submissions.map(({ key, body, phase }) => {
             const order = readOpenTradeBody(body);
             if (!order) return null;
@@ -258,12 +291,32 @@ function PendingTrades({ submissions }: Pick<PositionsPanelProps, "submissions">
               <TableCell data-column="Symbol">{order.symbol}</TableCell>
               <TableCell data-column="Type" className={getCellClass(order.type, "Type")}>{order.type}</TableCell>
               <TableCell>{order.lots}</TableCell>
+              <TableCell>{order.order_type === "pending" ? order.entry_price : "—"}</TableCell>
               <TableCell>{phase === "pending" ? "Pending execution" : phase === "sending"
                 ? "Submitting trade…" : "Trade outcome unknown. Check the order panel."}</TableCell>
+              <TableCell />
             </TableRow>;
           })}
+          {!orders.length && !submissions.length && !error && (
+            <TableRow>
+              <TableCell colSpan={6} className="positions-empty">
+                <span role="status">{loading ? "Loading pending orders…" : emptyMessage}</span>
+              </TableCell>
+            </TableRow>
+          )}
         </tbody>
       </Table>
+      {error && (
+        <div className="flex items-center gap-3 px-3 py-2 text-xs">
+          <p role="alert">{error}</p>
+          <Button variant="outline" size="sm" type="button" onClick={refresh}>Retry</Button>
+        </div>
+      )}
+      {feedback && (
+        <p className="px-3 py-2 text-xs" role={feedback.success ? "status" : "alert"}>
+          {feedback.message}
+        </p>
+      )}
     </div>
   );
 }
@@ -273,9 +326,10 @@ export default function PositionsPanel(props: PositionsPanelProps) {
   const [showRisk, setShowRisk] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const count = props.live.ready && !props.live.error ? " (" + props.live.positions.size + ")" : "";
+  const pendingCount = props.pendingTrades.orders.length + props.submissions.length;
   const tabs = [
     { value: "positions", label: "Open" + count },
-    { value: "pending", label: props.submissions.length ? `Pending (${props.submissions.length})` : "Pending" },
+    { value: "pending", label: pendingCount ? `Pending (${pendingCount})` : "Pending" },
     { value: "history", label: "Closed" },
   ] as const;
 
@@ -305,7 +359,7 @@ export default function PositionsPanel(props: PositionsPanelProps) {
       {activeTab === "accountHistory" ? (
         <p className="positions-empty">Account transaction history is unavailable.</p>
       ) : activeTab === "pending" ? (
-        <PendingTrades submissions={props.submissions} />
+        <PendingTrades {...props} />
       ) : (
         <TradeTable key={activeTab} tab={activeTab} showRisk={showRisk} {...props} />
       )}

@@ -356,12 +356,11 @@ export async function GET(request: NextRequest) {
   }
 
   const result = await exchange.json().catch(() => null);
-  console.log(result)
   if (result?.status === false) {
     return exchangeError("The WebTrader API rejected the authorization code.", 400);
   }
 
-  const { token, account, expiresInSeconds } = result?.data ?? {};
+  const { token, account, expiresInSeconds, refreshToken, refreshExpiresAt } = result?.data ?? {};
   if (
     result?.status !== true ||
     typeof token !== "string" ||
@@ -384,7 +383,15 @@ export async function GET(request: NextRequest) {
   };
 
   response.cookies.set("access_token", token, cookieOptions);
-  response.cookies.set("trader_account", JSON.stringify(account), cookieOptions);
+  const refreshExpiry = typeof refreshExpiresAt === "string" ? Date.parse(refreshExpiresAt) : NaN;
+  if (typeof refreshToken === "string" && /^[a-f0-9]{64}$/.test(refreshToken) && refreshExpiry > Date.now()) {
+    const sessionOptions = { ...cookieOptions, maxAge: undefined, expires: new Date(refreshExpiry) };
+    response.cookies.set("refresh_token", refreshToken, sessionOptions);
+    response.cookies.set("trader_account", JSON.stringify(account), sessionOptions);
+  } else {
+    response.cookies.delete("refresh_token");
+    response.cookies.set("trader_account", JSON.stringify(account), cookieOptions);
+  }
 
 
   const forwardedProto = request.headers.get("x-forwarded-proto");

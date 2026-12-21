@@ -1,5 +1,6 @@
 import { io, Socket } from "socket.io-client";
 import { signout } from "../api/auth/auth.api";
+import { getBrowserAccessToken } from "../api/core/client";
 import { setSocketReconnecting } from "./connection-status";
 
 let socket: Socket | null = null;
@@ -69,7 +70,7 @@ export const createSocket = (accessToken: string) => {
             if (!result.success) {
                 sessionStorage.removeItem("accessToken");
                 sessionStorage.removeItem("refreshToken");
-                await fetch("/api/remove-session", { method: "DELETE" });
+                await fetch("/api/get-session", { method: "DELETE" });
             }
         } catch (error) {
             console.error("Failed to clear the session after socket logout:", error);
@@ -101,20 +102,16 @@ const scheduleReconnect = (socketInstance: Socket) => {
     //     `Socket reconnect attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS} in ${RECONNECT_DELAY}ms`
     // );
 
-    reconnectTimeout = setTimeout(() => {
+    reconnectTimeout = setTimeout(async () => {
         reconnectTimeout = null;
 
-        if (!socketInstance.connected) {
-            const latestAccessToken =
-                typeof window !== "undefined"
-                    ? window.sessionStorage.getItem("accessToken")
-                    : null;
-
-            if (latestAccessToken) {
-                socketInstance.auth = { token: latestAccessToken };
-            }
-
+        try {
+            const latestAccessToken = await getBrowserAccessToken();
+            if (socketInstance !== socket || socketInstance.connected || !latestAccessToken) return;
+            socketInstance.auth = { token: latestAccessToken };
             socketInstance.connect();
+        } catch {
+            if (socketInstance === socket && sessionStorage.getItem("accessToken")) scheduleReconnect(socketInstance);
         }
     }, RECONNECT_DELAY);
 };
@@ -136,6 +133,17 @@ export const getSocket = (accessToken: string): Socket => {
 
     return socket;
 };
+
+export function getConnectedSocket() {
+    if (typeof window === "undefined" || !socket?.connected) return null;
+
+    const token = sessionStorage.getItem("accessToken");
+    return token && (socket.auth as { token?: string }).token === token ? socket : null;
+}
+
+export function updateSocketAccessToken(accessToken: string) {
+    if (socket && !signingOut) getSocket(accessToken);
+}
 
 export const disconnectSocket = () => {
     resetReconnect();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { disconnectSocket, getSocket } from "@/src/services/socket/socket";
 import type { Socket } from "socket.io-client";
-import type { SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import type { PendingTradeOrder, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes, MarketQuoteSide, MarketTick } from "@/src/types/market";
 import { getBaseSymbol } from "../market-watch/symbols.data";
 import type { MarketSymbol } from "../market-watch/symbols.data";
@@ -64,6 +64,9 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
       for (const listener of tradeListeners.current) listener(event);
     };
     const onOpen = (trade: Trade) => publish({ type: "open", trade });
+    const onPending = (order: PendingTradeOrder) => {
+      if (order?.account_id === accountId) publish({ type: "pending", order });
+    };
     const onUpdate = (trade: Trade) => publish({ type: "update", trade });
     const onExecution = (payload: unknown) => publish({ type: "execution", payload });
     const onAccountUpdate = (update: AccountUpdate) => {
@@ -78,6 +81,7 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
     };
 
     socket.on("trade:open", onOpen);
+    socket.on("trade:pending", onPending);
     socket.on("trade:update", onUpdate);
     socket.on("trade:close", onClose);
     socket.on("trade:execution", onExecution);
@@ -86,6 +90,7 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
 
     return () => {
       socket.off("trade:open", onOpen);
+      socket.off("trade:pending", onPending);
       socket.off("trade:update", onUpdate);
       socket.off("trade:close", onClose);
       socket.off("trade:execution", onExecution);

@@ -11,11 +11,11 @@ export async function terminalRequest<T>(
   signal?: AbortSignal,
 ) {
   try {
-    if (typeof window === "undefined" || !sessionStorage.getItem("accessToken")) {
+    if (typeof window === "undefined") {
       return errorResponse({ message: "Start a WebTrader session to continue." });
     }
 
-    const response = await request({ skipAuthRefresh: true, fingerprintLogout: true, signal });
+    const response = await request({ fingerprintLogout: true, signal });
     if (signal?.aborted) return errorResponse({ message: fallback });
 
     if (response.status !== true) {
