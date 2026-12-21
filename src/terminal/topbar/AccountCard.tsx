@@ -1,5 +1,6 @@
 import "./AccountCard.css";
-import { ChevronDown, ChevronRight, CircleHelp, ExternalLink, EyeClosed, Wallet } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleHelp, ExternalLink, EyeClosed, Wallet } from "lucide-react";
+import { Spinner } from "@/src/components/ui/spinner";
 import { FloatingProfit, ProfitTrace, useProfitSamples } from "./AccountPulse";
 import { useEffect, useId, useState } from "react";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
@@ -8,7 +9,8 @@ import { Badge } from "@/src/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
 import { Switch } from "@/src/components/ui/switch";
 import HiddenAmount from "../HiddenAmount";
-import type { AccountDetail } from "./accountDetails";
+import { formatAmount, type AccountDetail } from "./accountDetails";
+import { useAccountSwitcher } from "./useAccountSwitcher";
 import { readHideBalance, saveHideBalance } from "./accountPreferences";
 
 const METRICS = [
@@ -80,6 +82,7 @@ export function useBalancePrivacy() {
 export type BalancePrivacy = ReturnType<typeof useBalancePrivacy>;
 
 type AccountCardProps = {
+  accountId?: string;
   details: AccountDetail[];
   floating?: string;
   privacy: BalancePrivacy;
@@ -87,8 +90,14 @@ type AccountCardProps = {
   onDownloadLog?: () => void;
 };
 
-export default function AccountCard({ details, floating, privacy, onTopUp, onDownloadLog }: AccountCardProps) {
+export default function AccountCard({ accountId, details, floating, privacy, onTopUp, onDownloadLog }: AccountCardProps) {
   const [panel, setPanel] = useState<"switch" | "balance" | null>(null);
+  const switcher = useAccountSwitcher(panel === "switch", accountId);
+  function toggleSwitcher(open: boolean) {
+    if (switcher.switching) return;
+    if (open) switcher.retry();
+    setPanel(open ? "switch" : null);
+  }
   const privacyLabel = useId();
   const { hideBalance, saving, storageError, changeBalanceVisibility } = privacy;
   const samples = useProfitSamples(hideBalance === false ? floating : undefined);
@@ -184,13 +193,13 @@ export default function AccountCard({ details, floating, privacy, onTopUp, onDow
             </Button>
           </div>
           <Button type="button" variant="unstyled" className="account-card-action account-switch-action"
-            onClick={() => setPanel("switch")}>
+            onClick={() => toggleSwitcher(true)}>
             Switch account <ChevronRight size={16} aria-hidden="true" />
           </Button>
         </PopoverContent>
       </Popover>
 
-      <Popover open={panel === "switch"} onOpenChange={(open) => setPanel(open ? "switch" : null)}>
+      <Popover modal open={panel === "switch"} onOpenChange={toggleSwitcher}>
         <PopoverTrigger className="account-card-identity" aria-label={`Switch account, ${identity}`}>
           {badge}
           <span className="account-card-number">{identity}</span>
@@ -198,10 +207,11 @@ export default function AccountCard({ details, floating, privacy, onTopUp, onDow
         </PopoverTrigger>
         <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="account-switcher p-0">
           <PopoverTitle className="account-switcher-title">Switch account</PopoverTitle>
-          <PopoverClose className="account-switcher-current" aria-current="true">
+          <PopoverClose className="account-switcher-current" aria-current="true" disabled={!!switcher.switching}>
             <span className="account-switcher-label">
               {badge}
               <span>{identity} {values.get("Account type")}</span>
+              <Check className="ml-auto" size={16} aria-hidden="true" />
             </span>
             <span className="account-switcher-balance">
               {amountsHidden ? <HiddenAmount wide /> : currency && balance.endsWith(" " + currency) ? (
@@ -209,9 +219,44 @@ export default function AccountCard({ details, floating, privacy, onTopUp, onDow
               ) : balance}
             </span>
           </PopoverClose>
+          {accountId && (
+            <div className="account-switcher-list" aria-busy={!!switcher.switching}>
+              {switcher.error ? (
+                <div className="account-switcher-message" role="alert">
+                  {switcher.error}
+                  <Button type="button" size="sm" variant="outline" onClick={switcher.retry}>Retry</Button>
+                </div>
+              ) : !switcher.accounts ? (
+                <div className="account-switcher-message" role="status"><Spinner /> Loading accounts…</div>
+              ) : switcher.accounts.length === 0 ? (
+                <p className="account-switcher-message">No other trading accounts.</p>
+              ) : switcher.accounts.map(account => {
+                const pending = switcher.switching === account.id;
+                const accountMode = account.mode?.name;
+                return (
+                  <button type="button" className="account-switcher-current" key={account.id}
+                    disabled={!!switcher.switching || account.suspended}
+                    onClick={() => switcher.select(account)}>
+                    <span className="account-switcher-label">
+                      {accountMode && <Badge variant="secondary" className="account-card-mode"
+                        data-demo={accountMode.toLowerCase() === "demo"}>{accountMode.toLowerCase()}</Badge>}
+                      <span>#{account.account_number} {account.account_type?.name}</span>
+                      {account.suspended && <span className="ml-auto">Suspended</span>}
+                    </span>
+                    <span className="account-switcher-balance">
+                      {pending ? <span role="status" className="flex items-center gap-2"><Spinner /> Switching…</span>
+                        : amountsHidden ? <HiddenAmount wide />
+                        : <>{formatAmount(account.balance, "") ?? "—"} <span>{account.currency?.code}</span></>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {switcher.switchError && <p className="account-switcher-message" role="alert">{switcher.switchError}</p>}
           <details className="account-switcher-manage">
             <summary>Manage Accounts <ExternalLink size={14} aria-hidden="true" /></summary>
-            <p>To switch accounts, open Web Trader from the account you want to use in your WOXB dashboard.</p>
+            <p>Manage your trading accounts in your WOXB dashboard.</p>
           </details>
         </PopoverContent>
       </Popover>

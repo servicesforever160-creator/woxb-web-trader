@@ -33,7 +33,7 @@ export type AccountUpdate = {
   floating_pnl: string;
 };
 
-function formatAmount(amount: unknown, currency: string) {
+export function formatAmount(amount: unknown, currency: string) {
   if (typeof amount !== "string" || !/^-?\d+(\.\d+)?$/.test(amount)) {
     return undefined;
   }

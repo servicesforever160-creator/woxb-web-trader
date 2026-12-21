@@ -1,6 +1,6 @@
 import { getFingerprint } from "@/src/lib/client-fingerprint";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
-import ENDPOINTS from "./endpoints";
+import ENDPOINTS, { API_ORIGIN } from "./endpoints";
 
 declare module "axios" {
   export interface AxiosRequestConfig {
@@ -22,16 +22,13 @@ const getDefaultApiBaseUrl = () => {
 };
 
 export const getEnvApiBaseUrl = () => {
-  const hostname =
-    process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
-
   const prefix =
     process.env.NEXT_PUBLIC_API_PREFIX ?? "/api";
 
   const apiVersion =
     process.env.NEXT_PUBLIC_API_VERSION ?? "/v1";
 
-  return `${hostname}${prefix}${apiVersion}`;
+  return `${API_ORIGIN}${prefix}${apiVersion}`;
 };
 
 const PUBLIC_PATHS = [

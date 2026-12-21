@@ -22,7 +22,8 @@ export default function ScriptPanel({ onClose }: { onClose: () => void }) {
 
 function ScriptView({ onClose }: { onClose: () => void }) {
   const scripts = useScripts();
-  const { current, applied, files, symbol } = scripts;
+  const { current, applied, files, symbol, busy, loading, loadError } = scripts;
+  const disabled = Boolean(busy || loading || loadError);
   const [menu, setMenu] = useState<Menu>(null);
   const [name, setName] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -31,6 +32,7 @@ function ScriptView({ onClose }: { onClose: () => void }) {
   const title = current.name || "Untitled indicator";
   const dirty = current.code !== (current.saved ?? starter);
   const attached = applied.some(item => item.id === current.id);
+  const loadingFile = loading && !!current.remoteId;
 
   useEffect(() => {
     if (!menu) return;
@@ -56,12 +58,28 @@ function ScriptView({ onClose }: { onClose: () => void }) {
     setName(current.name || /@indicator\(\s*['"]([^'"]+)/.exec(current.code)?.[1] || title);
     setMenu("name");
   }
-  function save(value: string) {
+  async function save(value: string) {
+    if (disabled) return;
     if (!value.trim()) return rename();
-    scripts.save(value.trim());
-    report("Saved “" + value.trim() + "” in this browser.");
+    if (value.trim().length > 150) return rename();
+    setMenu(null);
+    try {
+      await scripts.save(value.trim());
+      report("Saved “" + value.trim() + "” " + (scripts.signedIn ? "to My scripts." : "in this browser."));
+    } catch (error) {
+      report(error instanceof Error ? error.message : "Could not save this script.", true);
+    }
+  }
+  async function deleteFile() {
+    setMenu(null);
+    try {
+      await scripts.deleteFile();
+    } catch (error) {
+      report(error instanceof Error ? error.message : "Could not delete this script.", true);
+    }
   }
   function apply() {
+    if (loadingFile || busy === "delete") return;
     try {
       const label = scripts.apply();
       report((attached ? "Updated " : "Added ") + label + " on " + symbol + ".");
@@ -91,7 +109,7 @@ function ScriptView({ onClose }: { onClose: () => void }) {
     <section className="script-panel" aria-label="Custom indicator editor" onKeyDownCapture={event => {
       if (event.key === "Escape" && menu) setMenu(null);
       if (!(event.ctrlKey || event.metaKey)) return;
-      if (event.key.toLowerCase() === "s") { event.preventDefault(); save(current.name); }
+      if (event.key.toLowerCase() === "s") { event.preventDefault(); void save(menu === "name" ? name : current.name); }
       if (event.key === "Enter") { event.preventDefault(); apply(); }
     }}>
       <header ref={header}>
@@ -105,18 +123,18 @@ function ScriptView({ onClose }: { onClose: () => void }) {
         {menu && <div className="script-menu">
           {menu === "files" && <>
             <Button variant="ghost" className="h-auto justify-start" onClick={() => openFile(() => scripts.create())}><Plus />New indicator</Button>
-            <Button variant="ghost" className="h-auto justify-start" onClick={rename}><Pencil />Rename and save</Button>
+            <Button variant="ghost" className="h-auto justify-start" disabled={disabled} onClick={rename}><Pencil />Rename and save</Button>
             {dirty && current.saved !== undefined && (
               <Button variant="ghost" className="h-auto justify-start" onClick={() => openFile(() => scripts.create(current.saved, title + " saved copy"))}>
                 <FileCode2 />Open saved copy
               </Button>
             )}
             <Button variant="ghost" className="h-auto justify-start" onClick={() => openFile(() => scripts.create(current.code, title + " copy"))}><Copy />Duplicate</Button>
-            <Button variant="ghost" className="h-auto justify-start" onClick={() => setMenu("delete")}><Trash2 />Delete indicator</Button>
+            <Button variant="ghost" className="h-auto justify-start" disabled={disabled} onClick={() => setMenu("delete")}><Trash2 />Delete indicator</Button>
             <h3>My scripts</h3>
             {files.map(file => (
               <Button variant="ghost" className="h-auto justify-start" key={file.id} onClick={() => openFile(() => scripts.select(file))}>
-                <FileCode2 /><span>{file.name || "Untitled indicator"}{file.saved !== file.code && " · Draft"}</span>
+                <FileCode2 /><span>{file.name || "Untitled indicator"}{file.saved !== file.code ? " · Draft" : !file.remoteId && " · Local"}</span>
                 {file.id === current.id && <Check />}
               </Button>
             ))}
@@ -131,25 +149,29 @@ function ScriptView({ onClose }: { onClose: () => void }) {
           </>}
           {menu === "name" && <form onSubmit={event => { event.preventDefault(); save(name); }}>
             <Label inline>Indicator name
-              <Input embedded autoFocus onFocus={event => event.target.select()} value={name} required maxLength={80}
+              <Input embedded autoFocus onFocus={event => event.target.select()} value={name} required maxLength={150}
                 onChange={event => setName(event.target.value)} />
             </Label>
             <div className="script-actions">
               <Button type="button" variant="outline" onClick={() => setMenu(null)}>Cancel</Button>
-              <Button type="submit" disabled={!name.trim()}>Save</Button>
+              <Button type="submit" disabled={disabled || !name.trim() || name.trim().length > 150}>Save</Button>
             </div>
           </form>}
           {menu === "delete" && <div className="script-confirm">
-            <p>Delete “{title}” and remove its plots from all charts in this account?</p>
+            <p>{current.remoteId
+              ? `Delete “${title}” from My scripts across all your accounts and remove its plots?`
+              : `Delete “${title}” from this browser and remove its plots in this account?`}</p>
             <div className="script-actions">
               <Button variant="outline" onClick={() => setMenu(null)}>Cancel</Button>
-              <Button variant="destructive_fill" onClick={() => openFile(scripts.deleteFile)}>Delete</Button>
+              <Button variant="destructive_fill" disabled={disabled} onClick={deleteFile}>Delete</Button>
             </div>
           </div>}
         </div>}
       </header>
-      <div className="script-source">
-        <CodeEditor code={current.code} onEdit={scripts.edit} />
+      <div className="script-source" inert={busy === "delete"}>
+        {loadingFile
+          ? <div className="script-loading" role="status">Loading script…</div>
+          : <CodeEditor code={current.code} onEdit={scripts.edit} />}
         <a href="https://charting.com/docs/indie/Plotting-and-drawing/Data-plotting-lines-columns-etc"
           target="_blank" rel="noopener noreferrer" title="Indie syntax reference. Woxb supports a subset.">
           <Zap size={11} fill="currentColor" /> <span>Indie</span> reference
@@ -166,10 +188,14 @@ function ScriptView({ onClose }: { onClose: () => void }) {
           <p>Ctrl+S to save · Ctrl+Enter to apply</p>
         </div>}
       </div>
-      {scripts.storageError && <p role="alert">Browser storage unavailable. Download your code to keep it.</p>}
+      {loadError && <div role="alert">{loadError} <Button variant="outline" size="sm" onClick={scripts.retry}>Retry</Button></div>}
+      {scripts.storageError && <p role="alert">Browser storage unavailable. Download your code to keep unsaved edits.</p>}
       <footer className="script-actions">
-        <Button variant="outline" title="Save (Ctrl+S)" onClick={() => save(current.name)}>Save</Button>
-        <Button title="Apply (Ctrl+Enter)" disabled={!symbol} onClick={apply}>
+        <Button variant="outline" title="Save (Ctrl+S)" disabled={disabled} onClick={() => save(current.name)}>
+          {(loading || busy) && <Spinner aria-hidden />}
+          {loading ? "Loading…" : busy === "save" ? "Saving…" : busy === "delete" ? "Deleting…" : "Save"}
+        </Button>
+        <Button title="Apply (Ctrl+Enter)" disabled={!symbol || busy === "delete" || loadingFile} onClick={apply}>
           {attached ? "Update on chart" : "Add to chart"}
         </Button>
       </footer>

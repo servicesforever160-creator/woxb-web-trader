@@ -59,6 +59,7 @@ function AppsMenu() {
 }
 
 type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
+  accountId?: string;
   accountDetails: AccountDetail[];
   privacy: BalancePrivacy;
   previews: Record<string, DayPreview>;
@@ -72,7 +73,7 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
 };
 
 export default function TopBar({
-  accountDetails, privacy, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
+  accountId, accountDetails, privacy, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
   setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange, onShowTab,
   isInstrumentModalOpen, setIsInstrumentModalOpen,
 }: TopBarProps) {
@@ -105,6 +106,7 @@ export default function TopBar({
           <span className="terminal-brand">Woxb</span>
         </Link>
         <AccountCard
+          accountId={accountId}
           details={accountDetails}
           floating={floating}
           privacy={privacy}
