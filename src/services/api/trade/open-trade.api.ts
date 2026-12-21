@@ -1,11 +1,7 @@
 import { isAxiosError } from "axios";
 import { ENDPOINTS, post } from "../core";
 import { tradeRequest } from "./trade-request";
-import type { OpenTradeRequest, OpenTradeSubmission, Trade } from "./trade.types";
-
-type OpenTradeResponse = (Trade | { order_link_id: string }) & {
-  order_link_id?: string;
-};
+import type { OpenTradeRequest, OpenTradeResponse, OpenTradeSubmission } from "./trade.types";
 
 export function prepareOpenTrade(payload: OpenTradeRequest): OpenTradeSubmission {
   return {

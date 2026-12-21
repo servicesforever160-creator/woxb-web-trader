@@ -10,6 +10,8 @@ type TakeProfit =
 
 export type TradeProtectionLevel = "stop_loss" | "take_profit";
 
+export type PendingTradeKind = "limit" | "stop";
+
 export type OpenTradeRequest = {
   account_id: string;
   symbol: string;
@@ -17,7 +19,15 @@ export type OpenTradeRequest = {
   lots: number;
   price?: number;
   comment?: string;
-} & Partial<StopLoss> & Partial<TakeProfit>;
+} & Partial<StopLoss> & Partial<TakeProfit> & (
+  | { order_type?: "market" }
+  | {
+      order_type: "pending";
+      pending_type: PendingTradeKind;
+      entry_price: number;
+      pending_order_id?: string;
+    }
+);
 
 export type UpdateTradeProtectionRequest = { trade_id: string } & (
   | (StopLoss & Partial<TakeProfit>)
@@ -39,8 +49,10 @@ export type ChangeProtection = (change: ProtectionChange) => Promise<string | nu
 
 export type CloseTradeRequest = {
   trade_id: string;
-  price?: number;
-};
+} & (
+  | { order_type?: "market"; price?: number; lots?: number }
+  | { order_type: "pending"; price?: never; lots?: never }
+);
 
 export type OpenTradeSubmission = {
   key: string;
@@ -70,10 +82,35 @@ export type Trade = {
 
 export type TradeSocketEvent =
   | { type: "open" | "update" | "close"; trade: Trade }
+  | { type: "pending"; order: PendingTradeOrder }
   | { type: "execution"; payload: unknown }
   | { type: "reconnect" };
 
 export type SubscribeToTradeEvents = (listener: (event: TradeSocketEvent) => void) => () => void;
+
+export type PendingTradeOrder = {
+  id: string;
+  account_id: string;
+  trade_id: string | null;
+  order_type: "pending";
+  status: "pending" | "filled" | "cancelled";
+  type: TradeSide;
+  symbol: string;
+  pending_type: PendingTradeKind;
+  entry_price: string;
+  lots: string;
+  stop_loss: string | null;
+  take_profit: string | null;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type OpenTradeResponse = (Trade | PendingTradeOrder | { order_link_id: string }) & {
+  order_link_id?: string;
+};
+
+export type CloseTradeResponse = Trade | PendingTradeOrder | { order_link_id: string } | null;
 
 export type TradePage = {
   data: Trade[];

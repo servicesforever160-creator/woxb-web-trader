@@ -326,7 +326,8 @@ export default function TerminalGrid({
                         accountId={accountId}
                         symbol={activeSymbol}
                         displaySymbol={displaySymbol}
-                        order={accountId && order.side && !trades.activeSubmission ? order : undefined}
+                        order={accountId && order.side && !trades.activeSubmission
+                          && (order.orderType === "market" || order.entry !== undefined) ? order : undefined}
                         orderHidden={orderHidden}
                         expanded={expanded}
                         setExpanded={value => setChartView(value ? "expanded" : "normal")}
@@ -361,6 +362,7 @@ export default function TerminalGrid({
                       live={livePositions}
                       quotes={quotes}
                       submissions={trades.submissions}
+                      pendingTrades={trades.pendingTrades}
                       currency={currency}
                       busy={trades.busy}
                       onClose={trades.close}
@@ -385,6 +387,7 @@ export default function TerminalGrid({
           leverage={details.find(({ label }) => label === "Leverage")?.value}
           hideBalance={privacy.hideBalance !== false}
           busy={trades.busy}
+          supportsPendingOrders={accountMode === "DEMO"}
           onHide={() => floatingOrder ? setChartView("expanded") : setOrderHidden(true)}
           onOpen={trades.open}
           activeSubmission={trades.activeSubmission}

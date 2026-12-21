@@ -21,14 +21,16 @@ export function getQuoteSymbol(symbol: string) {
 }
 
 export function toMarketSymbols(categories: MarketSymbols): MarketSymbol[] {
-  return Object.entries(categories).flatMap(([category, symbols]) =>
-    [...new Set(symbols)].map((accountSymbol) => {
+  return Object.entries(categories).flatMap(([category, entries]) => {
+    const accountSymbols = new Set(entries.map(({ symbol }) => symbol));
+
+    return Array.from(accountSymbols, (accountSymbol) => {
       const baseSymbol = getBaseSymbol(accountSymbol);
       const symbol = getQuoteSymbol(accountSymbol);
       const suffixStart = accountSymbol.indexOf(".");
       const displaySymbol = suffixStart === -1 ? symbol : symbol + accountSymbol.slice(suffixStart);
 
       return { accountSymbol, baseSymbol, symbol, displaySymbol, category };
-    }),
-  );
+    });
+  });
 }

@@ -1,25 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getBrowserAccessToken } from "../services/api/core/client";
 import TerminalLayout from "./layout/TerminalLayout";
 import type { AccountDetail } from "./topbar/accountDetails";
 
 export default function TerminalApp({
   accessToken,
+  canRefresh = false,
   accountId,
   accountDetails,
 }: {
   accessToken?: string;
+  canRefresh?: boolean;
   accountId?: string;
   accountDetails: AccountDetail[];
 }) {
-  const [initializedToken, setInitializedToken] = useState<string | null>();
+  const [session, setSession] = useState<{ initialToken?: string; canRefresh: boolean; ready: boolean }>();
 
   useEffect(() => {
     let active = true;
 
     // Initialize storage before mounting the terminal's network effects.
-    queueMicrotask(() => {
+    queueMicrotask(async () => {
       if (!active) return;
 
       try {
@@ -29,22 +32,22 @@ export default function TerminalApp({
           sessionStorage.removeItem("accessToken");
         }
 
-        setInitializedToken(accessToken ?? null);
+        if (canRefresh) await getBrowserAccessToken();
+        if (active) setSession({ initialToken: accessToken, canRefresh, ready: true });
       } catch {
-        setInitializedToken(null);
+        if (active) setSession({ initialToken: accessToken, canRefresh, ready: false });
       }
     });
 
     return () => {
       active = false;
     };
-  }, [accessToken]);
+  }, [accessToken, canRefresh]);
 
-  if (initializedToken === undefined) return null;
-  if (initializedToken === null && accessToken) {
-    return <p role="alert">WebTrader could not initialize session storage.</p>;
+  if (!session || session.initialToken !== accessToken || session.canRefresh !== canRefresh) return null;
+  if (!session.ready) {
+    return <p role="alert">WebTrader could not initialize the session.</p>;
   }
-  if (initializedToken !== (accessToken ?? null)) return null;
 
   return <TerminalLayout accountId={accountId} accountDetails={accountDetails} />;
 }

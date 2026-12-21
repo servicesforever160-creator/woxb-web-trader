@@ -73,28 +73,12 @@ const isViewMode = (): boolean => {
   return !!getCookie("view_token");
 };
 
-const persistAccessToken = (token: string) => {
-  sessionStorage.setItem("accessToken", token);
-
-  const secure =
-    typeof window !== "undefined" && window.location.protocol === "https:"
-      ? "; Secure"
-      : "";
-
-  document.cookie =
-    `accessToken=${encodeURIComponent(token)}` +
-    `; Path=/` +
-    `; Max-Age=900` +
-    `; SameSite=Lax` +
-    secure;
-};
-
 const clearSessionAndRedirect = async () => {
   sessionStorage.removeItem("accessToken");
   sessionStorage.removeItem("refreshToken");
 
   try {
-    await fetch("/api/remove-session", { method: "DELETE" });
+    await fetch("/api/get-session", { method: "DELETE" });
   } catch {
     // ignore
   }
@@ -136,7 +120,7 @@ client.interceptors.response.use(
 
     const originalRequest = error.config as | (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     if (status === MAINTENANCE_STATUS && message === "under_maintenance") {
-      if (!originalRequest?.skipMaintenanceRedirect && !isOnMaintenancePath()) {
+      if (typeof window !== "undefined" && !originalRequest?.skipMaintenanceRedirect && !isOnMaintenancePath()) {
         window.location.replace("/maintenance");
       }
 
@@ -148,84 +132,129 @@ client.interceptors.response.use(
 );
 
 
-let sessionFetchPromise: Promise<string | null> | null = null;
-
-const fetchSessionToken = async (): Promise<string | null> => {
-  if (sessionFetchPromise) return sessionFetchPromise;
-
-  sessionFetchPromise = (async () => {
-    try {
-      const response = await fetch("/api/get-session");
-      const data = await response.json();
-
-      if (!data?.refreshToken) {
-        await clearSessionAndRedirect();
-        return null;
-      }
-
-      sessionStorage.setItem("refreshToken", data.refreshToken);
-
-      if (!data.accessToken) {
-        try {
-          return await refreshAccessToken();
-        } catch {
-          await clearSessionAndRedirect();
-          return null;
-        }
-      }
-
-      sessionStorage.setItem("accessToken", data.accessToken);
-      return data.accessToken as string;
-    } catch {
-      return null;
-    } finally {
-      sessionFetchPromise = null;
-    }
-  })();
-
-  return sessionFetchPromise;
+type BrowserSession = {
+  accessToken: string | null;
+  refreshToken: string | null;
+  accountId: string | null;
 };
 
+const SESSION_URL = "/api/get-session";
 let refreshPromise: Promise<string> | null = null;
 
-const refreshAccessToken = async (): Promise<string> => {
+async function readBrowserSession(): Promise<BrowserSession> {
+  const response = await fetch(SESSION_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error("Could not read the WebTrader session.");
+  return response.json();
+}
+
+function readTokenClaims(token?: string | null): { exp?: number; account_id?: string; sid?: string } | undefined {
+  try {
+    const payload = token?.split(".")[1];
+    if (payload) return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+  } catch {
+    return undefined;
+  }
+}
+
+function isExpiring(token: string) {
+  const exp = readTokenClaims(token)?.exp;
+  return typeof exp === "number" && exp * 1000 <= Date.now() + 5_000;
+}
+
+function assertAccountBinding(previousToken: string | undefined, accountId?: string | null, sessionId?: string) {
+  const previous = readTokenClaims(previousToken);
+  if (
+    (previous?.account_id && accountId && previous.account_id !== accountId)
+    || (previous?.sid && sessionId && previous.sid !== sessionId)
+  ) {
+    throw new Error("The WebTrader session changed. Reopen the trading terminal.");
+  }
+}
+
+function storeAccessToken(token: string) {
+  const previousToken = sessionStorage.getItem("accessToken");
+  sessionStorage.setItem("accessToken", token);
+  if (previousToken !== token) {
+    // The socket module also uses this client, so load it after initialization.
+    void import("../../socket/socket").then(({ updateSocketAccessToken }) => {
+      if (sessionStorage.getItem("accessToken") === token) updateSocketAccessToken(token);
+    });
+  }
+}
+
+async function rotateAccessToken(rejectedToken?: string) {
+  const session = await readBrowserSession();
+  assertAccountBinding(rejectedToken, session.accountId, readTokenClaims(session.accessToken)?.sid);
+  if (session.accessToken && session.accessToken !== rejectedToken && !isExpiring(session.accessToken)) {
+    storeAccessToken(session.accessToken);
+    return session.accessToken;
+  }
+
+  if (!session.refreshToken) {
+    await clearSessionAndRedirect();
+    throw new Error("The WebTrader session has expired.");
+  }
+
+  const { refreshWebTraderToken } = await import("../auth/auth.api");
+  const result = await refreshWebTraderToken(session.refreshToken);
+  if (!result.success) {
+    if ("statusCode" in result && result.statusCode === 401) {
+      const current = await readBrowserSession();
+      if (current.refreshToken === session.refreshToken && navigator.locks) {
+        await clearSessionAndRedirect();
+      } else if (current.refreshToken !== session.refreshToken && current.accessToken
+        && !isExpiring(current.accessToken)) {
+        assertAccountBinding(rejectedToken, current.accountId, readTokenClaims(current.accessToken)?.sid);
+        storeAccessToken(current.accessToken);
+        return current.accessToken;
+      }
+    }
+    throw new Error(result.message);
+  }
+
+  const { token, refreshToken, refreshExpiresAt, expiresInSeconds } = result.data;
+  assertAccountBinding(rejectedToken, result.data.accountId, result.data.sessionId);
+  const saved = await fetch(SESSION_URL, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      accessToken: token,
+      refreshToken,
+      refreshExpiresAt,
+      expiresInSeconds,
+      previousRefreshToken: session.refreshToken,
+    }),
+  });
+
+  if (!saved.ok) throw new Error("Could not save the refreshed WebTrader session.");
+
+  storeAccessToken(token);
+  return token;
+}
+
+async function refreshAccessToken(rejectedToken?: string) {
   if (refreshPromise) return refreshPromise;
 
-  refreshPromise = (async () => {
-
-    await fetch("/api/fingerprint", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ screen: buildScreenPayload() }),
-    });
-
-    const refreshRes = await client.post(
-      ENDPOINTS.AUTH.REFRESH,
-      { token: sessionStorage.getItem("refreshToken") },
-      { skipAuthRefresh: true, publicEndpoint: true, timeout: 8_000 }
-    );
-
-    const refreshData = refreshRes.data;
-
-    if (!refreshData?.status) {
-      throw new Error("Refresh failed");
-    }
-
-    const token = refreshData.data.accessToken as string;
-    persistAccessToken(token);
-
-    return token;
-  })();
+  const rotate = () => rotateAccessToken(rejectedToken);
+  refreshPromise = navigator.locks
+    ? navigator.locks.request("web-trader-session-refresh", rotate).then((token) => token)
+    : rotate();
 
   try {
     return await refreshPromise;
   } finally {
     refreshPromise = null;
   }
-};
+}
 
+export async function getBrowserAccessToken() {
+  if (typeof window === "undefined" || isViewMode()) return null;
+  if (refreshPromise) return refreshPromise;
+
+  const token = sessionStorage.getItem("accessToken");
+  if (token && !isExpiring(token)) return token;
+  return refreshAccessToken(token ?? undefined);
+}
 
 client.interceptors.request.use(
   async (config) => {
@@ -245,14 +274,8 @@ client.interceptors.request.use(
     }
 
 
-    let accessToken = sessionStorage.getItem("accessToken");
-
-    if (!accessToken) {
-      accessToken = await fetchSessionToken();
-      if (!accessToken) {
-        return config;
-      }
-    }
+    const accessToken = await getBrowserAccessToken();
+    if (!accessToken) return config;
 
     config.headers.Authorization = `Bearer ${accessToken}`;
     return config;
@@ -261,6 +284,8 @@ client.interceptors.request.use(
 );
 
 client.interceptors.request.use((config) => {
+  if (typeof document === "undefined") return config;
+
   const csrfCookie = document.cookie
     .split("; ")
     .find((row) => row.startsWith("csrfToken="));
@@ -325,7 +350,7 @@ client.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    if (originalRequest.skipAuthRefresh && originalRequest.fingerprintLogout) {
+    if (typeof window === "undefined" || originalRequest.publicEndpoint || originalRequest.skipAuthRefresh) {
       return Promise.reject(error);
     }
 
@@ -334,71 +359,35 @@ client.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    /* ---------------------- 403: Invalid Device Fingerprint ----------------- */
+    if (originalRequest._retry || originalRequest.signal?.aborted) return Promise.reject(error);
 
-    if (
-      error.response.status === 403 &&
-      (error.response.data as { message?: string })?.message ===
-      "Invalid Device Fingerprint!"
-    ) {
-      if (originalRequest.fingerprintLogout) {
-        return Promise.reject(error);
-      }
+    const { status, data } = error.response;
+    const message = (data as { message?: string } | undefined)?.message;
+    const invalidFingerprint = status === 403 && message === "Invalid Device Fingerprint!";
+    const expiredToken = status === 401 && message === "Token Expired";
 
-      try {
-        await fetch("/api/fingerprint", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ screen: buildScreenPayload() }),
-        });
-
-        if (originalRequest.url === ENDPOINTS.AUTH.MAIL_VERIFICATION) {
-          return client(originalRequest);
-        }
-
-        const token = await refreshAccessToken();
-        originalRequest.headers = originalRequest.headers ?? {};
-        originalRequest.headers.Authorization = `Bearer ${token}`;
-
-        return client(originalRequest);
-      } catch (refreshError) {
-        await clearSessionAndRedirect();
-        return Promise.reject(refreshError);
-      }
-    }
-
-    if (originalRequest.skipAuthRefresh) {
-      return Promise.reject(error);
-    }
-
-    if (error.response.status !== 401) {
-      return Promise.reject(error);
-    }
-
-    if (originalRequest._retry) {
-      return Promise.reject(error);
-    }
-
-    const data = error.response.data as { message?: string };
-    if (data?.message !== "Token Expired") {
+    if (!expiredToken && (!invalidFingerprint || originalRequest.fingerprintLogout)) {
       return Promise.reject(error);
     }
 
     originalRequest._retry = true;
+    if (invalidFingerprint) {
+      await fetch("/api/fingerprint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ screen: buildScreenPayload() }),
+      });
 
-    try {
-      const token = await refreshAccessToken();
-
-      originalRequest.headers = originalRequest.headers ?? {};
-      originalRequest.headers.Authorization = `Bearer ${token}`;
-
-      return client(originalRequest);
-    } catch (refreshError) {
-      await clearSessionAndRedirect();
-      return Promise.reject(refreshError);
+      if (originalRequest.url === ENDPOINTS.AUTH.MAIL_VERIFICATION) {
+        return client(originalRequest);
+      }
     }
+
+    const rejectedToken = String(originalRequest.headers.Authorization ?? "").replace(/^Bearer /i, "");
+    const token = await refreshAccessToken(rejectedToken);
+    const claims = readTokenClaims(token);
+    assertAccountBinding(rejectedToken, claims?.account_id, claims?.sid);
+    return client(originalRequest);
   }
 );
 

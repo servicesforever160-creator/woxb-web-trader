@@ -1,10 +1,10 @@
 import { ENDPOINTS, post } from "../core";
 import { tradeRequest } from "./trade-request";
-import type { CloseTradeRequest, Trade } from "./trade.types";
+import type { CloseTradeRequest, CloseTradeResponse } from "./trade.types";
 
 export function closeTrade(payload: CloseTradeRequest) {
   const key = crypto.randomUUID();
-  return tradeRequest<Trade>((config) => post(ENDPOINTS.TRADE.CLOSE, payload, {
+  return tradeRequest<CloseTradeResponse>((config) => post(ENDPOINTS.TRADE.CLOSE, payload, {
     ...config,
     headers: {
       ...config.headers,

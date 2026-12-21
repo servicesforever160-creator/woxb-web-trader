@@ -12,6 +12,7 @@ export default async function Home() {
   return (
     <TerminalApp
       accessToken={accessToken}
+      canRefresh={cookieStore.has("refresh_token")}
       accountId={accountId}
       accountDetails={readAccountDetails(account)}
     />

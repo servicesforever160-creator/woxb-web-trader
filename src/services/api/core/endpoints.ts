@@ -1,3 +1,6 @@
+const WEB_TRADER_PATH = "/web-trader";
+const CUSTOM_INDICATORS_PATH = `${WEB_TRADER_PATH}/custom-indicators`;
+
 const ENDPOINTS = {
   AUTH: {
     SIGN_IN: "/clients/auth/login",
@@ -18,15 +21,27 @@ const ENDPOINTS = {
   },
   SYMBOLS: {
     MARKETS: "/clients/symbols/markets-symbols",
+    MARKET_ORDER: "/clients/symbols/markets-symbols/order",
     FAVORITES: "/clients/symbols/favorites",
   },
   TRADE: {
     OPEN_MY_ACCOUNT: "/clients/trades/open/my-account",
     OPEN: "/clients/trades/open",
+    PENDING: "/clients/trades/pending",
     CLOSE: "/clients/trades/close",
     PROTECTION: "/clients/trades/protection",
     HISTORY_BY_ACCOUNT: (accountId: string) =>
       `/clients/trades/history/account/${encodeURIComponent(accountId)}`,
+  },
+  WEB_TRADER: {
+    REFRESH: `${WEB_TRADER_PATH}/settings/refresh`,
+    SWITCH_ACCOUNT: `${WEB_TRADER_PATH}/settings/switch-account`,
+    SETTINGS: `${WEB_TRADER_PATH}/settings/settings`,
+    RESET_SETTINGS: `${WEB_TRADER_PATH}/settings/reset-settings`,
+    MY_ACCOUNTS: `${WEB_TRADER_PATH}/settings/get-my-accounts`,
+    CUSTOM_INDICATORS: CUSTOM_INDICATORS_PATH,
+    CUSTOM_INDICATOR_BY_ID: (indicatorId: string) =>
+      `${CUSTOM_INDICATORS_PATH}/${encodeURIComponent(indicatorId)}`,
   },
 } as const;
 

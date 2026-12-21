@@ -116,7 +116,8 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
   }
 
   return (
-    <div ref={root} className="order-preview" data-side={side} data-align={prefs.alignment} data-drag-lines={dragLines} role="group" aria-label="Market order preview"
+    <div ref={root} className="order-preview" data-side={side} data-align={prefs.alignment} data-drag-lines={dragLines} role="group"
+      aria-label={order.orderType === "pending" ? "Pending order preview" : "Market order preview"}
       onKeyDown={event => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
@@ -127,7 +128,7 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
         <div className="preview-volume" title={side + " " + volume + " lots · " + entry.toFixed(precision)}>
           {order.entry === undefined && <span title="Indicative chart price">≈</span>}
           <strong>{side === "Buy" ? "+" : "−"}{volume || "—"}</strong>
-          <Button variant="unstyled" type="button" aria-label="Cancel market order draft" title="Cancel order draft" onClick={order.cancel}>×</Button>
+          <Button variant="unstyled" type="button" aria-label="Cancel order draft" title="Cancel order draft" onClick={order.cancel}>×</Button>
         </div>
       </div>
       {levels.map(level => {

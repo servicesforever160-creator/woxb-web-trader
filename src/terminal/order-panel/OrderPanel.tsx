@@ -44,6 +44,7 @@ type OrderPanelProps = {
   leverage?: string;
   hideBalance: boolean;
   busy: boolean;
+  supportsPendingOrders: boolean;
   onHide: () => void;
   onOpen: (payload: OpenTradeRequest) => void;
   activeSubmission?: PendingOpenTrade;
@@ -78,6 +79,7 @@ export default function OrderPanel({
   leverage,
   hideBalance,
   busy,
+  supportsPendingOrders,
   onHide,
   onOpen,
   activeSubmission,
@@ -87,6 +89,7 @@ export default function OrderPanel({
 }: OrderPanelProps) {
   const [validationError, setValidationError] = useState("");
   const { side: confirmationSide, volume, setVolume } = order;
+  const isPending = order.orderType === "pending";
   const stopLossUnit = order.stop_loss.unit;
   const takeProfitUnit = order.take_profit.unit;
   const prices = orderPrices(quote);
@@ -104,6 +107,10 @@ export default function OrderPanel({
     const side = submitter.value;
     if (side !== "Buy" && side !== "Sell") return;
     if (side !== confirmationSide) return;
+    if (isPending && (!supportsPendingOrders || order.entry === undefined)) {
+      setValidationError("Enter a positive pending order entry price.");
+      return;
+    }
 
     const levelError = order.errorFor("stop_loss", side) || order.errorFor("take_profit", side);
     if (levelError) {
@@ -128,6 +135,9 @@ export default function OrderPanel({
       symbol,
       type: side,
       lots,
+      ...(isPending && order.entry !== undefined
+        ? { order_type: "pending", pending_type: order.pendingType, entry_price: order.entry }
+        : { order_type: "market" }),
       ...(stopLossUnit === "price" ? { stop_loss: stopLoss } : { stop_loss_pips: stopLoss }),
       ...(takeProfitUnit === "price" ? { take_profit: takeProfit } : { take_profit_pips: takeProfit }),
     });
@@ -135,7 +145,7 @@ export default function OrderPanel({
 
   return (
     <div className="order-bar-panel" data-untouched={!confirmationSide && Number(volume) === Number(defaultVolume)}>
-      <form aria-label="Market trade" onSubmit={submitTrade}
+      <form aria-label="Trade order" onSubmit={submitTrade}
         onKeyDown={(event) => {
           if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
         }}>
@@ -153,10 +163,27 @@ export default function OrderPanel({
               order.selectSide(side);
             }} />
 
-          <TabNav label="Order type" className="order-types" value="market" tabs={[
+          <TabNav label="Order type" className="order-types" value={order.orderType} onChange={(type) => {
+            setValidationError("");
+            order.setOrderType(type);
+          }} tabs={[
             { value: "market", label: "Market" },
-            { value: "pending", label: "Pending", disabled: true, title: "Pending orders are unavailable" },
+            { value: "pending", label: "Pending", disabled: !supportsPendingOrders },
           ]} />
+          {isPending && (
+            <>
+              <div className="order-form-picker">
+                <span className="order-label">Pending order type</span>
+                <OptionSelect label="Pending order type" options={["limit", "stop"]} value={order.pendingType}
+                  onChange={order.setPendingType} format={(type) => type === "limit" ? "Limit" : "Stop"} />
+              </div>
+              <div>
+                <span className="order-label">Entry price</span>
+                <NumberStepper label="Entry price" increment={order.pipSize} value={order.entryPrice}
+                  onValueChange={order.setEntryPrice} required />
+              </div>
+            </>
+          )}
           <div>
             <span className="order-label">Volume</span>
             <NumberStepper label="Volume (lots)" increment={0.01} name="lots" value={volume} onValueChange={setVolume} required>
