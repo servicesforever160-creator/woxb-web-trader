@@ -1,0 +1,21 @@
+:root[data-theme-transition]::view-transition-old(root),
+:root[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-transition]::view-transition-new(root) {
+  animation: theme-toggle-reveal var(--theme-transition-duration) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes theme-toggle-reveal {
+  from {
+    clip-path: circle(0 at var(--theme-x) var(--theme-y));
+    filter: blur(var(--theme-transition-blur));
+  }
+
+  to {
+    clip-path: circle(var(--theme-transition-radius) at var(--theme-x) var(--theme-y));
+    filter: blur(0);
+  }
+}

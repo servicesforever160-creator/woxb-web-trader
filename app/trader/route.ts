@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { cookies, headers as nextHeaders } from "next/headers";
 import * as bcrypt from "bcrypt";
+import { readThemePreference, THEME_COOKIE, THEME_COOKIE_MAX_AGE } from "@/src/lib/theme";
 
 const headers = {
   "Cache-Control": "no-store",
@@ -399,6 +400,13 @@ export async function GET(request: NextRequest) {
   const isSecureRequest =
     forwardedProto?.split(",")[0]?.trim() === "https" ||
     request.nextUrl.protocol === "https:";
+
+  response.cookies.set(THEME_COOKIE, readThemePreference(request.nextUrl.searchParams.get("theme")) ?? "system", {
+    secure: isSecureRequest,
+    sameSite: "lax",
+    path: "/",
+    maxAge: THEME_COOKIE_MAX_AGE,
+  });
 
   response.cookies.set("csrfToken", csrfToken, {
     secure: isSecureRequest,

@@ -1,4 +1,5 @@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
+import { ThemeToggleCircular } from "@/src/components/animations/transitions/theme-toggle-circular";
 import { Button } from "@/src/components/ui/button";
 import { Spinner } from "@/src/components/ui/spinner";
 import "./TopBar.css";
@@ -137,18 +138,18 @@ export default function TopBar({
             <PopoverTrigger render={<HeaderBtn />} className="theme-trigger" title="Display theme" aria-label="Display theme">
               {theme === "dark" ? <Moon /> : <Sun />}
             </PopoverTrigger>
-            <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="theme-picker p-0">
+            <PopoverContent align="end" sideOffset={6} className="theme-picker p-0">
               <PopoverTitle className="theme-picker-title">Display theme</PopoverTitle>
               {themeOptions.map(({ value, label, Icon }) => (
-                <PopoverClose
+                <ThemeToggleCircular
                   key={value}
-                  className="theme-option"
-                  aria-pressed={themePreference === value}
-                  onClick={() => onThemeChange(value)}
+                  onToggle={themePreference === value ? undefined : () => onThemeChange(value)}
                 >
-                  <Icon size={19} aria-hidden="true" />
-                  {label}
-                </PopoverClose>
+                  <PopoverClose className="theme-option" aria-pressed={themePreference === value}>
+                    <Icon size={19} aria-hidden="true" />
+                    {label}
+                  </PopoverClose>
+                </ThemeToggleCircular>
               ))}
             </PopoverContent>
           </Popover>
