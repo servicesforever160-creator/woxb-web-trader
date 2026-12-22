@@ -1,3 +1,4 @@
+import { addToast } from "@/src/components/ui/toast";
 import { errorResponse, successResponse } from "../../api/core";
 import type { BackendResponse } from "../../api/core/response";
 import { getConnectedSocket } from "../socket";
@@ -12,8 +13,10 @@ export async function tradeSocketRequest<T>(
 ) {
   const socket = getConnectedSocket();
   if (!socket) {
+    const message = "The trade connection is unavailable. Try again once connected.";
+    addToast({ title: message, type: "error" });
     return {
-      ...errorResponse({ message: "The trade connection is unavailable. Try again once connected." }),
+      ...errorResponse({ message }),
       outcomeUnknown: false,
     };
   }
@@ -24,13 +27,20 @@ export async function tradeSocketRequest<T>(
       .timeout(ACK_TIMEOUT_MS)
       .emitWithAck(event, payload);
 
-    if (response.status === true) {
+    if (typeof response?.status !== "boolean" || typeof response.message !== "string") {
+      throw new Error("Invalid trade acknowledgement.");
+    }
+
+    addToast({ title: response.message, type: response.status ? "success" : "error" });
+
+    if (response.status) {
       return { ...successResponse(response), outcomeUnknown: false };
     }
 
     return {
       ...errorResponse({ response: { data: response } }),
-      outcomeUnknown: response.statusCode === 408 || response.statusCode >= 500,
+      // The trade service uses 503 for unavailable execution or quotes before submission.
+      outcomeUnknown: response.statusCode === 408 || (response.statusCode >= 500 && response.statusCode !== 503),
     };
   } catch {
     return {

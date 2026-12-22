@@ -402,6 +402,7 @@ export default function TerminalGrid({
             onHide={() => floatingOrder ? setChartView("expanded") : setOrderHidden(true)}
             onOpen={trades.open}
             activeSubmission={trades.activeSubmission}
+            uncertainSubmissions={trades.submissions.filter(submission => submission.phase === "uncertain")}
             pendingCount={trades.pendingCount}
             openFeedback={trades.openFeedback}
             onRetryOpen={trades.retryOpen}

@@ -48,9 +48,10 @@ type OrderPanelProps = {
   onHide: () => void;
   onOpen: (payload: OpenTradeRequest) => void;
   activeSubmission?: PendingOpenTrade;
+  uncertainSubmissions: PendingOpenTrade[];
   pendingCount: number;
   openFeedback?: { success: boolean; message: string };
-  onRetryOpen: () => void;
+  onRetryOpen: (key: string) => void;
 };
 
 function readOptionalLevel(values: FormData, name: string) {
@@ -67,7 +68,7 @@ function OriginalOrderStatus({ submission }: { submission: PendingOpenTrade }) {
       {order && <p>{order.type} {order.symbol} · {order.lots} lots
         {order.order_type === "pending" && ` · ${order.pending_type} @ ${order.entry_price}`}
       </p>}
-      <p>New orders are paused. Retry uses the original order, including its original settings.</p>
+      <p>Retry uses the original order, including its original settings.</p>
     </div>
   );
 }
@@ -85,6 +86,7 @@ export default function OrderPanel({
   onHide,
   onOpen,
   activeSubmission,
+  uncertainSubmissions,
   pendingCount,
   openFeedback,
   onRetryOpen,
@@ -247,14 +249,14 @@ export default function OrderPanel({
         {!accountId && <p className="mt-2 text-sm">Start an account session to trade.</p>}
         {activeSubmission?.phase === "sending" && <p className="mt-2 text-sm" role="status">Submitting trade...</p>}
         {pendingCount > 0 && <p className="mt-2 text-sm" role="status">Pending execution ({pendingCount})</p>}
-        {activeSubmission?.phase === "uncertain" && (
-          <div className="mt-2 grid gap-2 text-sm">
-            <OriginalOrderStatus submission={activeSubmission} />
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRetryOpen}>
+        {uncertainSubmissions.map(submission => (
+          <div key={submission.key} className="mt-2 grid gap-2 text-sm">
+            <OriginalOrderStatus submission={submission} />
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onRetryOpen(submission.key)}>
               Retry original order
             </Button>
           </div>
-        )}
+        ))}
         {validationError ? (
           <p className="mt-2 text-sm" role="alert">{validationError}</p>
         ) : openFeedback && openFeedback !== dismissedFeedback && (

@@ -9,7 +9,7 @@ export type PendingOpenTrade = OpenTradeSubmission & {
 const STORAGE_KEY = "webtrader:open-trade";
 
 export function getActiveSubmission(orders: PendingOpenTrade[]) {
-  return orders.find(order => order.phase !== "pending");
+  return orders.find(order => order.phase === "sending");
 }
 
 export function matchExecution(orders: PendingOpenTrade[], execution: { orderLinkId: string; tradeId?: string }) {
@@ -59,10 +59,6 @@ function readStoredOpenTrades(): PendingOpenTrade[] {
 
 export function loadOpenTrades(accountId?: string) {
   return readStoredOpenTrades().filter(item => readOpenTradeBody(item.body)?.account_id === accountId);
-}
-
-export function hasOpenTradeForAnotherAccount(accountId?: string) {
-  return readStoredOpenTrades().some(item => readOpenTradeBody(item.body)?.account_id !== accountId);
 }
 
 export function storeOpenTrades(accountId: string | undefined, submissions: PendingOpenTrade[]) {

@@ -10,7 +10,6 @@ import { getBaseSymbol } from "../market-watch/symbols.data";
 import { playTradeSound, prepareTradeAudio } from "../utils/tradeSound";
 import {
   getActiveSubmission,
-  hasOpenTradeForAnotherAccount,
   loadOpenTrades,
   matchExecution,
   readOpenTradeBody,
@@ -57,6 +56,7 @@ export function useTradeActions({
   isTradeSocketConnected,
 }: TradeActionsOptions) {
   const busyRef = useRef(false);
+  const newOpenKey = useRef<string | undefined>(undefined);
   const listening = useRef<AbortSignal | null>(null);
   const handledExecutions = useRef(new Set<string>());
   const openedTrades = useRef(new Map<string, Trade>());
@@ -95,7 +95,7 @@ export function useTradeActions({
       executionsByTradeId.current.delete(execution.tradeId);
     }
     remember(order.key);
-    if (execution.success && current.phase !== "pending") setAcceptedKey(order.key);
+    if (execution.success && newOpenKey.current === order.key) setAcceptedKey(order.key);
     const request = readOpenTradeBody(order.body);
     const label = request ? `${request.type} ${request.symbol} (${request.lots} lots) · ` : "";
     setOpenFeedback({ success: execution.success, message: label + execution.message });
@@ -192,6 +192,7 @@ export function useTradeActions({
     const request = readOpenTradeBody(next.body);
     const isPendingOrder = request?.order_type === "pending";
     busyRef.current = true;
+    newOpenKey.current = next.phase === "sending" ? next.key : undefined;
     setBusy(true);
     setOpenFeedback(undefined);
     remember(next.key, { ...next, phase: "sending" });
@@ -209,17 +210,13 @@ export function useTradeActions({
         const orderLinkId = result.data?.order_link_id || next.orderLinkId;
         const tradeId = result.data && typeof result.data === "object" && "id" in result.data ? result.data.id : next.tradeId;
         remember(next.key, { ...next, orderLinkId, tradeId, phase: "pending" });
-        setAcceptedKey(next.key);
+        if (newOpenKey.current === next.key) setAcceptedKey(next.key);
       } else if (!result.success && result.outcomeUnknown) {
         remember(next.key, { ...next, phase: "uncertain" });
       } else {
         remember(next.key);
-        const message = isPendingOrder
-          ? `${request.type} ${request.pending_type} · ${request.symbol} @ ${request.entry_price} · ${result.message}`
-          : result.message;
-        setOpenFeedback({ success: result.success, message });
         if (result.success) {
-          setAcceptedKey(next.key);
+          if (newOpenKey.current === next.key) setAcceptedKey(next.key);
           const { data } = result;
           if (!isPendingOrder) {
             onConfirmedOpen(data && "open_price" in data ? data : undefined);
@@ -234,6 +231,7 @@ export function useTradeActions({
         }
       }
       earlyExecutions.current.clear();
+      newOpenKey.current = undefined;
       busyRef.current = false;
       setBusy(false);
     }
@@ -242,28 +240,17 @@ export function useTradeActions({
   function open(payload: OpenTradeRequest) {
     if (payload.account_id !== accountId) return;
 
-    const current = getActiveSubmission(submissionsRef.current);
-    if (current?.phase === "sending") return;
-    if (current?.phase === "uncertain") {
-      setOpenFeedback({ success: false, message: "Retry the original order before placing a new one." });
-      return;
-    }
     if (busyRef.current) {
       setOpenFeedback({ success: false, message: "A trade request is already in progress." });
       return;
     }
     if (!canSubmit()) return;
 
-    if (hasOpenTradeForAnotherAccount(accountId)) {
-      setOpenFeedback({ success: false, message: "An order for another account is still awaiting an outcome in this tab." });
-      return;
-    }
-
     void sendOpen({ ...prepareOpenTrade(payload), phase: "sending" });
   }
 
-  function retryOpen() {
-    const current = submissionsRef.current.find(item => item.phase === "uncertain");
+  function retryOpen(key: string) {
+    const current = submissionsRef.current.find(item => item.key === key && item.phase === "uncertain");
     if (current && canSubmit()) void sendOpen(current);
   }
 
