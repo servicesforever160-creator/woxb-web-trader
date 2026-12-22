@@ -7,6 +7,7 @@ import type {
 import { drawAnnotation, localImage } from "./annotations";
 import { drawMarker, hitMarker } from "./markerDrawing";
 import { loadMarkerArtwork } from "./markerArtwork";
+import { drawMeasurement, measurementRows, type MeasurementFormat } from "./measurement";
 import { timeCoordinate } from "./priceTimeline";
 import { fibPrices } from "./fibGannDrawings";
 import { defaultDrawingColor, DRAWING_BLUE, isAnnotationTool, isFreehand, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
@@ -16,9 +17,7 @@ import { createRegressionCache } from "./regression";
 import type { ChartDrawing, DrawingPoint } from "../types/chartDrawings";
 
 function drawingColor(drawing: ChartDrawing) {
-  if (drawing.tool === "Measure" && drawing.points.length >= 2) {
-    return drawing.points[1].price < drawing.points[0].price ? "#f23645" : DRAWING_BLUE;
-  }
+  if (drawing.tool === "Measure") return DRAWING_BLUE;
   return drawing.style?.color ?? defaultDrawingColor(drawing.tool);
 }
 
@@ -103,6 +102,7 @@ function formatTime(point: DrawingPoint, intervalSeconds: number) {
 
 export function createDrawingLayer(
   chart: IChartApi, series: ISeriesApi<"Candlestick">, intervalSeconds: number, backgroundColor: string,
+  measurementFormat: MeasurementFormat,
   positionEditor: (bounds: NonNullable<LineLayout["annotation"]>, left: number) => void,
 ) {
   const { fontFamily } = chart.options().layout;
@@ -120,17 +120,23 @@ export function createDrawingLayer(
     zOrder: () => "bottom",
     renderer: () => ({
       draw(target) {
-        const selected = drawings.find(d => (d.selected || (d.id < 0 && d.tool === "Ghost Feed")) && d.style?.showCoordinates !== false);
+        const selected = drawings.find(d => d.tool === "Measure")
+          ?? drawings.find(d => (d.selected || (d.id < 0 && d.tool === "Ghost Feed")) && d.style?.showCoordinates !== false);
         if (!selected || selected.points.length < 2) return;
+        // The temporary ruler has no editor layout. Project its anchors on every pan and zoom.
+        const measuring = selected.tool === "Measure";
         const layout = layouts.get(selected.id);
-        if (!layout?.handles.length) return;
-        const values = layout.handles.map(p => p[axis]);
+        const handles = measuring
+          ? selected.points.map(point => projectDrawingPoint(chart, series, point)).filter(p => p !== null)
+          : layout?.handles;
+        if (!handles?.length || (measuring && handles.length !== 2)) return;
+        const values = handles.map(p => p[axis]);
         const start = Math.min(...values);
         const length = Math.max(...values) - start;
         target.useMediaCoordinateSpace(({ context, mediaSize }) => {
           context.save();
-          context.globalAlpha = 0.22;
-          context.fillStyle = layout.color;
+          context.globalAlpha = measuring ? 0.25 : 0.22;
+          context.fillStyle = layout?.color ?? DRAWING_BLUE;
           if (axis === "x") context.fillRect(start, 0, length, mediaSize.height);
           else context.fillRect(0, start, mediaSize.width, length);
           context.restore();
@@ -194,6 +200,15 @@ export function createDrawingLayer(
             context.strokeStyle = drawingColor(drawing);
             context.fillStyle = drawingColor(drawing);
             const projected = points.filter((point) => point !== null);
+            if (drawing.tool === "Measure" && projected.length === 2) {
+              const [a, b] = projected;
+              const [first, last] = drawing.points;
+              const bars = Math.round((b.x - a.x) / chart.timeScale().options().barSpacing);
+              const rows = measurementRows(first, last, bars, intervalSeconds, measurementFormat,
+                value => series.priceFormatter().format(value), candles.volumeBetween(first, last));
+              drawMeasurement(context, a, b, rows, chart.paneSize(), last.price < first.price);
+              continue;
+            }
             if (drawing.marker && drawing.text && projected[0]) {
               drawMarker(context, drawing, projected[0], fontFamily, backgroundColor,
                 drawing.marker === "Icons" ? undefined : markerImages.get(drawing.text));
@@ -275,7 +290,7 @@ export function createDrawingLayer(
     }));
     timeViews = drawings.flatMap(drawing => {
       if (drawing.tool === "Table" || drawing.screenAnchor || drawing.style?.showCoordinates === false) return [];
-      if (drawing.tool !== "Vertical Line" && drawing.tool !== "Cross Line"
+      if (drawing.tool !== "Vertical Line" && drawing.tool !== "Cross Line" && drawing.tool !== "Measure"
         && !(drawing.selected && isEditorTool(drawing.tool) && drawing.tool !== "Horizontal Line")) return [];
       if (drawing.tool === "Price Range" || drawing.tool === "Ghost Feed") return [];
       const points = isPositionTool(drawing.tool) ? drawing.points.slice(0, 2)
@@ -306,7 +321,7 @@ export function createDrawingLayer(
     candles,
     drawingAt(x: number, y: number) {
       return drawings.findLast(drawing => {
-        if (drawing.id < 0) return false;
+        if (drawing.id < 0 || drawing.tool === "Measure") return false;
         const layout = layouts.get(drawing.id);
         if (layout) return hitLine(layout, x, y) !== null;
         const points = drawing.points.map(point => projectDrawingPoint(chart, series, point));
@@ -339,7 +354,7 @@ function drawDrawing(
   drawing: ChartDrawing,
   points: ScreenPoint[],
 ) {
-  const [start, end] = points;
+  const [start] = points;
   if (!start) return;
 
   if (drawing.text) {
@@ -353,17 +368,5 @@ function drawDrawing(
     context.moveTo(start.x, start.y);
     for (const point of points.slice(1)) context.lineTo(point.x, point.y);
     context.stroke();
-
-    if (drawing.tool === "Measure" && end) {
-      const [first, last] = drawing.points;
-      const difference = last.price - first.price;
-      const percent = first.price ? ` (${(difference / first.price * 100).toFixed(2)}%)` : "";
-      const minutes = Math.abs(Number(last.time) - Number(first.time)) / 60;
-      context.save();
-      context.globalAlpha = 0.15;
-      context.fillRect(start.x, start.y, end.x - start.x, end.y - start.y);
-      context.restore();
-      context.fillText(`${Number(difference.toPrecision(6))}${percent} · ${minutes}m`, end.x + 4, end.y - 4);
-    }
   }
 }

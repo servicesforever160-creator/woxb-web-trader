@@ -17,6 +17,17 @@ export function createCandleIndex() {
       if (first < 0 || last < 0) return [];
       return bars.slice(Math.min(first, last), Math.max(first, last) + 1);
     },
+    volumeBetween(a: DrawingPoint, b: DrawingPoint) {
+      if (!indices.has(Number(a.time)) || !indices.has(Number(b.time))) return 0;
+      const start = index(a) + Math.round(a.barOffset);
+      const end = index(b) + Math.round(b.barOffset);
+      let total = 0;
+      const last = Math.min(bars.length - 1, Math.max(start, end));
+      for (let i = Math.max(0, Math.min(start, end)); i <= last; i++) {
+        if (bars[i].volume > 0) total += bars[i].volume;
+      }
+      return total;
+    },
     positionBar(end: DrawingPoint) {
       const last = Math.min(index(end) + Math.round(end.barOffset), bars.length - 1);
       return bars[last];

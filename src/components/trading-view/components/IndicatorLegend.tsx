@@ -25,6 +25,7 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
   volumeTitle?: string;
 }) {
   const scripts = useScripts();
+  const locked = scripts.chartLocks.indicators;
   if (!settings.indicators.length && !scripts.hasCustomIndicators) return null;
 
   const hiddenIndicators = settings.hiddenIndicators ?? [];
@@ -59,7 +60,7 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
         >
           {hidden ? <EyeOff /> : <Eye />}
         </Button>
-        {(length !== undefined || id === "macd") && (
+        {!locked && (length !== undefined || id === "macd") && (
           <IndicatorSettings id={id} length={length} settings={settings} onChange={onChange} />
         )}
         <Button
@@ -67,6 +68,7 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
           variant="ghost"
           size="icon-xs"
           aria-label={`Remove ${label}`}
+          disabled={locked}
           onClick={() => onChange({
             ...settings,
             indicators: settings.indicators.filter((item) => item !== id),
@@ -89,9 +91,9 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
               <span className="truncate" data-hidden={hidden}>{definition.label}</span>
               <Button variant="ghost" size="icon-xs" aria-label={(hidden ? "Show " : "Hide ") + definition.label}
                 onClick={() => scripts.toggle(id)}>{hidden ? <EyeOff /> : <Eye />}</Button>
-              <Button variant="ghost" size="icon-xs" aria-label={"Edit " + definition.label}
+              <Button variant="ghost" size="icon-xs" disabled={locked} aria-label={"Edit " + definition.label}
                 onClick={() => onOpenScript(id)}><Braces /></Button>
-              <Button variant="ghost" size="icon-xs" aria-label={"Remove " + definition.label}
+              <Button variant="ghost" size="icon-xs" disabled={locked} aria-label={"Remove " + definition.label}
                 onClick={() => scripts.remove(id)}><X /></Button>
             </li>
           ))}
@@ -101,7 +103,7 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
             return (
               <li key={custom_indicator_id} className="chart-indicator-row">
                 <span className="truncate" title="Pine Script cannot be rendered by this chart">{label}</span>
-                <Button variant="ghost" size="icon-xs" aria-label={"Remove " + label}
+                <Button variant="ghost" size="icon-xs" disabled={locked} aria-label={"Remove " + label}
                   onClick={() => scripts.remove(custom_indicator_id)}><X /></Button>
               </li>
             );

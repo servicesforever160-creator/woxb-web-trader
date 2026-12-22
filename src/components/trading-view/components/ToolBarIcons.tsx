@@ -133,18 +133,18 @@ export function MeasureIcon() {
   );
 }
 
-export function ZoomInIcon() {
+export function ZoomIcon({ out = false }: { out?: boolean }) {
   return (
     <svg viewBox="0 0 28 28" width="26" height="26" fill="currentColor">
       <path d="M17.646 18.354l4 4 .708-.708-4-4z" />
       <path d="M12.5 21a8.5 8.5 0 1 1 0-17 8.5 8.5 0 0 1 0 17zm0-1a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z" />
       <path d="M9 13h7v-1H9z" />
-      <path d="M13 16V9h-1v7z" />
+      {!out && <path d="M13 16V9h-1v7z" />}
     </svg>
   );
 }
 
-export function MagnetIcon() {
+export function MagnetIcon({ strong = false }: { strong?: boolean }) {
   return (
     <svg viewBox="0 0 28 28" width="26" height="26">
       <g fill="currentColor" fillRule="evenodd">
@@ -153,6 +153,8 @@ export function MagnetIcon() {
           d="M14 10a2 2 0 0 0-2 2v11H6V12c0-4.416 3.584-8 8-8s8 3.584 8 8v11h-6V12a2 2 0 0 0-2-2zm-3 2a3 3 0 0 1 6 0v10h4V12c0-3.864-3.136-7-7-7s-7 3.136-7 7v10h4V12z"
         />
         <path d="M6.5 18h5v1h-5zm10 0h5v1h-5z" />
+        {strong && <path d="M9 23.5 7.5 25H10l-1.5 2.5M19 23.5 17.5 25H20l-1.5 2.5"
+          stroke="currentColor" strokeLinejoin="round" fill="none" />}
       </g>
     </svg>
   );

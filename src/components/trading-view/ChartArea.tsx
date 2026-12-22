@@ -248,6 +248,14 @@ function ChartSession({
   const [past, setPast] = useState<ChartSettings[]>([]);
   const [future, setFuture] = useState<ChartSettings[]>([]);
 
+  function canRestore(next?: ChartSettings) {
+    if (!next) return false;
+    if (!scripts.chartLocks.indicators) return true;
+    // Chart type changes are still allowed while the indicator setup is locked.
+    return JSON.stringify([settings.indicators, settings.indicatorPeriods, settings.macdInputs])
+      === JSON.stringify([next.indicators, next.indicatorPeriods, next.macdInputs]);
+  }
+
   function changeSettings(next: ChartSettings) {
     setPast([...past.slice(-29), settings]);
     setFuture([]);
@@ -464,13 +472,13 @@ function ChartSession({
               onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></Button>
             <Button variant="ghost" size="icon-sm" className="icon-button chart-rewind" title="Previous chart range" aria-label="Previous chart range"
               disabled={!latest || loadingRange} onClick={() => chart.current?.previousRange()}><Rewind /></Button>
-            <Button variant="ghost" size="icon-sm" className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!past.length}
+            <Button variant="ghost" size="icon-sm" className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!canRestore(past.at(-1))}
               onClick={() => {
                 setFuture([settings, ...future]);
                 onSettingsChange(past[past.length - 1]);
                 setPast(past.slice(0, -1));
               }}><Undo2 /></Button>
-            <Button variant="ghost" size="icon-sm" className="icon-button" title="Redo chart settings" aria-label="Redo chart settings" disabled={!future.length}
+            <Button variant="ghost" size="icon-sm" className="icon-button" title="Redo chart settings" aria-label="Redo chart settings" disabled={!canRestore(future[0])}
               onClick={() => {
                 setPast([...past, settings]);
                 onSettingsChange(future[0]);
@@ -503,7 +511,7 @@ function ChartSession({
                   <SelectionCheckbox checked={showRanges} onCheckedChange={setShowRanges} />
                   Show time ranges
                 </Label>
-                <Button variant="link" size="sm" className="text-left underline" onClick={() => {
+                <Button variant="link" size="sm" className="text-left underline" disabled={scripts.chartLocks.indicators} onClick={() => {
                   if (scripts.hasCustomIndicators) scripts.remove();
                   changeSettings(DEFAULT_CHART_SETTINGS);
                 }}>Reset chart and indicators</Button>

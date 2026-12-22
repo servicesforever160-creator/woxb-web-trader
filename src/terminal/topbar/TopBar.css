@@ -188,6 +188,8 @@
   z-index: 40;
   background: color-mix(in srgb, var(--terminal-background) 64%, transparent);
 }
+/* Show the actual palette without passing dismissal clicks through to the chart. */
+.terminal:has(.topbar-actions .theme-trigger[data-popup-open])::after { background: transparent; }
 .terminal .topbar-actions .header-btn:is(:hover, [data-popup-open]) {
   color: var(--gold-ink);
   background: var(--accent);

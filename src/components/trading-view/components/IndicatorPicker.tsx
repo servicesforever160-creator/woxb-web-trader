@@ -157,7 +157,7 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
                 <Button variant="unstyled" className="indicator-name" onClick={() => edit(file.id)}>
                   <Braces /><span className="truncate" title={file.name}>{file.name}</span><small>{file.status}</small>
                 </Button>
-                {page === "On chart" && !searching && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name}`}
+                {page === "On chart" && !searching && <Button variant="ghost" size="icon-sm" disabled={scripts.chartLocks.indicators} aria-label={`Remove ${file.name}`}
                   onClick={() => scripts.remove(file.id)}><X /></Button>}
               </li>)}
               {filtered.map(({ id, label, original, tab: group }) => {
@@ -169,7 +169,9 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
                     <Star fill={favorite ? "currentColor" : "none"} />
                   </Button>
                   <Button variant="unstyled" className="indicator-name" aria-pressed={active} aria-label={label}
-                    title={(active ? "Remove " : "Add ") + original} onClick={() => toggle(id)}>
+                    disabled={active && scripts.chartLocks.indicators}
+                    title={active && scripts.chartLocks.indicators ? "Unlock indicators to remove" : (active ? "Remove " : "Add ") + original}
+                    onClick={() => toggle(id)}>
                     {label}
                     {(searching || page !== "Technicals") && <small>{group}</small>}
                   </Button>

@@ -10,7 +10,7 @@ import type { MarketQuotes } from "@/src/types/market";
 import type { MarketCandle } from "../utils/liveCandles";
 import { useVolume24h } from "./useVolume24h";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
-import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
+import { protectionFormat, type OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import OrderPreview from "./OrderPreview";
 import { AlertLines } from "@/src/terminal/alerts/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
@@ -23,6 +23,7 @@ import type { ChartDisplay } from "@/src/terminal/layout/workspaceLayouts";
 import PriceScaleMenu from "./PriceScaleMenu";
 import PriceActions from "./PriceActions";
 import { usePriceScale } from "./usePriceScale";
+import { useAreaZoom } from "./useAreaZoom";
 import { useScaleLines } from "./useScaleLines";
 import ChartToolbar from "./ChartToolbar";
 import type { ChartMarker } from "../constants/chartMarkers";
@@ -41,12 +42,12 @@ import { chartTextStyle, hasInlineContent, isInlineAnnotation, resizeTable, resi
 import AnnotationDialog from "./AnnotationDialog";
 import LineToolEditor from "./LineToolEditor";
 import { CANDLE_COLORS } from "../constants/chart";
-import { INDICATORS } from "../constants/indicators";
+import ChartObjectTree from "./ChartObjectTree";
 import { historyNeeded } from "../utils/indicatorHistory";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { DRAWING_POINTS, isAnnotationTool, isFreehand, isShapeTool, isOpenEnded, isCycleTool, isPatternTool, isEditorTool, isPositionTool, isProjectionTool } from "../constants/chartDrawings";
 import type { ChartCandle, ChartSettings, Timeframe } from "../types/chart";
-import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
+import type { ChartDrawing, DrawingPoint, DrawingTool, MagnetStrength, ToolbarAction } from "../types/chartDrawings";
 import type { ChartNavigation } from "../utils/chartNavigation";
 import type { ChartViewport } from "@/src/services/api/chart-settings/chart-settings.types";
 import type { ScaleOptions } from "../utils/priceScale";
@@ -167,6 +168,7 @@ export default function TradingChart({
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const volumeLegend = useRef<HTMLUListElement>(null);
   const volumePane = useRef<IPaneApi<Time> | undefined>(undefined);
+  const pricePlots = useRef<ISeriesApi<"Line" | "Histogram">[]>([]);
   const chartRef = useRef<IChartApi | null>(null);
   const lastViewport = useRef(initialViewport);
   const viewportFrame = useRef(0);
@@ -243,14 +245,17 @@ export default function TradingChart({
   const brushRef = useRef<DrawingPoint[]>([]);
   const lineStart = useRef<{ x: number; y: number; point: DrawingPoint } | null>(null);
   const [tool, setTool] = useState<DrawingTool | "Cross">("Cross");
+  const zoom = useAreaZoom(chartRef, seriesRef, `${symbol}:${timeframe}:${settings.type}:${scaleOptions.mode}`,
+    () => queueViewport(true));
+  const { setNormalRange, trackRange } = zoom;
   const [marker, setMarker] = useState<ChartMarker>();
   const [pointer, setPointer] = useChartPreference("woxb.chart.cursor", "Cross");
   const [values, setValues] = useChartPreference("woxb.chart.cursorValues", "on");
   const [erasing, setErasing] = useState(false);
   const mode: CursorMode = erasing ? "Eraser" : pointer === "Dot" || pointer === "Arrow" || pointer === "Demonstration"
     ? pointer : "Cross";
-  const cursorMode = tool === "Cross" ? mode : "Cross";
-  const showValues = tool === "Cross" && !erasing && values === "on";
+  const cursorMode = tool === "Cross" && !zoom.active ? mode : "Cross";
+  const showValues = tool === "Cross" && !zoom.active && !erasing && values === "on";
   const [draft, setDraft] = useState<DrawingPoint[]>([]);
   const [ghost, setGhost] = useState<ChartDrawing["ghost"]>();
   const [previewPoint, setPreviewPoint] = useState<DrawingPoint | null>(null);
@@ -261,9 +266,30 @@ export default function TradingChart({
     tableOrigin?: { x: number; y: number };
   } | null>(null);
   const [magnet, setMagnet] = useState(false);
+  const [magnetPreference, setMagnetPreference] = useChartPreference("woxb.chart.magnetStrength", "Strong");
+  const [snapIndicators, setSnapIndicators] = useChartPreference("woxb.chart.snapIndicators", "off");
+  const magnetStrength = magnetPreference === "Weak" ? "Weak" : "Strong";
+  const [invertMagnet, setInvertMagnet] = useState(false);
+
+  function snapMode(event?: { ctrlKey: boolean; metaKey: boolean }): MagnetStrength | false {
+    if (event?.ctrlKey || event?.metaKey) return magnet ? false : "Strong";
+    return magnet && magnetStrength;
+  }
   const [keepDrawing, setKeepDrawing] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const { drawings: locked, indicators: indicatorsLocked } = scripts.chartLocks;
   const [hidden, setHidden] = useState(false);
+  const [indicatorsHidden, setIndicatorsHidden] = useState(false);
+  const indicatorCount = settings.indicators.length + applied.length + scripts.pineIndicators.length;
+  const removableCount = locked || !drawingsReady ? 0 : drawings.filter(d => !d.locked).length;
+  const plotSettings = useMemo(() => indicatorsHidden ? { ...settings, indicators: [] } : settings,
+    [settings, indicatorsHidden]);
+
+  function removeIndicators() {
+    if (indicatorsLocked) return;
+    if (scripts.hasCustomIndicators) scripts.remove();
+    onSettingsChange({ ...settings, indicators: [], hiddenIndicators: [] });
+    setIndicatorsHidden(false);
+  }
   const [marksHidden, setMarksHidden] = useState(false);
   const [cursorTime, setCursorTime] = useState<DrawingPoint | null>(null);
   const copied = useRef<{ text: string; drawing: ChartDrawing } | null>(null);
@@ -279,7 +305,8 @@ export default function TradingChart({
   const [projectionStyle, setProjectionStyle] = useState<ChartDrawing["style"]>();
 
   // A hidden palette must not leave an invisible drawing or eraser tool active.
-  if (!chartDisplay.toolbar && (tool !== "Cross" || erasing || projectionOpen)) {
+  if (!chartDisplay.toolbar && (tool !== "Cross" || erasing || projectionOpen || zoom.active)) {
+    zoom.setActive(null);
     setTool("Cross");
     setErasing(false);
     setProjectionOpen(false);
@@ -318,12 +345,13 @@ export default function TradingChart({
     if (drawingTool === "Measure") {
       setMeasurement(drawing);
     } else {
+      setHidden(false);
       setDrawings((current) => [...current, drawing]);
       if ((isEditorTool(drawingTool) || drawing.marker) && !keepDrawing) setSelectedId(id);
     }
     setDraft([]);
     setPreviewPoint(null);
-    if (!keepDrawing) setTool("Cross");
+    if (!keepDrawing || drawingTool === "Measure") setTool("Cross");
   };
 
   function focusInlineEditor() {
@@ -375,35 +403,37 @@ export default function TradingChart({
   const selectTool = (action: ToolbarAction, nextCursor?: CursorMode) => {
     if (!drawingsReady && (Object.hasOwn(DRAWING_POINTS, action) || action === "Remove drawings")) return;
     if (tradeDragRef.current || anchorDragRef.current || brushRef.current.length || lineStart.current) return;
+    if (action === "Magnet Mode") {
+      setMagnet(current => !current);
+      return;
+    }
     setSelectedId(null);
     switch (action) {
-      case "Zoom In": {
-        const scale = chartRef.current?.timeScale();
-        const range = scale?.getVisibleLogicalRange();
-        if (!scale || !range) return;
-
-        const inset = (range.to - range.from) * 0.15;
-        if (range.to - range.from > 5) {
-          scale.setVisibleLogicalRange({ from: range.from + inset, to: range.to - inset });
-          queueViewport(true);
-        }
-        return;
-      }
-      case "Magnet Mode":
-        setMagnet((current) => !current);
-        return;
       case "Keep drawing":
         setKeepDrawing((current) => !current);
         return;
       case "Lock all drawings":
-        setLocked((current) => !current);
+        scripts.setChartLocks(current => ({ ...current, drawings: !current.drawings }));
+        setActiveAnchor(null);
+        return;
+      case "Lock indicators":
+        scripts.setChartLocks(current => ({ ...current, indicators: !current.indicators }));
+        return;
+      case "Lock all":
+        scripts.setChartLocks(current => {
+          const lock = !(current.drawings && current.indicators);
+          return { drawings: lock, indicators: lock };
+        });
+        setActiveAnchor(null);
         return;
       case "Hide all drawings":
         setHidden((current) => !current);
+        setActiveAnchor(null);
         return;
       case "Remove drawings":
         if (!locked) {
           setDrawings(current => current.filter(d => d.locked));
+          setMeasurement(null);
           setDraft([]);
           setPreviewPoint(null);
         }
@@ -418,12 +448,18 @@ export default function TradingChart({
         setActiveAnchor(null);
         setErasing(nextCursor === "Eraser");
         if (nextCursor && nextCursor !== "Eraser") setPointer(nextCursor);
-        setTool(action);
+        if (action === "Zoom In" || action === "Zoom Out") {
+          zoom.setActive(zoom.active === action ? null : action);
+          setTool("Cross");
+        } else {
+          zoom.setActive(null);
+          setTool(action);
+        }
         chartContainerRef.current?.focus({ preventScroll: true });
     }
   };
 
-  const getPoint = (x: number, y: number, snap: boolean) => {
+  const getPoint = (x: number, y: number, snap: MagnetStrength | false, measure = false) => {
     const chart = chartRef.current;
     const series = seriesRef.current;
     if (!chart || !series) return null;
@@ -444,22 +480,35 @@ export default function TradingChart({
 
     const barSpacing = scale.options().barSpacing;
     if (snap && Math.abs(x - anchor) <= barSpacing / 2 && isCandlestick(bar)) {
-      const prices = [bar.open, bar.high, bar.low, bar.close];
-      const nearest = prices.reduce((best, value) =>
-        Math.abs(value - price) < Math.abs(best - price) ? value : best,
-      );
-      const snappedY = series.priceToCoordinate(nearest);
-      if (snappedY !== null && Math.abs(snappedY - y) <= 12) {
-        return { time, price: nearest, barOffset: 0 };
+      // Compare screen distances so log and inverted scales also snap visually.
+      let distance = snap === "Strong" ? Infinity : 12;
+      let nearest: number | undefined;
+      const candidates = [bar.open, bar.high, bar.low, bar.close];
+      if (snapIndicators === "on" && !indicatorsHidden) {
+        for (const plot of pricePlots.current) {
+          const sample = plot.dataByIndex(index);
+          if (sample && sample.time === time && "value" in sample && Number.isFinite(sample.value)) {
+            candidates.push(sample.value);
+          }
+        }
       }
+      for (const value of candidates) {
+        const screenY = series.priceToCoordinate(value);
+        if (screenY !== null && Math.abs(screenY - y) <= distance) {
+          nearest = value;
+          distance = Math.abs(screenY - y);
+        }
+      }
+      if (nearest !== undefined) return { time, price: nearest, barOffset: 0 };
     }
 
-    return { time, price, barOffset: (x - anchor) / barSpacing };
+    const offset = (x - anchor) / barSpacing;
+    return { time, price, barOffset: measure ? Math.round(offset) : offset };
   };
 
-  const handleChartClick = useEffectEvent((x: number, y: number) => {
+  const handleChartClick = useEffectEvent((x: number, y: number, event?: { ctrlKey: boolean; metaKey: boolean }) => {
     if (tool !== "Icon" || !marker) return;
-    const point = getPoint(x, y, magnet);
+    const point = getPoint(x, y, snapMode(event));
     if (!point) return;
     addDrawing(tool, [point], { text: marker.text, marker: marker.kind });
   });
@@ -545,6 +594,7 @@ export default function TradingChart({
   }
 
   const handleAnchorPointer = (event: PointerEvent<HTMLDivElement>) => {
+    if (zoom.active) return zoom.handlePointer(event);
     if (event.button === 2 && event.type !== "pointermove") return;
     const chart = chartRef.current;
     const series = seriesRef.current;
@@ -557,6 +607,21 @@ export default function TradingChart({
     const y = event.clientY - bounds.top;
     const drag = anchorDragRef.current;
     if (!drag && !tradeDragRef.current) {
+      if (event.type === "pointerdown" && event.isPrimary && event.button === 0 && event.shiftKey
+        && !erasing && !event.altKey && chartDisplay.toolbar && !inlineDraft) {
+        const { width, height } = chart.paneSize();
+        if (x < 0 || y < 0 || x >= width || y >= height) return;
+        const point = getPoint(x, y, snapMode(event), true);
+        if (!point) return;
+        event.preventDefault();
+        event.stopPropagation();
+        element.setPointerCapture(event.pointerId);
+        setSelectedId(null);
+        setActiveAnchor(null);
+        setTool("Measure");
+        lineStart.current = { x, y, point };
+        return;
+      }
       if (erasing) {
         if (event.type === "pointerdown" && event.isPrimary && event.button === 0) {
           const { width, height } = chart.paneSize();
@@ -607,7 +672,7 @@ export default function TradingChart({
         } else if (original.tool === "Note" && index === 1) {
           // Keep the grab offset when moving a note by its text.
           const label = projectDrawingPoint(chart, series, original.points[1]);
-          const point = label && getPoint(label.x + dx, label.y + dy, magnet);
+          const point = label && getPoint(label.x + dx, label.y + dy, snapMode(event));
           if (point) next = moveDrawingAnchor(original, index, point);
         } else if (index < 0 || original.tool === "Text" || original.tool === "Table") {
           const points = original.points.map(point => {
@@ -616,7 +681,7 @@ export default function TradingChart({
           });
           if (points.every(p => p !== null)) next = { ...original, points };
         } else {
-          let point = getPoint(x, y, magnet);
+          let point = getPoint(x, y, snapMode(event));
           if (original.tool === "Gann Square Fixed" || (original.tool === "Gann Square" && event.shiftKey)) {
             const fixed = projectDrawingPoint(chart, series, original.points[1 - index]);
             const moving = projectDrawingPoint(chart, series, original.points[index]);
@@ -705,7 +770,7 @@ export default function TradingChart({
     if (tool !== "Measure" && !isEditorTool(tool)) return;
     // Selecting a tool only arms it. Wait for a chart anchor before previewing.
     if (!event.isPrimary) return;
-    if (event.type === "pointermove" && isEditorTool(tool) && !lineStart.current && !draft.length) return;
+    if (event.type === "pointermove" && !isFreehand(tool) && !lineStart.current && !draft.length) return;
     const chart = chartRef.current;
     if (!chart) return;
 
@@ -715,12 +780,12 @@ export default function TradingChart({
     const y = event.clientY - bounds.top;
     const { width, height } = chart.paneSize();
     let point = x >= 0 && x < width && y >= 0 && y < height
-      ? getPoint(x, y, !isFreehand(tool) && magnet)
+      ? getPoint(x, y, !isFreehand(tool) && snapMode(event), tool === "Measure")
       : null;
 
     // The chart's click subscription drops the second of two fast clicks.
     // Capture line anchors directly so rapid taps and dragging both work.
-    if (isEditorTool(tool) && !isFreehand(tool)) {
+    if (!isFreehand(tool)) {
       const count = DRAWING_POINTS[tool];
       const start = lineStart.current;
       if (event.type === "pointerdown") {
@@ -728,6 +793,7 @@ export default function TradingChart({
         event.preventDefault();
         element.setPointerCapture(event.pointerId);
         element.focus({ preventScroll: true });
+        if (tool === "Measure") setMeasurement(null);
         if (tool === "Ghost Feed" && !draft.length) {
           const format = seriesRef.current?.options().priceFormat;
           const tick = symbol.startsWith("XAU/") ? 0.001 : format?.type === "price" ? format.minMove : 0.00001;
@@ -755,6 +821,11 @@ export default function TradingChart({
       }
       lineStart.current = null;
       setPreviewPoint(null);
+      if (tool === "Measure" && (!point || event.type === "pointercancel")) {
+        setDraft([]);
+        setTool("Cross");
+        return;
+      }
       if (!point || !start || event.type !== "pointerup") return;
       if (isPositionTool(tool)) {
         const direction = tool === "Long Position" ? 1 : -1;
@@ -831,8 +902,7 @@ export default function TradingChart({
       setDraft([point]);
     } else if (element.hasPointerCapture(event.pointerId)) {
       if (point) {
-        const points = tool === "Measure" ? brushRef.current.slice(0, 1) : brushRef.current;
-        brushRef.current = [...points, point];
+        brushRef.current = [...brushRef.current, point];
       }
 
       if (event.type === "pointermove") {
@@ -912,7 +982,7 @@ export default function TradingChart({
       },
     });
     seriesRef.current = series;
-    renderDrawingsRef.current = createDrawingLayer(chart, series, intervalSeconds, colors.background,
+    renderDrawingsRef.current = createDrawingLayer(chart, series, intervalSeconds, colors.background, protectionFormat(symbol),
       ({ x, y, w, h }, left) => {
         const atTop = y < 55;
         chartContainerRef.current?.toggleAttribute("data-label-at-top", atTop);
@@ -958,13 +1028,14 @@ export default function TradingChart({
     container.addEventListener("wheel", trackWheel, { capture: true, passive: true });
     document.addEventListener("visibilitychange", captureBeforeHide, true);
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      trackRange(range);
       checkHistory(range);
       if (!updatingDataRef.current && (pointerId !== undefined || performance.now() < trackRangeUntil)) {
         queueViewportFromChart(true);
       }
     });
-    chart.subscribeClick(({ point, paneIndex }) => {
-      if (point && paneIndex === 0) handleChartClick(point.x, point.y);
+    chart.subscribeClick(({ point, paneIndex, sourceEvent }) => {
+      if (point && paneIndex === 0) handleChartClick(point.x, point.y, sourceEvent);
     });
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1056,6 +1127,7 @@ export default function TradingChart({
       container.removeEventListener("wheel", zoomPriceScale, true);
       chart.remove();
       chartRef.current = null;
+      pricePlots.current = [];
       seriesRef.current = null;
       renderDrawingsRef.current = null;
       tradeLinesRef.current = null;
@@ -1066,7 +1138,7 @@ export default function TradingChart({
       updateChartSeries.current = null;
       firstTimeRef.current = undefined;
     };
-  }, [symbol, theme, intervalSeconds]);
+  }, [symbol, theme, intervalSeconds, trackRange]);
 
   useEffect(() => {
     chartRef.current?.applyOptions({
@@ -1114,7 +1186,7 @@ export default function TradingChart({
     return priceChart === "kagi" ? kagi(marketCandles, box) : renkoBricks(marketCandles, box, precision);
   }, [priceChart, marketCandles, box, precision]);
 
-  const showVolume = settings.indicators.includes("volume24h") && !settings.hiddenIndicators?.includes("volume24h");
+  const showVolume = plotSettings.indicators.includes("volume24h") && !settings.hiddenIndicators?.includes("volume24h");
   const volume24h = useVolume24h(showVolume, symbol, intervalSeconds, candles, chartCandles);
 
   const headerTimeframe = priceChart === "lineBreak" ? `${timeframe} · Line Break [${LINE_BREAK_COUNT}]`
@@ -1176,13 +1248,17 @@ export default function TradingChart({
       setPriceTimeline(chart, marketCandles, chartCandles);
       renderDrawingsRef.current?.candles.set(chartCandles);
       series.setData(chartCandles);
-      volumePane.current = updateChartSeries.current?.(chartCandles, settings, applied, display, symbol, hourly, volume24h);
+      const plots = updateChartSeries.current?.(chartCandles, plotSettings, indicatorsHidden ? [] : applied, display, symbol, hourly, volume24h);
+      volumePane.current = plots?.volumePane;
+      pricePlots.current = plots?.pricePlots ?? [];
 
       if (firstTime !== undefined && previousFirstTime === undefined) {
+        const normal = initialRange(chartCandles.length, scale.width(), priceChart);
+        setNormalRange(normal);
         if (lastViewport.current && previousType.current === settings.type && firstTimeRef.current === undefined) {
           restoreChartViewport(chart, series, lastViewport.current);
         } else {
-          scale.setVisibleLogicalRange(initialRange(chartCandles.length, scale.width(), priceChart));
+          scale.setVisibleLogicalRange(normal);
         }
       } else if (range && firstTime !== undefined && previousFirstTime !== undefined && firstTime < previousFirstTime) {
         const prepended = chartCandles.findIndex(({ time }) => time === previousFirstTime);
@@ -1200,7 +1276,7 @@ export default function TradingChart({
     } finally {
       updatingDataRef.current = false;
     }
-  }, [symbol, theme, chartCandles, marketCandles, settings, applied, display, priceChart, hourly, volume24h]);
+  }, [symbol, theme, chartCandles, marketCandles, settings, plotSettings, indicatorsHidden, applied, display, priceChart, hourly, volume24h, setNormalRange]);
 
   // Pane elements are created on the chart's next paint. Track separator drags
   // and changes in the height of any pane above the volume histogram.
@@ -1226,7 +1302,7 @@ export default function TradingChart({
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [symbol, theme, intervalSeconds, settings, applied]);
+  }, [symbol, theme, intervalSeconds, plotSettings, applied]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -1281,7 +1357,7 @@ export default function TradingChart({
 
   const askSource = priceSource === "ask";
   const showMarketBid = !!priceChart && !askSource;
-  const showAverage = settings.indicators.includes("visibleAverage") && !settings.hiddenIndicators?.includes("visibleAverage");
+  const showAverage = plotSettings.indicators.includes("visibleAverage") && !settings.hiddenIndicators?.includes("visibleAverage");
   useScaleLines(chartRef, seriesRef, showAverage
     ? { ...display, averageLine: true, averageLabel: display.indicatorLabels || display.averageLabel }
     : display, chartCandles,
@@ -1324,11 +1400,12 @@ export default function TradingChart({
   }, [quotes, account.currency, theme]);
 
   useEffect(() => {
-    const allowPan = tool !== "Measure" && !isEditorTool(tool);
+    const allowPan = !zoom.active && tool !== "Measure" && !isEditorTool(tool);
+    const strongSnap = invertMagnet ? !magnet : magnet && magnetStrength === "Strong";
     chartRef.current?.applyOptions({
       crosshair: {
         mode: cursorMode !== "Cross" && cursorMode !== "Dot" ? CrosshairMode.Hidden
-          : magnet ? CrosshairMode.MagnetOHLC : CrosshairMode.Normal,
+          : strongSnap && !zoom.active ? CrosshairMode.MagnetOHLC : CrosshairMode.Normal,
         vertLine: { visible: !cursorTime, labelVisible: !cursorTime },
       },
       handleScroll: {
@@ -1337,7 +1414,7 @@ export default function TradingChart({
         vertTouchDrag: allowPan,
       },
     });
-  }, [theme, magnet, tool, cursorTime, cursorMode]);
+  }, [theme, magnet, magnetStrength, invertMagnet, tool, cursorTime, cursorMode, zoom.active]);
 
   const patternText = theme === "dark" ? "#92baff" : "#1f4bd1";
   useEffect(() => {
@@ -1380,12 +1457,15 @@ export default function TradingChart({
   const draftEntry = order?.reference ?? candles.at(-1)?.close;
 
   function resetView() {
+    zoom.reset();
     const chart = chartRef.current;
     const count = seriesRef.current?.data().length;
     if (!chart || !count) return;
     scaleControl.fit();
     const scale = chart.timeScale();
-    scale.setVisibleLogicalRange(initialRange(count, scale.width(), priceChart));
+    const normal = initialRange(count, scale.width(), priceChart);
+    setNormalRange(normal);
+    scale.setVisibleLogicalRange(normal);
   }
 
   function formatPrice(value: number) {
@@ -1489,7 +1569,16 @@ export default function TradingChart({
         />
       )}
       {chartDisplay.toolbar && <ChartToolbar
+        canZoomOut={zoom.canZoomOut}
         selectedDrawing={selected ? selected.tool : undefined}
+        magnet={{ strength: magnetStrength, snapIndicators: snapIndicators === "on", setSnapIndicators: enabled => {
+          setSnapIndicators(enabled ? "on" : "off");
+          if (enabled) setMagnet(true);
+        }, select: strength => {
+          setMagnetPreference(strength);
+          setMagnet(true);
+          chartContainerRef.current?.focus({ preventScroll: true });
+        } }}
         cursor={{
           mode,
           showValues: values === "on",
@@ -1497,14 +1586,17 @@ export default function TradingChart({
           toggleValues: () => setValues(values === "on" ? "off" : "on"),
         }}
         active={{
-          [tool]: true,
+          [tool]: !zoom.active,
+          "Zoom In": zoom.active === "Zoom In",
+          "Zoom Out": zoom.active === "Zoom Out",
           "Magnet Mode": magnet,
           "Keep drawing": keepDrawing,
           "Lock all drawings": locked,
+          "Lock indicators": indicatorsLocked,
           "Hide all drawings": hidden,
           "Show Object Tree": showObjects,
         }}
-        locked={locked}
+        objects={{ removableCount, indicatorCount, indicatorsHidden, setIndicatorsHidden, removeIndicators }}
         signedIn={Boolean(accountId)}
         onAction={selectTool}
         onMarker={next => {
@@ -1552,6 +1644,12 @@ export default function TradingChart({
             event.preventDefault();
           }
           if (event.key === "Escape") {
+            if (showObjects) {
+              setShowObjects(false);
+              chartContainerRef.current?.focus({ preventScroll: true });
+              return;
+            }
+            if (tool === "Measure") lineStart.current = null;
             if ((tool === "Path" || tool === "Polyline") && draft.length >= DRAWING_POINTS[tool]) addDrawing(tool, draft);
             else {
               setInlineDraft(null);
@@ -1571,23 +1669,20 @@ export default function TradingChart({
           captureLongPress={showValues || erasing || cursorMode === "Demonstration"}
           candles={candles} symbol={symbol} formatPrice={formatPrice}
           targetAt={(x, y) => targetAt(x - (chartRef.current?.priceScale("left").width() ?? 0), y)}
-          drawings={locked ? 0 : drawings.filter(d => !d.locked).length} indicators={settings.indicators.length + applied.length}
+          drawings={removableCount} indicators={indicatorCount} indicatorsLocked={indicatorsLocked}
           cursorLocked={!!cursorTime} marksHidden={marksHidden}
           onReset={resetView} onPaste={pasteOnChart}
           onLockCursor={point => setCursorTime(point && { ...point, barOffset: Math.round(point.barOffset) })}
           onObjects={() => setShowObjects(true)}
           onRemoveDrawings={() => selectTool("Remove drawings")}
-          onRemoveIndicators={() => {
-            if (scripts.hasCustomIndicators) scripts.remove();
-            onSettingsChange({ ...settings, indicators: [], hiddenIndicators: [] });
-          }}
+          onRemoveIndicators={removeIndicators}
           onToggleMarks={() => setMarksHidden(current => !current)}
           onSettings={onOpenSettings}
         >
           <div
             ref={chartContainerRef}
-            data-cursor={cursorMode}
-            className={`trading-chart ${tool === "Measure" || isEditorTool(tool) ? "touch-none" : ""}`}
+            data-cursor={zoom.active ?? cursorMode}
+            className={`trading-chart ${zoom.active || tool === "Measure" || isEditorTool(tool) ? "touch-none" : ""}`}
             tabIndex={0}
             aria-label="Market chart"
             onPointerDownCapture={event => {
@@ -1596,6 +1691,7 @@ export default function TradingChart({
               if (event.defaultPrevented) gestures.cancelHold();
             }}
             onPointerMoveCapture={event => {
+              setInvertMagnet(event.ctrlKey || event.metaKey);
               const bounds = event.currentTarget.getBoundingClientRect();
               pastePoint.current = { x: event.clientX - bounds.left - (chartRef.current?.priceScale("left").width() ?? 0), y: event.clientY - bounds.top };
               handleAnchorPointer(event);
@@ -1619,7 +1715,12 @@ export default function TradingChart({
             onPointerUpCapture={handleAnchorPointer}
             onPointerCancelCapture={handleAnchorPointer}
             onLostPointerCapture={(event) => {
+              if (zoom.active) return zoom.handlePointer(event);
               gestures.cancelHold();
+              if (tool === "Measure" && lineStart.current) {
+                setDraft([]);
+                setPreviewPoint(null);
+              }
               lineStart.current = null;
               if (brushRef.current.length) {
                 brushRef.current = [];
@@ -1629,13 +1730,14 @@ export default function TradingChart({
               if (tradeDragRef.current) handleAnchorPointer(event);
             }}
             onPointerLeave={(event) => {
+              setInvertMagnet(false);
               gestures.cancelHold();
               if (!tradeDragRef.current) event.currentTarget.style.cursor = "";
-              if (isEditorTool(tool)) setPreviewPoint(null);
+              if (isEditorTool(tool) || tool === "Measure") setPreviewPoint(null);
               setActiveAnchor(null);
             }}
             onDoubleClick={event => {
-              if (tool !== "Cross" || locked || hidden || erasing) return;
+              if (zoom.active || tool !== "Cross" || locked || hidden || erasing) return;
               const rect = event.currentTarget.getBoundingClientRect();
               const hit = renderDrawingsRef.current?.drawingAt(
                 event.clientX - rect.left - (chartRef.current?.priceScale("left").width() ?? 0), event.clientY - rect.top);
@@ -1647,6 +1749,7 @@ export default function TradingChart({
             onPointerCancel={handleDrawingDrag}
           />
         </ChartContextMenu>
+        <div ref={zoom.box} className="chart-zoom-box" aria-hidden="true" hidden />
         <PriceScaleMenu control={scaleControl} trigger={scaleTrigger} countdown={chartDisplay.countdown} onCountdown={onCountdown} />
         {display.plus && <PriceActions left={display.left} onAlert={onPriceAlert} onOrder={onOrderPanel}
           getTarget={() => {
@@ -1662,7 +1765,7 @@ export default function TradingChart({
         {gestures.overlay}
         {chartDisplay.countdown && !priceChart && <span ref={countdownRef} role="timer" className="sr-only" aria-label="Time until candle close" />}
         {prefs.alerts && <AlertLines ref={syncAlerts} chart={chartRef} series={seriesRef} symbol={symbol}
-          interactive={tool === "Cross" && !erasing} />}
+          interactive={tool === "Cross" && !zoom.active && !erasing} />}
         <ChartHeader symbol={displaySymbol}
           timeframe={headerTimeframe}
           candle={showPrices ? chartCandles.at(-1) : undefined}
@@ -1685,8 +1788,8 @@ export default function TradingChart({
           <OrderPreview key={order.side} ref={syncDraft} order={order} entry={draftEntry}
             chart={chartRef} series={seriesRef} dragLines={tool === "Cross" && !erasing} />
         )}
-        <IndicatorLegend settings={settings} onChange={onSettingsChange} onOpenScript={onOpenScript}
-          volumeLegend={volumeLegend} volumeTitle={volume24h?.title} />
+        {!indicatorsHidden && <IndicatorLegend settings={settings} onChange={onSettingsChange} onOpenScript={onOpenScript}
+          volumeLegend={volumeLegend} volumeTitle={volume24h?.title} />}
         {selected && selected.tool === "Table" && !selected.locked ? (
           <ChartTableEditor key={selected.id} drawing={selected} dark={theme === "dark"} editing={!!inlineDraft}
             container={tableInput} focused={focusedCell} initialCell={initialCell}
@@ -1764,7 +1867,8 @@ export default function TradingChart({
         ) : tool !== "Cross" && (
           <p className="pointer-events-none absolute right-16 top-2 rounded bg-[var(--terminal-card)] p-1 text-xs text-[var(--terminal-text)]">
             {tool === "Icon" && marker ? <><MarkerPreview {...marker} /> · Click to place (Esc to cancel)</>
-              : isFreehand(tool) || tool === "Measure"
+              : tool === "Measure" ? draft.length ? "Click to finish · Esc to cancel" : "Click two points or drag to measure"
+              : isFreehand(tool)
               ? isFreehand(tool) ? "Drag to draw" : "Drag to measure"
               : isPositionTool(tool)
                 ? "Click to place the entry. Drag the anchors to adjust."
@@ -1773,54 +1877,19 @@ export default function TradingChart({
         )}
 
         {showObjects && (
-          <aside
-            aria-label="Chart drawings"
-            className="absolute right-2 top-2 z-10 max-h-[80%] w-60 max-w-[95%] overflow-auto rounded border border-[var(--terminal-border)] bg-[var(--terminal-card)] p-3 text-xs text-[var(--terminal-text)] shadow-lg"
-          >
-            <div className="mb-2 flex items-center justify-between border-b border-[var(--terminal-border)] pb-1">
-              <strong>Object tree</strong>
-              <Button variant="ghost" size="icon-xs" type="button" className="px-1 text-lg" aria-label="Close object tree" onClick={() => setShowObjects(false)}>×</Button>
-            </div>
-            {!drawings.length && !settings.indicators.length && !applied.length && <p>No drawings or indicators</p>}
-            {applied.map(({ id, definition }) => (
-              <div key={id} className="flex items-center justify-between gap-2 py-1">
-                <span>{definition.label}</span>
-                <Button variant="unstyled" type="button" onClick={() => scripts.remove(id)}>Remove</Button>
-              </div>
-            ))}
-            {drawings.map(({ id, tool, text, marker, locked: itemLocked }) => (
-              <div key={id} className="flex items-center justify-between gap-2 py-1">
-                <Button variant="unstyled" type="button" className="truncate text-left enabled:hover:underline"
-                  disabled={locked || (!marker && !isEditorTool(tool))}
-                  onClick={() => {
-                    selectTool("Cross");
-                    setHidden(false);
-                    setSelectedId(id);
-                    setShowObjects(false);
-                  }}>{marker && text ? <MarkerPreview kind={marker} text={text} /> : text ?? tool}</Button>
-                <Button variant="unstyled"
-                  type="button"
-                  className="disabled:opacity-40"
-                  aria-label={`Remove ${text ?? tool}`}
-                  disabled={locked || itemLocked}
-                  onClick={() => setDrawings((current) => current.filter((drawing) => drawing.id !== id))}
-                >
-                  Remove
-                </Button>
-              </div>
-            ))}
-            {settings.indicators.map(id => (
-              <div key={id} className="flex items-center justify-between gap-2 py-1">
-                <span>{INDICATORS[id].label}</span>
-                <Button variant="unstyled" type="button" aria-label={`Remove ${INDICATORS[id].label} from chart`}
-                  onClick={() => onSettingsChange({
-                    ...settings,
-                    indicators: settings.indicators.filter(item => item !== id),
-                    hiddenIndicators: settings.hiddenIndicators?.filter(item => item !== id),
-                  })}>Remove</Button>
-              </div>
-            ))}
-          </aside>
+          <ChartObjectTree symbol={displaySymbol} timeframe={timeframe} settings={settings}
+            drawings={drawings} onSettingsChange={onSettingsChange}
+            onClose={() => {
+              setShowObjects(false);
+              chartContainerRef.current?.focus({ preventScroll: true });
+            }}
+            onSelect={id => {
+              selectTool("Cross");
+              setHidden(false);
+              setSelectedId(id);
+              setShowObjects(false);
+            }}
+            onRemove={id => setDrawings(current => current.filter(d => d.id !== id))} />
         )}
       </div>
     </>

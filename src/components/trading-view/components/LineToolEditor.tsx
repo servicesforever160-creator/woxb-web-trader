@@ -4,8 +4,9 @@ import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-chec
 import { Label } from "@/src/components/ui/label";
 import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
-import { useRef, useState } from "react";
-import { Anchor, Ellipsis, PaintBucket, GripVertical, LayoutGrid, LockKeyhole, LockKeyholeOpen, Pencil, Plus, Trash2, Type } from "lucide-react";
+import { useState } from "react";
+import { Anchor, Ellipsis, PaintBucket, LayoutGrid, LockKeyhole, LockKeyholeOpen, Pencil, Plus, Trash2, Type } from "lucide-react";
+import DrawingToolbarGrip from "./DrawingToolbarGrip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import { priceRatios } from "../utils/fibGannDrawings";
 import { annotationLink, chartTextStyle, isInlineAnnotation, resizeTable, tableStyle, textSizes } from "../utils/annotations";
@@ -48,8 +49,6 @@ function readTemplate(templateKey: string): LineStyle | null {
 }
 
 export default function LineToolEditor({ drawing, patternText, dark, onToggleAnchor, onEditAnnotation, onChange, onRemove, onClose, onDuplicate }: Props) {
-  const bar = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
   const templateKey = drawing.marker ? "woxb.chart.markerStyle" : "woxb.chart.drawingStyle";
   const [template, setTemplate] = useState(() => readTemplate(templateKey));
   const [saved, setSaved] = useState("");
@@ -81,28 +80,12 @@ export default function LineToolEditor({ drawing, patternText, dark, onToggleAnc
   const textColor = style.textColor ?? (position || (pattern && usesPatternBadges(tool)) ? "#ffffff" : pattern && !style.color ? patternText : color);
 
   return (
-    <div ref={bar} className="line-editor" data-marker={!!drawing.marker} data-compact={compact} data-position={position} data-annotation={annotation} data-text={text} data-table={!!table} role="group"
+    <div className="line-editor" data-marker={!!drawing.marker} data-compact={compact} data-position={position} data-annotation={annotation} data-text={text} data-table={!!table} role="group"
       aria-label={compact ? "Drawing template controls" : tool + " settings"}
       onKeyDown={event => {
         if (event.key === "Escape" && !event.currentTarget.contains(event.target as Node)) event.stopPropagation();
       }}>
-      <span className="line-editor-grip" title="Move toolbar"
-        onPointerDown={event => {
-          const rect = bar.current?.getBoundingClientRect();
-          if (!rect || event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-        }}
-        onPointerMove={event => {
-          const element = bar.current;
-          const bounds = element?.parentElement?.getBoundingClientRect();
-          if (!drag.current || !element || !bounds) return;
-          element.style.setProperty("--editor-x", (event.clientX - bounds.left - drag.current.x) + "px");
-          element.style.setProperty("--editor-y", (event.clientY - bounds.top - drag.current.y) + "px");
-        }}
-        onLostPointerCapture={() => { drag.current = null; }}>
-        <GripVertical />
-      </span>
+      <DrawingToolbarGrip />
       {annotation && !text ? <>
         <Button variant="unstyled" type="button" title="Edit annotation" aria-label="Edit annotation"
           disabled={locked} onClick={onEditAnnotation}><Pencil /></Button>

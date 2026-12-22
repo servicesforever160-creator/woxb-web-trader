@@ -189,9 +189,17 @@
     line-height: 1.2;
   }
 }
-.chart-body { display: flex; min-height: 0; flex: 1; overflow: hidden; }
+.chart-body { position: relative; display: flex; min-height: 0; flex: 1; overflow: hidden; }
 .chart-plot { container-type: inline-size; position: relative; flex: 1; min-width: 0; }
 .trading-chart { width: 100%; height: 100%; isolation: isolate; }
+.chart-zoom-box {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid #2962ff;
+  background: rgb(41 98 255 / 30%);
+  z-index: 2;
+}
 .chart-ohlc {
   z-index: 1;
   height: 20px;

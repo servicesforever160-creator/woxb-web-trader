@@ -21,6 +21,7 @@ type Props = {
   targetAt: (x: number, y: number) => ChartTarget | null;
   drawings: number;
   indicators: number;
+  indicatorsLocked: boolean;
   cursorLocked: boolean;
   captureLongPress: boolean;
   marksHidden: boolean;
@@ -120,7 +121,7 @@ export default function ChartContextMenu(props: Props) {
             <ContextMenu.Item disabled={!drawings} onClick={props.onRemoveDrawings}>
               Remove {drawings} drawing{drawings === 1 ? "" : "s"}
             </ContextMenu.Item>
-            <ContextMenu.Item disabled={!indicators} onClick={props.onRemoveIndicators}>
+            <ContextMenu.Item disabled={!indicators || props.indicatorsLocked} onClick={props.onRemoveIndicators}>
               Remove {indicators} indicator{indicators === 1 ? "" : "s"}
             </ContextMenu.Item>
             <ContextMenu.Separator />

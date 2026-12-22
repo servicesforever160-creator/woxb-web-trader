@@ -94,13 +94,18 @@ export type LineStyle = {
   flipped?: boolean;
 };
 
+export type MagnetStrength = "Weak" | "Strong";
+
 export type ToolbarAction =
   | DrawingTool
   | "Cross"
   | "Zoom In"
+  | "Zoom Out"
   | "Magnet Mode"
   | "Keep drawing"
   | "Lock all drawings"
+  | "Lock indicators"
+  | "Lock all"
   | "Hide all drawings"
   | "Remove drawings"
   | "Show Object Tree";

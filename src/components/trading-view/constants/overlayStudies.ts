@@ -13,11 +13,12 @@ const midpoint = (bars: Bars, n: number) => {
 };
 
 function cross(label: string, fast: number, slow: number, average: typeof sma) {
-  return study(label, "price", bars => {
+  const definition = study(label, "price", bars => {
     const a = average(closePrices(bars), fast), b = average(closePrices(bars), slow);
     return [line("Fast " + fast, a), line("Slow " + slow, b, ORANGE),
       dots("Cross", a.map((v, i) => (v - b[i]) * (a[i - 1] - b[i - 1]) <= 0 && v !== b[i] ? v : NaN), PURPLE)];
   });
+  return { ...definition, crossPeriods: [fast, slow] };
 }
 
 function dailyLevels(label: string, levels: (high: number, low: number, close: number) => number[], titles: string[]) {

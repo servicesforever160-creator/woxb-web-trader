@@ -116,8 +116,6 @@ export default function TerminalGrid({
   const livePositions = useLivePositions(accountId, subscribeToTrades);
   const topbarInstruments = useTopbarInstruments(market.symbols, quotes, accountId);
   const { activeSymbol } = topbarInstruments;
-  const instrument = market.symbols.find(({ symbol }) => symbol === activeSymbol);
-
   const activeInstrument = market.symbols.find(({ symbol }) => symbol === activeSymbol);
   const displaySymbol = activeInstrument?.displaySymbol ?? activeSymbol;
   const alerts = usePriceAlerts(accountId, quotes, activeSymbol, market.symbols, subscribeToTrades);
@@ -221,7 +219,7 @@ export default function TerminalGrid({
     <SettingsContext.Provider value={settings}>
       <div ref={terminal} className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={marketVisible && !workspace.focus && !expanded}
         data-tabs={workspace.tabs} data-status={workspace.status}
-        data-palette={preference} data-focus={workspace.focus} data-density={workspace.density} data-dock={workspace.dock}
+        data-focus={workspace.focus} data-density={workspace.density} data-dock={workspace.dock}
         data-editor-open={!workspace.focus && marketVisible && (activeTab === "scripts" || activeTab === "settings")}>
         <div className="topbar">
           <TopBar

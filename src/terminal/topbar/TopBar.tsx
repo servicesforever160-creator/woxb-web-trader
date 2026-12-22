@@ -10,7 +10,7 @@ import { Separator } from "@/src/components/ui/separator";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, Blend, Gem, Globe, Grip, LayoutDashboard, Moon, Plus, Sun, UsersRound, X } from "lucide-react";
+import { ArrowDownToLine, Blend, Globe, Grip, LayoutDashboard, Moon, Plus, Sun, UsersRound, X } from "lucide-react";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { PairSearchModal } from "./PairSearchModal";
 import { InstrumentIcon } from "./InstrumentIcon";
@@ -25,8 +25,7 @@ import AccountCard, { type BalancePrivacy } from "./AccountCard";
 
 const themeOptions = [
   { value: "light", label: "Pearl", Icon: Sun },
-  { value: "dark", label: "Midnight", Icon: Moon },
-  { value: "gold", label: "Gold", Icon: Gem },
+  { value: "dark", label: "Dark", Icon: Moon },
   { value: "system", label: "System theme", Icon: Blend },
 ] as const;
 
@@ -135,7 +134,7 @@ export default function TopBar({
           <Separator orientation="vertical" className="topbar-divider" aria-hidden="true" />
           <NotificaitonsDropDown  className="size-9 rounded-xl border-border/80 bg-card p-0 hover:border-primary/30 hover:bg-primary/[0.06] hover:shadow-none dark:border-border/80 dark:bg-card [&>svg]:size-4"  />
           <Popover>
-            <PopoverTrigger render={<HeaderBtn />} title="Display theme" aria-label="Display theme">
+            <PopoverTrigger render={<HeaderBtn />} className="theme-trigger" title="Display theme" aria-label="Display theme">
               {theme === "dark" ? <Moon /> : <Sun />}
             </PopoverTrigger>
             <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="theme-picker p-0">

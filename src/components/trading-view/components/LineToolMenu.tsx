@@ -101,7 +101,8 @@ export default function LineToolMenu({ active, initial, selectedDrawing, onOpenC
   const [help, setHelp] = useState<ShapeTool>();
   const [lastChosen, setLastChosen] = useState<EditorTool>();
   const selected = selectedDrawing && accepts(selectedDrawing) ? selectedDrawing : lastChosen ?? (shapes ? initial : undefined);
-  const iconTool = selected ?? initial;
+  const activeTool = Object.keys(active).find((key): key is EditorTool => accepts(key) && !!active[key]);
+  const iconTool = activeTool ?? selected ?? initial;
   const favorites = favoriteTools.items.filter(accepts);
 
   function choose(tool: EditorTool) {
@@ -139,7 +140,7 @@ export default function LineToolMenu({ active, initial, selectedDrawing, onOpenC
         type="button"
         title={iconTool + " · " + name}
         aria-label={iconTool + " · " + name}
-        aria-pressed={Object.keys(active).some(key => accepts(key) && active[key])}
+        aria-pressed={!!activeTool}
         aria-expanded={open}
         popoverTarget={menuId}
       >
