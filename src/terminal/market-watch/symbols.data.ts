@@ -6,6 +6,7 @@ export type MarketSymbol = {
   baseSymbol: string;
   symbol: string;
   displaySymbol: string;
+  contractSize?: number;
   category: string;
 };
 
@@ -22,15 +23,16 @@ export function getQuoteSymbol(symbol: string) {
 
 export function toMarketSymbols(categories: MarketSymbols): MarketSymbol[] {
   return Object.entries(categories).flatMap(([category, entries]) => {
-    const accountSymbols = new Set(entries.map(({ symbol }) => symbol));
+    const accountSymbols = new Map(entries.map(entry => [entry.symbol, Number(entry.contract_size)]));
 
-    return Array.from(accountSymbols, (accountSymbol) => {
+    return Array.from(accountSymbols, ([accountSymbol, size]) => {
       const baseSymbol = getBaseSymbol(accountSymbol);
       const symbol = getQuoteSymbol(accountSymbol);
       const suffixStart = accountSymbol.indexOf(".");
       const displaySymbol = suffixStart === -1 ? symbol : symbol + accountSymbol.slice(suffixStart);
 
-      return { accountSymbol, baseSymbol, symbol, displaySymbol, category };
+      const contractSize = Number.isFinite(size) && size > 0 ? size : undefined;
+      return { accountSymbol, baseSymbol, symbol, displaySymbol, category, contractSize };
     });
   });
 }

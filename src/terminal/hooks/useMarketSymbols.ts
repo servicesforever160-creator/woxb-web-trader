@@ -31,6 +31,7 @@ export function useMarketSymbols() {
         setSymbols((current) => {
           const unchanged = current.length === nextSymbols.length && current.every((symbol, index) =>
             symbol.accountSymbol === nextSymbols[index].accountSymbol
+            && symbol.contractSize === nextSymbols[index].contractSize
             && symbol.category === nextSymbols[index].category,
           );
           return unchanged ? current : nextSymbols;

@@ -1,10 +1,9 @@
-import type { MarketQuotes } from "@/src/types/market";
+import type { MarketQuote, MarketQuotes } from "@/src/types/market";
 import type { TradeSide } from "@/src/services/api/trade/trade.types";
 
-export type EstimateAccount = { currency?: string; balance?: number };
+export type EstimateAccount = { currency?: string; balance?: number; contractSize?: number };
 
-// The symbol catalogue currently only supplies names. These reference sizes are
-// for display estimates only and are never part of the order request.
+// Fallback sizes are for display estimates only and never part of the order request.
 const currencies = new Set(["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"]);
 function referenceSize(base: string, quote: string) {
   if (currencies.has(base) && currencies.has(quote)) return 100000;
@@ -32,7 +31,7 @@ type EstimateInput = {
 export function estimateAmount({ symbol, side, volume, entry, price, account, quotes }: Omit<EstimateInput, "pipSize">) {
   const [base, quote] = symbol.split("/");
   const move = (price - entry) * (side === "Buy" ? 1 : -1);
-  const size = referenceSize(base, quote);
+  const size = account.contractSize ?? referenceSize(base, quote);
   const lots = Number(volume);
   if (!size || !Number.isFinite(lots) || lots <= 0 || price <= 0 || !Number.isFinite(move)) return;
 
@@ -52,6 +51,26 @@ export function estimateAmount({ symbol, side, volume, entry, price, account, qu
     }
   }
   return { amount, currency, size, base };
+}
+
+// Show indicative costs only with a reported contract size and matching account currency.
+export function pendingCosts(account: EstimateAccount, symbol: string, volume: string, entry: number | undefined,
+  quote: MarketQuote | undefined, leverage: string | undefined) {
+  const [base, currency] = symbol.split("/");
+  const lots = Number(volume);
+  if (!account.contractSize || !currency || !account.currency || !Number.isFinite(lots) || lots <= 0) return;
+  const units = account.contractSize * lots;
+  const multiplier = Number(/^1:([0-9.]+)$/.exec(leverage ?? "")?.[1]);
+  const format = (amount: number) => Number.isFinite(amount)
+    ? "≈ " + amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + account.currency
+    : undefined;
+  const rate = currency === account.currency ? entry : base === account.currency ? 1 : undefined;
+  const bid = quote?.bid?.price, ask = quote?.ask?.price;
+  return {
+    margin: rate && multiplier > 0 ? format(units * rate / multiplier) : undefined,
+    spread: currency === account.currency && bid && ask && ask >= bid && bid > 0
+      ? format(units * (ask - bid)) : undefined,
+  };
 }
 
 export function protectionEstimate(input: EstimateInput) {

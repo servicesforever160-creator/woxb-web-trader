@@ -116,7 +116,8 @@ export default function TerminalGrid({
   const livePositions = useLivePositions(accountId, subscribeToTrades);
   const topbarInstruments = useTopbarInstruments(market.symbols, quotes, accountId);
   const { activeSymbol } = topbarInstruments;
-  const displaySymbol = market.symbols.find(({ symbol }) => symbol === activeSymbol)?.displaySymbol ?? activeSymbol;
+  const instrument = market.symbols.find(({ symbol }) => symbol === activeSymbol);
+  const displaySymbol = instrument?.displaySymbol ?? activeSymbol;
   const alerts = usePriceAlerts(accountId, quotes, activeSymbol, displaySymbol);
   const settings = useTerminalSettings(accountId, alerts.notice, subscribeToTrades);
   const details = accountUpdate ? applyAccountUpdate(accountDetails, accountUpdate) : accountDetails;
@@ -211,7 +212,8 @@ export default function TerminalGrid({
     balance: privacy.hideBalance === false && displayedBalance
       ? Number(displayedBalance.split(" ")[0].replaceAll(",", "")) : undefined,
   };
-  const order = useOrderDraft(activeSymbol, quotes, estimateAccount, trades.acceptedKey);
+  const order = useOrderDraft(activeSymbol, quotes,
+    { ...estimateAccount, contractSize: instrument?.contractSize }, trades.acceptedKey);
 
   return (
     <SettingsContext.Provider value={settings}>
@@ -388,7 +390,7 @@ export default function TerminalGrid({
           leverage={details.find(({ label }) => label === "Leverage")?.value}
           hideBalance={privacy.hideBalance !== false}
           busy={trades.busy}
-          supportsPendingOrders={accountMode === "DEMO"}
+          supportsPendingOrders={accountMode === "DEMO" || accountMode === "REAL"}
           onHide={() => floatingOrder ? setChartView("expanded") : setOrderHidden(true)}
           onOpen={trades.open}
           activeSubmission={trades.activeSubmission}

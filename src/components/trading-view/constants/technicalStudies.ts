@@ -62,7 +62,11 @@ function kst(values: number[], components: number[][]) {
 const shortWaves = [[10, 10], [15, 10], [20, 10], [30, 15]];
 
 function signedVolume(bars: Bars) {
-  return bars.map((b, i) => Math.sign(b.close - b.open || b.close - (bars[i - 1]?.close ?? b.open)) * b.volume);
+  let direction = 0;
+  return bars.map((b, i) => {
+    direction = Math.sign(b.close - b.open || b.close - (bars[i - 1]?.close ?? b.open)) || direction;
+    return direction * b.volume;
+  });
 }
 
 function dayRange(bars: Bars, n: number) {
@@ -259,6 +263,8 @@ export const technicalStudies = {
     const net = signedVolume(bars);
     return [histogram("Up", net.map(v => Math.max(v, 0))), histogram("Down", net.map(v => Math.min(v, 0)))];
   }),
+  volumeDelta: study("Volume Delta · Candle Estimate", "pane", bars =>
+    [histogram("Volume delta", signedVolume(bars))]),
   cumulativeDelta: oscillator("Cumulative Volume Delta · Candle Estimate", bars => cumulative(signedVolume(bars))),
   relativeVolume: oscillator("Relative Volume (RVOL)", (bars, n) => ratioSeries(volumes(bars), sma(volumes(bars), n)), 20, [1]),
   relativeVolumeTime: oscillator("Relative Volume at Time (UTC)", (bars, n) => {

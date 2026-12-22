@@ -6,7 +6,7 @@ import NumberStepper from "./NumberStepper";
 import { direction, type OrderDraft } from "./useOrderDraft";
 
 type ProtectionFields = Pick<OrderDraft, "side" | "entry" | "reference" | "pipSize" | "precision" |
-  "take_profit" | "stop_loss" | "setLevel" | "errorFor" | "priceAt" | "estimate">;
+  "take_profit" | "stop_loss" | "setLevel" | "errorFor" | "priceAt" | "estimate"> & { orderType?: OrderDraft["orderType"] };
 
 export default function ProtectionInput({ level, order }: { level: TradeProtectionLevel; order: ProtectionFields }) {
   const label = level === "take_profit" ? "Take Profit" : "Stop Loss";
@@ -66,7 +66,8 @@ export default function ProtectionInput({ level, order }: { level: TradeProtecti
       )}
       {error && <p className="text-xs" role="alert">{error}</p>}
       {missingReference && !error && <p className="text-xs" role="status">
-        {side ? "Waiting for a quote to convert units." : "Select Buy or Sell to convert units."}
+        {!side ? "Select Buy or Sell to convert units." : order.orderType === "pending"
+          ? "Enter an entry price to convert units." : "Waiting for a quote to convert units."}
       </p>}
     </div>
   );

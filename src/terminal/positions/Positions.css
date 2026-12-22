@@ -55,6 +55,25 @@
   background: color-mix(in srgb, currentColor 10%, transparent);
   font-weight: 600;
 }
+.pending-wrap { container-type: inline-size; }
+.pending-table { font-variant-numeric: tabular-nums; }
+.pending-table .pending-status {
+  color: var(--gold-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+}
+.pending-table time, .pending-table .pending-message { color: var(--terminal-muted-text); font-size: 12px; }
+.pending-table .pending-message { text-align: left; white-space: normal; }
+.pending-details { max-width: 200px; white-space: normal; overflow-wrap: anywhere; user-select: text; }
+.pending-table td:last-child { padding-right: 12px; }
+@container (max-width: 850px) {
+  .pending-table [data-column="Placed"] { display: none; }
+  .pending-table :is(th, td):not(:first-child, :last-child) { padding-inline: 5px; }
+}
 .trade-detail { font-size: 11px; color: var(--terminal-muted-text); padding-block: 5px; }
 .trade-detail summary { list-style: none; cursor: pointer; }
 .trade-detail summary::-webkit-details-marker { display: none; }

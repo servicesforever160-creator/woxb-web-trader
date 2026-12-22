@@ -121,26 +121,43 @@ export const INDICATORS = {
     ...line("SAR", parabolicSar(candles)),
     kind: "points",
   }]),
+  visibleAverage: study("Visible average price", "price", candles => {
+    const average = mean(closePrices(candles));
+    return [line("Visible average price", candles.map(() => average))];
+  }),
   vwap: study("VWAP (UTC Day)", "price", (candles) => {
     const typical = typicalPrices(candles);
     let day = NaN;
-    let weightedPrice = 0;
+    let average = 0;
+    let varianceSum = 0;
     let totalVolume = 0;
+    const spread: number[] = [];
 
     const values = candles.map(({ time, volume }, index) => {
       const currentDay = Math.floor(time / 86400);
       if (day !== currentDay) {
         day = currentDay;
-        weightedPrice = 0;
+        average = 0;
+        varianceSum = 0;
         totalVolume = 0;
       }
 
-      weightedPrice += typical[index] * volume;
-      totalVolume += volume;
-      return ratio(weightedPrice, totalVolume);
+      // Weighted online variance avoids cancellation on high-priced instruments.
+      if (volume > 0) {
+        totalVolume += volume;
+        const delta = typical[index] - average;
+        average += delta * volume / totalVolume;
+        varianceSum += volume * delta * (typical[index] - average);
+      }
+      spread.push(Math.sqrt(Math.max(0, varianceSum / totalVolume)));
+      return totalVolume ? average : NaN;
     });
 
-    return [line("VWAP", values)];
+    return [
+      line("VWAP", values),
+      line("Upper band", values.map((value, i) => value + spread[i]), "#43a047"),
+      line("Lower band", values.map((value, i) => value - spread[i]), "#43a047"),
+    ];
   }),
   vwma: study("Volume Weighted Moving Average (VWMA)", "price", (candles, period) => {
     const volumes = rolling(candles.map(({ volume }) => volume), period, sum);

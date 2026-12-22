@@ -34,10 +34,11 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
     const { label, period } = INDICATORS[id];
     const length = settings.indicatorPeriods?.[id] ?? period;
     const hidden = hiddenIndicators.includes(id);
-    const inputs = id === "macd"
+    const inputs = id === "vwma" ? `${length} close 0` : id === "macd"
       ? [macd.fast, macd.slow, macd.signal, macd.source].join(" / ")
       : length;
     const shortLabel = id === "volume24h" ? volumeTitle ?? "24H vol"
+      : id === "vwap" ? "VWAP Session" : id === "volumeDelta" ? "Volume delta · Estimate"
       : id === "fvg" ? "Fair Value Gap" : id === "customSma" ? "Custom SMA" : label.match(/\(([^)]+)\)$/)?.[1] ?? label;
 
     return (
