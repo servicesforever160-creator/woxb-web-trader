@@ -48,6 +48,8 @@ type ChartAreaProps = {
   quotes: MarketQuotes;
   positions: ReadonlyMap<string, Trade>;
   onChangeProtection: ChangeProtection;
+  onClosePosition: (tradeId: string) => Promise<unknown>;
+  tradeBusy: boolean;
   subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
 };
 
@@ -73,6 +75,8 @@ function StoredChartArea({
   account,
   quotes,
   onChangeProtection,
+  onClosePosition,
+  tradeBusy,
   subscribeToTicks,
 }: ChartAreaProps) {
   const scope = JSON.stringify([accountId, symbol]);
@@ -117,6 +121,8 @@ function StoredChartArea({
       account={account}
       quotes={quotes}
       onChangeProtection={onChangeProtection}
+      onClosePosition={onClosePosition}
+      tradeBusy={tradeBusy}
       subscribeToTicks={subscribeToTicks}
       interval={interval}
       onIntervalChange={next => {
@@ -148,6 +154,8 @@ function ChartSession({
   account,
   quotes,
   onChangeProtection,
+  onClosePosition,
+  tradeBusy,
   interval,
   onIntervalChange,
   settings,
@@ -586,6 +594,8 @@ function ChartSession({
           account={account}
           quotes={quotes}
           onChangeProtection={onChangeProtection}
+          onClosePosition={onClosePosition}
+          tradeBusy={tradeBusy}
           onLoadOlder={loadOlder}
         >
           {scripts.chartIndicators.error && (

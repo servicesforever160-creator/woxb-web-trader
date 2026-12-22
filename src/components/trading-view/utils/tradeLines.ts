@@ -258,9 +258,11 @@ export function createTradeLineLayer(
       if (!hit) return;
       const key = hit.line.key;
       const small = compact.has(key);
-      const toggle = small || x >= hit.x + hit.width - 24;
-      const action = small ? "Expand label" : "Collapse label only";
-      return { key, toggle, title: hit.title + (toggle ? " · " + action : "") };
+      if (small) return { key, action: "toggle", title: hit.title + " · Expand label" } as const;
+      if (x < hit.x + hit.width - 24) return { key, title: hit.title };
+      return hit.line.level
+        ? { key, action: "toggle", title: hit.title + " · Collapse label only" } as const
+        : { key, action: "close", tradeId: hit.line.tradeId, title: hit.title + " · Close position" } as const;
     },
     toggleBadge(key: string) {
       if (compact.has(key)) compact.delete(key);

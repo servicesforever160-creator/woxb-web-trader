@@ -1,4 +1,6 @@
 import { Button } from "@/src/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
+import { ChevronsRight } from "lucide-react";
 import { useImperativeHandle, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { PointerEvent, ReactNode, Ref } from "react";
 import { CandlestickSeries, createChart, CrosshairMode, MismatchDirection } from "lightweight-charts";
@@ -117,6 +119,8 @@ type TradingChartProps = {
   quotes: MarketQuotes;
   positions: ReadonlyMap<string, Trade>;
   onChangeProtection: ChangeProtection;
+  onClosePosition: (tradeId: string) => Promise<unknown>;
+  tradeBusy: boolean;
   onLoadOlder: () => void;
   children: ReactNode;
 };
@@ -155,6 +159,8 @@ export default function TradingChart({
   account,
   quotes,
   onChangeProtection,
+  onClosePosition,
+  tradeBusy,
   onLoadOlder,
   children,
 }: TradingChartProps) {
@@ -165,12 +171,17 @@ export default function TradingChart({
   const plusY = useRef<number | null>(null);
   const applied = scripts.applied;
   const chartContainerRef = useRef<HTMLDivElement>(null);
+  const latestButtonRef = useRef<HTMLDivElement>(null);
+  const [nearLatestButton, setNearLatestButton] = useState(false);
+  const [hasNewerBars, setHasNewerBars] = useState(false);
+  const closePress = useRef<{ pointerId: number; tradeId: string } | null>(null);
   const volumeLegend = useRef<HTMLUListElement>(null);
   const volumePane = useRef<IPaneApi<Time> | undefined>(undefined);
   const chartRef = useRef<IChartApi | null>(null);
   const lastViewport = useRef(initialViewport);
   const viewportFrame = useRef(0);
   const viewportChanged = useRef(false);
+  const latestScrollFrame = useRef(0);
 
   function publishViewport(interacted: boolean) {
     const chart = chartRef.current;
@@ -183,6 +194,7 @@ export default function TradingChart({
   }
 
   function queueViewport(interacted: boolean) {
+    if (latestScrollFrame.current) return;
     viewportChanged.current ||= interacted;
     cancelAnimationFrame(viewportFrame.current);
     viewportFrame.current = requestAnimationFrame(() => {
@@ -192,7 +204,15 @@ export default function TradingChart({
     });
   }
 
+  function stopLatestScroll() {
+    if (!latestScrollFrame.current) return;
+    cancelAnimationFrame(latestScrollFrame.current);
+    latestScrollFrame.current = 0;
+    queueViewport(true);
+  }
+
   const queueViewportFromChart = useEffectEvent(queueViewport);
+  const stopLatestScrollFromChart = useEffectEvent(stopLatestScroll);
   const publishPendingViewport = useEffectEvent(() => {
     if (!viewportChanged.current) return;
     publishViewport(true);
@@ -204,6 +224,7 @@ export default function TradingChart({
       queueViewport(false);
     },
     previousRange() {
+      stopLatestScroll();
       const scale = chartRef.current?.timeScale();
       const range = scale?.getVisibleLogicalRange();
       if (!scale || !range) return;
@@ -478,12 +499,27 @@ export default function TradingChart({
       const inPane = x >= 0 && x < width && y >= 0 && y < height;
       const badge = inPane ? layer.badgeAt(x, y) : undefined;
       if (event.type === "pointermove") element.title = badge?.title ?? "";
-      if (badge?.toggle) {
-        element.style.cursor = "pointer";
+      const press = closePress.current;
+      if (press?.pointerId === event.pointerId && event.type !== "pointermove") {
+        closePress.current = null;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === "pointerup" && badge?.action === "close" && badge.tradeId === press.tradeId
+          && !tradeBusy && accountId && positions.get(press.tradeId)?.account_id === accountId) {
+          void onClosePosition(press.tradeId);
+        }
+        return true;
+      }
+      if (badge?.action) {
+        element.style.cursor = badge.action === "close" && tradeBusy ? "not-allowed" : "pointer";
         if (event.type === "pointerdown" && event.button === 0) {
           event.preventDefault();
           event.stopPropagation();
-          layer.toggleBadge(badge.key);
+          if (badge.action === "toggle") layer.toggleBadge(badge.key);
+          else if (!tradeBusy && event.isPrimary) {
+            closePress.current = { pointerId: event.pointerId, tradeId: badge.tradeId };
+            element.setPointerCapture(event.pointerId);
+          }
         }
         return true;
       }
@@ -936,6 +972,7 @@ export default function TradingChart({
     let pointerId: number | undefined;
     let trackRangeUntil = 0;
     const startTracking = (event: globalThis.PointerEvent) => {
+      stopLatestScrollFromChart();
       if (event.button === 0) pointerId = event.pointerId;
     };
     const finishTracking = (event: globalThis.PointerEvent) => {
@@ -945,11 +982,15 @@ export default function TradingChart({
       queueViewportFromChart(true);
     };
     const trackWheel = () => {
+      stopLatestScrollFromChart();
       trackRangeUntil = performance.now() + 500;
       queueViewportFromChart(true);
     };
     const captureBeforeHide = () => {
-      if (document.visibilityState === "hidden") publishPendingViewport();
+      if (document.visibilityState === "hidden") {
+        stopLatestScrollFromChart();
+        publishPendingViewport();
+      }
     };
 
     container.addEventListener("pointerdown", startTracking, true);
@@ -958,6 +999,8 @@ export default function TradingChart({
     container.addEventListener("wheel", trackWheel, { capture: true, passive: true });
     document.addEventListener("visibilitychange", captureBeforeHide, true);
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      updateLatestButton();
+      if (latestScrollFrame.current) return;
       checkHistory(range);
       if (!updatingDataRef.current && (pointerId !== undefined || performance.now() < trackRangeUntil)) {
         queueViewportFromChart(true);
@@ -1045,6 +1088,8 @@ export default function TradingChart({
     return () => {
       resizeObserver.disconnect();
       stopPriceZoom();
+      cancelAnimationFrame(latestScrollFrame.current);
+      latestScrollFrame.current = 0;
       cancelAnimationFrame(viewportFrame.current);
       publishPendingViewport();
       container.removeEventListener("pointerdown", startTracking, true);
@@ -1113,6 +1158,14 @@ export default function TradingChart({
     if (priceChart === "pointFigure") return pointFigure(marketCandles, box, precision);
     return priceChart === "kagi" ? kagi(marketCandles, box) : renkoBricks(marketCandles, box, precision);
   }, [priceChart, marketCandles, box, precision]);
+
+  const updateLatestButton = useEffectEvent(() => {
+    const timeScale = chartRef.current?.timeScale();
+    const latest = chartCandles.at(-1)?.time;
+    const range = timeScale?.getVisibleLogicalRange();
+    const index = latest === undefined ? null : timeScale?.timeToIndex(latest);
+    setHasNewerBars(!!range && index != null && index > range.to);
+  });
 
   const showVolume = settings.indicators.includes("volume24h") && !settings.hiddenIndicators?.includes("volume24h");
   const volume24h = useVolume24h(showVolume, symbol, intervalSeconds, candles, chartCandles);
@@ -1193,6 +1246,7 @@ export default function TradingChart({
 
       firstTimeRef.current = firstTime;
       previousPriceChart.current = priceChart;
+      updateLatestButton();
       if (firstTime !== undefined && (previousFirstTime === undefined || previousType.current !== settings.type)) {
         queueViewportFromChart(false);
         previousType.current = settings.type;
@@ -1242,6 +1296,7 @@ export default function TradingChart({
   useEffect(() => {
     const scale = chartRef.current?.timeScale();
     if (!scale || !navigation) return;
+    stopLatestScrollFromChart();
 
     const toChartTime = (time: number) => Math.floor(time / 1000) as UTCTimestamp;
     updatingDataRef.current = true;
@@ -1380,12 +1435,45 @@ export default function TradingChart({
   const draftEntry = order?.reference ?? candles.at(-1)?.close;
 
   function resetView() {
+    stopLatestScroll();
     const chart = chartRef.current;
     const count = seriesRef.current?.data().length;
     if (!chart || !count) return;
     scaleControl.fit();
     const scale = chart.timeScale();
     scale.setVisibleLogicalRange(initialRange(count, scale.width(), priceChart));
+  }
+
+  function scrollToLatest() {
+    const timeScale = chartRef.current?.timeScale();
+    const range = timeScale?.getVisibleLogicalRange();
+    if (!timeScale || !range || latestScrollFrame.current) return;
+
+    const start = timeScale.scrollPosition();
+    const target = timeScale.options().rightOffset;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      scaleControl.fit();
+      timeScale.scrollToPosition(target, false);
+      queueViewport(true);
+      return;
+    }
+
+    const span = Math.max(1, range.to - range.from);
+    const duration = Math.min(850, 350 + 120 * Math.log2(1 + Math.abs(target - start) / span));
+    const startedAt = performance.now();
+
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / duration);
+      const eased = progress * progress * (3 - 2 * progress);
+      timeScale.scrollToPosition(start + (target - start) * eased, false);
+      latestScrollFrame.current = progress < 1 ? requestAnimationFrame(animate) : 0;
+      if (progress === 1) queueViewport(true);
+    };
+
+    cancelAnimationFrame(viewportFrame.current);
+    viewportFrame.current = 0;
+    latestScrollFrame.current = requestAnimationFrame(animate);
+    scaleControl.fit();
   }
 
   function formatPrice(value: number) {
@@ -1533,6 +1621,12 @@ export default function TradingChart({
           scaleTrigger.current?.click();
         }}
         onPointerMove={event => {
+          const button = latestButtonRef.current?.getBoundingClientRect();
+          if (button) {
+            const dx = Math.max(button.left - event.clientX, event.clientX - button.right, 0);
+            const dy = Math.max(button.top - event.clientY, event.clientY - button.bottom, 0);
+            setNearLatestButton(Math.hypot(dx, dy) <= 100);
+          }
           if (!display.plus || event.buttons || !chartContainerRef.current?.contains(event.target as Node)) return;
           const height = chartRef.current?.paneSize().height;
           if (!height) return;
@@ -1540,7 +1634,9 @@ export default function TradingChart({
           plusY.current = y;
           event.currentTarget.style.setProperty("--plus-y", y + "px");
         }}
+        onPointerLeave={() => setNearLatestButton(false)}
         onKeyDown={(event) => {
+          if (event.target === chartContainerRef.current) stopLatestScroll();
           if (event.altKey && !event.shiftKey && !event.ctrlKey && event.target === chartContainerRef.current) {
             const key = event.key.toLowerCase();
             if (key === "r") scaleControl.fit();
@@ -1620,6 +1716,7 @@ export default function TradingChart({
             onPointerCancelCapture={handleAnchorPointer}
             onLostPointerCapture={(event) => {
               gestures.cancelHold();
+              if (closePress.current?.pointerId === event.pointerId) closePress.current = null;
               lineStart.current = null;
               if (brushRef.current.length) {
                 brushRef.current = [];
@@ -1647,6 +1744,20 @@ export default function TradingChart({
             onPointerCancel={handleDrawingDrag}
           />
         </ChartContextMenu>
+        {chartCandles.length > 0 && (
+          <div ref={latestButtonRef} className="chart-jump-latest" data-near={nearLatestButton && hasNewerBars}>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger render={<Button variant="outline" size="icon" type="button" />}
+                  aria-label="Scroll to most recent bar" tabIndex={nearLatestButton && hasNewerBars ? 0 : -1}
+                  onClick={scrollToLatest}>
+                  <ChevronsRight aria-hidden="true" />
+                </TooltipTrigger>
+                <TooltipContent className="pointer-events-none">Scroll to most recent bar</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
+        )}
         <PriceScaleMenu control={scaleControl} trigger={scaleTrigger} countdown={chartDisplay.countdown} onCountdown={onCountdown} />
         {display.plus && <PriceActions left={display.left} onAlert={onPriceAlert} onOrder={onOrderPanel}
           getTarget={() => {

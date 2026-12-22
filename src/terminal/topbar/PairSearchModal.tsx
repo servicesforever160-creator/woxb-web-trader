@@ -85,7 +85,7 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, dis
                         variant={isAdded ? "outline" : "default"}
                         className="w-22 px-2 align-middle"
                         aria-label={`${isAdded ? "Added" : "Add"} ${label}`}
-                        disabled={isAdded || disabled} onClick={() => onAdd(pair)}>
+                        disabled={isAdded || disabled}
                         onClick={() => onAdd(pair)}
                       >
                         <span className="flex items-center gap-1.5">

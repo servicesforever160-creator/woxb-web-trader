@@ -191,6 +191,15 @@
 }
 .chart-body { display: flex; min-height: 0; flex: 1; overflow: hidden; }
 .chart-plot { container-type: inline-size; position: relative; flex: 1; min-width: 0; }
+.chart-jump-latest {
+  position: absolute;
+  right: calc(var(--scale-width, 64px) + 8px);
+  bottom: 32px;
+  z-index: 5;
+  visibility: hidden;
+}
+.chart-plot[data-scale-left=true] .chart-jump-latest { right: 8px; }
+.chart-jump-latest[data-near=true] { visibility: visible; }
 .trading-chart { width: 100%; height: 100%; isolation: isolate; }
 .chart-ohlc {
   z-index: 1;

@@ -348,6 +348,8 @@ export default function TerminalGrid({
                               quotes={quotes}
                               account={estimateAccount}
                               onChangeProtection={livePositions.changeProtection}
+                              onClosePosition={trades.close}
+                              tradeBusy={trades.busy}
                               subscribeToTicks={subscribeToTicks}
                             />
                           ) : (
