@@ -9,7 +9,7 @@ import { AlarmClock, Pencil, Plus, Repeat2, Trash2, X } from "lucide-react";
 import type { MarketQuotes } from "@/src/types/market";
 import NumberStepper from "../order-panel/NumberStepper";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
-import { isAlertPrice, priceText, priceUnits } from "./priceAlerts";
+import { alertPrecision, isAlertPrice, priceText, priceUnits, quoteAlertPrice } from "./priceAlerts";
 import { alertExpirations, type AlertDraft, type PriceAlerts } from "./usePriceAlerts";
 import "./PriceAlerts.css";
 
@@ -38,7 +38,9 @@ function AlertEditor({ alerts, draft, quotes }: Pick<Props, "alerts" | "quotes">
   const { symbol, label, side, price, expiry, recurring, note } = draft;
   const quote = quotes[symbol];
   const live = quote?.[side]?.price;
-  const { pip, precision } = priceUnits(symbol);
+  const { contractSize } = alerts.identifySymbol(symbol, draft.symbolId);
+  const { pip } = priceUnits(symbol);
+  const precision = alertPrecision(symbol, contractSize);
   const valid = isAlertPrice(price ?? "");
   const missing = Boolean(draft.id && !alerts.active.some(item => item.id === draft.id));
   const expirationOptions = draft.id ? ["unchanged", ...alertExpirations] as const : alertExpirations;
@@ -58,7 +60,7 @@ function AlertEditor({ alerts, draft, quotes }: Pick<Props, "alerts" | "quotes">
         </Button>
       </div>
       <div className="alert-prices" title="Bid / Ask">
-        {priceText(symbol, quote?.bid?.price)} / {priceText(symbol, quote?.ask?.price)}
+        {priceText(symbol, quote?.bid?.price, contractSize)} / {priceText(symbol, quote?.ask?.price, contractSize)}
       </div>
       <fieldset disabled={alerts.busy}>
         <Label inline htmlFor="alert-price">Alert price</Label>
@@ -72,7 +74,9 @@ function AlertEditor({ alerts, draft, quotes }: Pick<Props, "alerts" | "quotes">
         <OptionSelect className="alert-select" label="Price type" value={side} options={["bid", "ask"] as const}
           format={(side) => side === "ask" ? "For Ask price" : "For Bid price"} onChange={(next) => {
             const value = quote?.[next]?.price;
-            update({ side: next, price: (!price || Number(price) === live) && value ? value.toFixed(8) : price });
+            const currentQuotePrice = quoteAlertPrice(symbol, live, contractSize);
+            const followsQuote = !price || Number(price) === Number(currentQuotePrice);
+            update({ side: next, price: followsQuote && value ? quoteAlertPrice(symbol, value, contractSize) : price });
           }} />
         <OptionSelect className="alert-select" label="Expiration" value={expiry} options={expirationOptions}
           format={expirationLabel} onChange={(expiry) => update({ expiry })} />
@@ -152,7 +156,7 @@ export default function PriceAlertsPanel({ alerts, symbol, label, quotes, onClos
               </div>
             )}
             {items.map((item) => {
-              const instrument = alerts.identifySymbol(item.symbol);
+              const instrument = alerts.identifySymbol(item.symbol, item.symbol_id);
               const trigger = "triggered_at" in item ? item : null;
               return (
                 <article className="alert-row" key={item.id}>
@@ -177,8 +181,8 @@ export default function PriceAlertsPanel({ alerts, symbol, label, quotes, onClos
                       </>
                     )}
                   </div>
-                  <p>{item.price_side === "bid" ? "Bid" : "Ask"} {priceText(instrument.symbol, Number(item.target_price))}</p>
-                  {trigger && <p>Triggered at {priceText(instrument.symbol, Number(trigger.triggered_price))}</p>}
+                  <p>{item.price_side === "bid" ? "Bid" : "Ask"} {priceText(instrument.symbol, Number(item.target_price), instrument.contractSize)}</p>
+                  {trigger && <p>Triggered at {priceText(instrument.symbol, Number(trigger.triggered_price), instrument.contractSize)}</p>}
                   {item.note && <p className="alert-row-note">{item.note}</p>}
                   {trigger ? <small>{localTime(trigger.triggered_at)}</small> : "expires_at" in item && (
                     <small>{item.expires_at ? "Expires " + localTime(item.expires_at) : "No expiration"}</small>
@@ -218,7 +222,7 @@ export function AlertNotice({ alerts, onHistory }: { alerts: PriceAlerts; onHist
     <aside className="alert-notice" role="alert">
       <AlarmClock size={20} aria-hidden="true" />
       <Button variant="outline" size="sm" type="button" className="alert-details h-auto whitespace-normal py-1" onClick={onHistory}>
-        <strong>{instrument.label} · {item.price_side === "bid" ? "Bid" : "Ask"} {priceText(instrument.symbol, Number(item.price))}</strong>
+        <strong>{instrument.label} · {item.price_side === "bid" ? "Bid" : "Ask"} {priceText(instrument.symbol, Number(item.price), instrument.contractSize)}</strong>
         <span>Price alert triggered{others.length ? " · +" + others.length + " more" : ""}</span>
       </Button>
       <Button variant="outline" size="icon-sm" type="button" aria-label="Dismiss alert" onClick={alerts.dismiss}>

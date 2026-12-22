@@ -9,7 +9,7 @@ import type { PriceAlertSocketPayload, SubscribeToTradeEvents } from "@/src/serv
 import type { MarketQuotes } from "@/src/types/market";
 import { getQuoteSymbol } from "../market-watch/symbols.data";
 import type { MarketSymbol } from "../market-watch/symbols.data";
-import { isAlertPrice } from "./priceAlerts";
+import { isAlertPrice, quoteAlertPrice } from "./priceAlerts";
 
 export const alertExpirations = ["1", "7", "30", "never"] as const;
 
@@ -132,11 +132,15 @@ export function usePriceAlerts(
 
   const currentInstrument = marketSymbols.find((instrument) => instrument.symbol === symbol);
 
-  function identifySymbol(value: string) {
+  function identifySymbol(value: string, symbolId?: string) {
     const quoteSymbol = getQuoteSymbol(value);
+    const instrument = marketSymbols.find((item) => item.symbolId === symbolId)
+      ?? marketSymbols.find((item) => item.accountSymbol === value)
+      ?? marketSymbols.find((item) => item.symbol === quoteSymbol);
     return {
       symbol: quoteSymbol,
-      label: marketSymbols.find((instrument) => instrument.symbol === quoteSymbol)?.displaySymbol ?? quoteSymbol,
+      label: instrument?.displaySymbol ?? quoteSymbol,
+      contractSize: instrument?.contractSize,
     };
   }
 
@@ -149,7 +153,7 @@ export function usePriceAlerts(
       symbol,
       label: currentInstrument.displaySymbol,
       side: "bid",
-      price: price?.toFixed(8),
+      price: quoteAlertPrice(symbol, price, currentInstrument.contractSize),
       expiry: "7",
       note: "",
       recurring: false,
@@ -161,16 +165,19 @@ export function usePriceAlerts(
     if (currentInstrument) begin();
     else setDraft(null);
   } else if (draft && draft.price === undefined && live) {
-    setDraft({ ...draft, price: live.toFixed(8) });
+    const { contractSize } = identifySymbol(draft.symbol, draft.symbolId);
+    setDraft({ ...draft, price: quoteAlertPrice(draft.symbol, live, contractSize) });
   }
 
   function edit(alert: PriceAlert) {
+    const { symbol, label } = identifySymbol(alert.symbol, alert.symbol_id);
     setWriteError("");
     setHistoryOpen(false);
     setDraft({
       id: alert.id,
       symbolId: alert.symbol_id,
-      ...identifySymbol(alert.symbol),
+      symbol,
+      label,
       side: alert.price_side,
       price: alert.target_price,
       expiry: "unchanged",

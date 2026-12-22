@@ -38,6 +38,7 @@ export function useMarketSymbols() {
             symbol.accountSymbol === nextSymbols[index].accountSymbol
             && symbol.symbolId === nextSymbols[index].symbolId
             && symbol.category === nextSymbols[index].category
+            && symbol.contractSize === nextSymbols[index].contractSize
             && symbol.order === nextSymbols[index].order,
           );
           return unchanged ? current : nextSymbols;

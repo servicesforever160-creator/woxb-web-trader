@@ -7,6 +7,7 @@ export type MarketSymbol = {
   baseSymbol: string;
   symbol: string;
   displaySymbol: string;
+  contractSize: string;
   category: string;
   order: number | null;
 };
@@ -32,7 +33,10 @@ export function toMarketSymbols(categories: MarketSymbols): MarketSymbol[] {
       const suffixStart = accountSymbol.indexOf(".");
       const displaySymbol = suffixStart === -1 ? symbol : symbol + accountSymbol.slice(suffixStart);
 
-      return { symbolId: entry.symbol_id, accountSymbol, baseSymbol, symbol, displaySymbol, category, order: entry.order };
+      return {
+        symbolId: entry.symbol_id, accountSymbol, baseSymbol, symbol, displaySymbol,
+        category, contractSize: entry.contract_size, order: entry.order,
+      };
     });
   });
 }

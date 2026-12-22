@@ -106,7 +106,7 @@ export default function TopBar({
       <div className="terminal-header">
         <Link className="terminal-logo" href="/" aria-label="Woxb home">
           <Image src={`/assets/logos-${theme}/woxb-mark.png`} alt="" width={62} height={62} loading="eager" />
-          <span className="terminal-brand">Woxb</span>
+          <span className="terminal-brand">{process.env.NEXT_PUBLIC_APP_NAME}</span>
         </Link>
         <AccountCard
           accountId={accountId}
