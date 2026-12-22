@@ -1,5 +1,5 @@
 import "./AccountCard.css";
-import { Check, ChevronDown, ChevronRight, CircleHelp, ExternalLink, EyeClosed, Wallet } from "lucide-react";
+import { Activity, ChartPie, Check, ChevronDown, ChevronRight, CircleHelp, ExternalLink, EyeClosed, Wallet } from "lucide-react";
 import { Spinner } from "@/src/components/ui/spinner";
 import { FloatingProfit, ProfitTrace, useProfitSamples } from "./AccountPulse";
 import { useEffect, useId, useState } from "react";
@@ -122,23 +122,27 @@ export default function AccountCard({ accountId, details, floating, privacy, onT
       <Popover open={panel === "balance"} onOpenChange={(open) => setPanel(open ? "balance" : null)}>
         <PopoverTrigger
           className="account-card-summary"
+          title="Account details"
           aria-label={`Trading account details, ${identity}${amountsHidden ? ", balance hidden" : ""}`}
         >
-          <Wallet className="account-wallet" size={18} aria-hidden="true" />
           <span className="account-stat woxb-metric-value">
+            <Wallet className="account-wallet" size={18} aria-hidden="true" />
             <small className="woxb-metric-label">Balance</small>
             {amountsHidden ? <HiddenAmount wide /> : <strong title={balance}>{balance}</strong>}
           </span>
           <span className="account-stat woxb-metric-value">
+            <ChartPie className="account-equity" size={18} aria-hidden="true" />
             <small className="woxb-metric-label">Equity</small>
             {amountsHidden ? <HiddenAmount wide /> : <strong title={equity}>{equity}</strong>}
           </span>
           <span className="account-stat woxb-metric-value">
+            <Activity className="account-activity" size={18} aria-hidden="true" />
             <small className="woxb-metric-label">Floating P/L</small>
             {amountsHidden ? <HiddenAmount wide /> : samples.length
               ? <FloatingProfit value={floating} currency={currency} /> : <strong>—</strong>}
           </span>
-          {amountsHidden ? <EyeClosed size={15} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+          {!amountsHidden && samples.length > 1 && <ProfitTrace samples={samples} />}
+          {amountsHidden && <EyeClosed size={15} aria-hidden="true" />}
         </PopoverTrigger>
         <PopoverContent
           align="center"

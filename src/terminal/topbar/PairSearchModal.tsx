@@ -1,8 +1,9 @@
 import { Table, TableRow, TableHead, TableCell } from "@/src/components/ui/table";
-import { InputGroup, InputGroupInput } from "@/src/components/ui/input-group";
-import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
-import { Check, Plus, Search, X } from "lucide-react";
-import { Button } from "@/src/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/src/components/ui/input-group";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/src/components/ui/dialog";
+import { ScrollArea } from "@/src/components/ui/scroll-area";
+import { Check, Plus, Search } from "lucide-react";
+import { Button as ClientButton } from "@/src/components/ui/client-button";
 import { useMemo, useRef, useState } from "react";
 import { InstrumentIcon } from "./InstrumentIcon";
 import type { Instrument } from "./instruments.data";
@@ -29,38 +30,80 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, dis
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="instrument-modal flex flex-col gap-0 p-0 sm:max-w-[680px]"
-        overlayClassName="instrument-modal-backdrop" initialFocus={search} showCloseButton={false}>
-        <div className="instrument-modal-header">
-          <div><p className="instrument-modal-eyebrow">Market watch</p><DialogTitle>Add currency pair</DialogTitle></div>
-          <Button variant="ghost" size="icon" type="button" onClick={onClose} aria-label="Close modal"><X /></Button>
-        </div>
-        <InputGroup className="instrument-search h-auto w-auto">
-          <Search size={16} aria-hidden />
-          <InputGroupInput ref={search} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by pair or currency" aria-label="Search currency pairs" />
+      <DialogContent
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4 overflow-hidden p-0 pt-4 shadow-xl sm:max-w-[680px]"
+        initialFocus={search}
+      >
+        <DialogHeader className="shrink-0 gap-1 px-4 sm:px-5">
+          <p className="woxb-metric-label font-medium tracking-widest uppercase">Market watch</p>
+          <DialogTitle className="woxb-panel-title text-base leading-6 font-semibold">Add currency pair</DialogTitle>
+        </DialogHeader>
+        <InputGroup className="mx-4 h-10 w-auto shrink-0 bg-background sm:mx-5">
+          <InputGroupAddon className="pl-3"><Search aria-hidden /></InputGroupAddon>
+          <InputGroupInput
+            ref={search}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by pair or currency"
+            aria-label="Search currency pairs"
+            className="h-full min-w-0 pr-3 text-[13px] outline-none placeholder:text-muted-foreground"
+          />
         </InputGroup>
-        <div className="instrument-table-wrap">
-          <Table className="instrument-table">
-            <thead><TableRow><TableHead>Pair</TableHead><TableHead>Last price</TableHead><TableHead>24h change</TableHead><TableHead><span className="sr-only">Add pair</span></TableHead></TableRow></thead>
+        <ScrollArea className="instrument-results h-[440px] min-h-0 border-t">
+          <Table className="instrument-table table-fixed tabular-nums">
+            <thead className="sticky top-0 z-10 bg-muted">
+              <TableRow>
+                <TableHead>Pair</TableHead>
+                <TableHead className="w-[21%]">Last price</TableHead>
+                <TableHead className="w-[19%]">24h change</TableHead>
+                <TableHead className="w-32"><span className="sr-only">Add pair</span></TableHead>
+              </TableRow>
+            </thead>
             <tbody>
               {filteredPairs.map((pair) => {
                 const isAdded = addedSymbols.includes(pair.symbol);
-                return <TableRow key={pair.symbol}>
-                  <TableCell><div className="pair-name"><InstrumentIcon symbol={pair.symbol} /><span><strong>{pair.displaySymbol ?? pair.symbol}</strong><small>{pair.name}</small></span></div></TableCell>
-                  <TableCell>{pair.price}</TableCell>
-                  <TableCell className={`pair-change ${pair.trend}`}>{pair.change ? `${pair.trend === "up" ? "+" : "-"}${pair.change}` : "—"}</TableCell>
-                  <TableCell>
-                    <Button variant={isAdded ? "outline" : "default"} size="sm" type="button" className="min-w-20"
-                      disabled={isAdded || disabled} onClick={() => onAdd(pair)}>
-                      {isAdded ? <><Check /> Added</> : <><Plus /> Add</>}
-                    </Button>
-                  </TableCell>
-                </TableRow>;
+                const label = pair.displaySymbol ?? pair.symbol;
+                return (
+                  <TableRow key={pair.symbol}>
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
+                        <InstrumentIcon symbol={pair.symbol} />
+                        <div className="min-w-0">
+                          <div className="woxb-metric-value truncate text-foreground">{label}</div>
+                          <div className="woxb-metric-label truncate" title={pair.name}>{pair.name}</div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>{pair.price}</TableCell>
+                    <TableCell className={pair.change ? `pair-change ${pair.trend}` : "text-muted-foreground"}>
+                      {pair.change ? `${pair.trend === "up" ? "+" : "-"}${pair.change}` : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <ClientButton
+                        type="button"
+                        variant={isAdded ? "outline" : "default"}
+                        className="w-22 px-2 align-middle"
+                        aria-label={`${isAdded ? "Added" : "Add"} ${label}`}
+                        disabled={isAdded || disabled} onClick={() => onAdd(pair)}>
+                        onClick={() => onAdd(pair)}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          {isAdded ? <><Check /> Added</> : <><Plus /> Add</>}
+                        </span>
+                      </ClientButton>
+                    </TableCell>
+                  </TableRow>
+                );
               })}
             </tbody>
           </Table>
-          {!filteredPairs.length && <p className="instrument-empty-state">No currency pair matches “{query}”.</p>}
-        </div>
+          {!filteredPairs.length && (
+            <p role="status" className="px-5 py-8 text-center text-sm wrap-anywhere text-muted-foreground">
+              No currency pair matches “{query}”.
+            </p>
+          )}
+        </ScrollArea>
       </DialogContent>
     </Dialog>
   );

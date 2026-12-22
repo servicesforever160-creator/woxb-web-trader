@@ -10,7 +10,7 @@ import { Separator } from "@/src/components/ui/separator";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowRight, Blend, Gem, Globe, Grip, LayoutDashboard, Moon, Plus, Sun, UsersRound, X } from "lucide-react";
+import { ArrowDownToLine, Blend, Gem, Globe, Grip, LayoutDashboard, Moon, Plus, Sun, UsersRound, X } from "lucide-react";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { PairSearchModal } from "./PairSearchModal";
 import { InstrumentIcon } from "./InstrumentIcon";
@@ -107,6 +107,7 @@ export default function TopBar({
         <Link className="terminal-logo" href="/" aria-label="Woxb home">
           <Image src={`/assets/logos-${theme}/woxb-mark.png`} alt="" width={62} height={62} loading="eager" />
           <span className="terminal-brand">{process.env.NEXT_PUBLIC_APP_NAME}</span>
+          <span className="terminal-product">Web Trader</span>
         </Link>
         <AccountCard
           accountId={accountId}
@@ -119,13 +120,12 @@ export default function TopBar({
         <div className="topbar-actions" role="group" aria-label="Header utilities">
           <Popover open={depositOpen} onOpenChange={setDepositOpen}>
             <PopoverTrigger
-              render={<ClientButton type="button" className="px-3 max-[711px]:size-[var(--header-control)] max-[711px]:min-h-0 max-[711px]:p-0" />}
+              render={<ClientButton type="button" className="topbar-deposit" />}
               aria-label="Deposit"
               title="Deposit"
             >
-              <ArrowDownToLine className="min-[711px]:hidden" aria-hidden="true" />
-              <span className="max-[711px]:hidden">Deposit</span>
-              <ArrowRight className="ml-1.5 size-3.5 max-[711px]:hidden" aria-hidden="true" />
+              <ArrowDownToLine aria-hidden="true" />
+              <span className="deposit-label">Deposit</span>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-64 p-4">
               <PopoverTitle>Deposit</PopoverTitle>
