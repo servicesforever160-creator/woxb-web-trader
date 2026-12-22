@@ -38,8 +38,8 @@
 .terminal[data-density] {
   --gap: 8px;
   --panel-radius: 14px;
-  --header-height: 58px;
-  --pairs-height: 44px;
+  --header-height: 68px;
+  --pairs-height: 58px;
   --rail-width: 54px;
   --footer-height: 40px;
   background: var(--background);
@@ -55,8 +55,8 @@
 .terminal[data-density=compact] {
   --gap: 4px;
   --panel-radius: 9px;
-  --header-height: 48px;
-  --pairs-height: 38px;
+  --header-height: 54px;
+  --pairs-height: 46px;
   --footer-height: 34px;
 }
 .terminal[data-density] .topbar { background: var(--card); border: 0; }
@@ -124,7 +124,7 @@
   .terminal[data-dock=left] .market-chart-wrapper { grid-column: 3; margin-right: var(--gap); }
 }
 @media (max-width: 940px) {
-  .terminal[data-density] { --gap: 5px; --rail-width: 45px; --header-height: 48px; --pairs-height: 44px; }
+  .terminal[data-density] { --gap: 5px; --rail-width: 45px; --header-height: 54px; --pairs-height: 50px; }
   .terminal .market-chart-wrapper { margin-right: var(--gap); }
   .terminal[data-density] .order-panel { bottom: var(--footer-height); box-shadow: -6px 6px 22px #101d3026; }
   .bottom-bar-panel .connection span { display: none; }

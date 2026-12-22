@@ -28,6 +28,12 @@
   font: 500 13px var(--woxb-font);
   user-select: none;
 }
+.line-editor[data-marker=true] {
+  --editor-width: min(214px, 100% - 12px);
+  left: clamp(6px, var(--editor-x, 33% - 107px), 100% - var(--editor-width) - 6px);
+  top: clamp(4px, var(--editor-y, 35px), 100% - 44px);
+  color: var(--terminal-text);
+}
 .line-editor[data-annotation=true] { width: auto; max-width: 100%; }
 .line-editor[data-annotation=true] .annotation-link { padding-inline: 6px; text-decoration: underline; white-space: nowrap; }
 .line-editor[data-text=true] {

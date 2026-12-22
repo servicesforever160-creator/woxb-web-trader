@@ -25,6 +25,8 @@ import PriceActions from "./PriceActions";
 import { usePriceScale } from "./usePriceScale";
 import { useScaleLines } from "./useScaleLines";
 import ChartToolbar from "./ChartToolbar";
+import type { ChartMarker } from "../constants/chartMarkers";
+import { MarkerPreview } from "./ChartMarkerMenu";
 import ChartHeader from "./ChartHeader";
 import { renkoBricks } from "../utils/renko";
 import {
@@ -49,6 +51,7 @@ import type { ChartNavigation } from "../utils/chartNavigation";
 import { squareCorner } from "../utils/fibGannDrawings";
 import { usesPatternBadges } from "../utils/patternDrawings";
 import { createDrawingLayer, moveDrawingAnchor, projectDrawingPoint } from "../utils/chartDrawings";
+import { hitMarker, resizeMarker } from "../utils/markerDrawing";
 import { attachCandleCountdown } from "../utils/countdownAxis";
 import { createChartSeries } from "../utils/chartSeries";
 import { ghostInputs } from "../utils/ghostFeed";
@@ -179,6 +182,7 @@ export default function TradingChart({
   const brushRef = useRef<DrawingPoint[]>([]);
   const lineStart = useRef<{ x: number; y: number; point: DrawingPoint } | null>(null);
   const [tool, setTool] = useState<DrawingTool | "Cross">("Cross");
+  const [marker, setMarker] = useState<ChartMarker>();
   const [pointer, setPointer] = useChartPreference("woxb.chart.cursor", "Cross");
   const [values, setValues] = useChartPreference("woxb.chart.cursorValues", "on");
   const [erasing, setErasing] = useState(false);
@@ -230,7 +234,7 @@ export default function TradingChart({
     if (bars && bars.barsBefore < 25) onLoadOlder();
   });
 
-  const addDrawing = (drawingTool: DrawingTool, points: DrawingPoint[], extra: Pick<ChartDrawing, "text" | "closed"> = {}) => {
+  const addDrawing = (drawingTool: DrawingTool, points: DrawingPoint[], extra: Pick<ChartDrawing, "text" | "closed" | "marker"> = {}) => {
     const id = nextDrawingId.current++;
     const source = renderDrawingsRef.current?.candles;
     const pattern = drawingTool === "Bars Pattern" ? source?.range(points[0], points[1]) : undefined;
@@ -254,7 +258,7 @@ export default function TradingChart({
       setMeasurement(drawing);
     } else {
       setDrawings((current) => [...current, drawing]);
-      if (isEditorTool(drawingTool) && !keepDrawing) setSelectedId(id);
+      if ((isEditorTool(drawingTool) || drawing.marker) && !keepDrawing) setSelectedId(id);
     }
     setDraft([]);
     setPreviewPoint(null);
@@ -391,11 +395,10 @@ export default function TradingChart({
   };
 
   const handleChartClick = useEffectEvent((x: number, y: number) => {
-    if (tool !== "Icon") return;
+    if (tool !== "Icon" || !marker) return;
     const point = getPoint(x, y, magnet);
     if (!point) return;
-    const text = window.prompt("Choose an icon or emoji", "\u2605");
-    if (text?.trim()) addDrawing(tool, [point], { text: text.trim() });
+    addDrawing(tool, [point], { text: marker.text, marker: marker.kind });
   });
 
   function handleTradeLinePointer(event: PointerEvent<HTMLDivElement>, x: number, y: number) {
@@ -517,7 +520,14 @@ export default function TradingChart({
       const dy = y - drag.y;
       let next = original;
       if (event.type !== "pointercancel" && Math.hypot(dx, dy) > 2) {
-        if (drag.tableOrigin) {
+        if (original.marker && index >= 0) {
+          const center = projectDrawingPoint(chart, series, original.points[0]);
+          if (center) {
+            const resized = resizeMarker(original, center, index, dx, dy);
+            const point = getPoint(resized.x, resized.y, false);
+            if (point) next = { ...original, points: [point], style: { ...original.style, markerSize: resized.size } };
+          }
+        } else if (drag.tableOrigin) {
           // At a pane edge the visible table can be offset from its stored anchor.
           const { width, height } = chart.paneSize();
           const left = Math.max(0, Math.min(width - 1, drag.tableOrigin.x + dx));
@@ -589,16 +599,23 @@ export default function TradingChart({
     for (let drawingIndex = drawings.length - 1; drawingIndex >= 0; drawingIndex--) {
       const drawing = drawings[drawingIndex];
 
-      const editable = isEditorTool(drawing.tool);
-      const index = editable
-        ? renderDrawingsRef.current?.hitTest(drawing.id, x, y)
-        : drawing.points.findIndex((point) => {
-            const anchor = projectDrawingPoint(chart, series, point);
-            return anchor && Math.hypot(x - anchor.x, y - anchor.y) <= 8;
-          });
+      const editable = isEditorTool(drawing.tool) || !!drawing.marker;
+      let index: number | null | undefined;
+      if (drawing.marker) {
+        const center = projectDrawingPoint(chart, series, drawing.points[0]);
+        index = center && hitMarker(drawing, center, x, y, selectedId === drawing.id);
+      } else if (editable) {
+        index = renderDrawingsRef.current?.hitTest(drawing.id, x, y);
+      } else {
+        index = drawing.points.findIndex(point => {
+          const anchor = projectDrawingPoint(chart, series, point);
+          return anchor && Math.hypot(x - anchor.x, y - anchor.y) <= 8;
+        });
+      }
       if (index == null || (index < 0 && !editable)) continue;
 
       element.style.cursor = drawing.locked ? "pointer" : index < 0 ? "move"
+        : drawing.marker ? index % 2 === 0 ? "nwse-resize" : "nesw-resize"
         : drawing.position && index > 0 ? index === 3 ? "ew-resize" : "ns-resize" : "grab";
       if (activeAnchor?.id !== drawing.id || activeAnchor.index !== index) {
         setActiveAnchor({ id: drawing.id, index });
@@ -1376,6 +1393,10 @@ export default function TradingChart({
         }}
         locked={locked}
         onAction={selectTool}
+        onMarker={next => {
+          setMarker(next);
+          selectTool("Icon");
+        }}
         onProjectionOpen={setProjectionOpen}
       />}
 
@@ -1582,6 +1603,7 @@ export default function TradingChart({
         )}
         {editorDrawing && (
           <LineToolEditor
+            key={editorDrawing.marker ? "marker" : "drawing"}
             drawing={editorDrawing}
             patternText={patternText}
             dark={theme === "dark"}
@@ -1621,7 +1643,8 @@ export default function TradingChart({
           </div>
         ) : tool !== "Cross" && (
           <p className="pointer-events-none absolute right-16 top-2 rounded bg-[var(--terminal-card)] p-1 text-xs text-[var(--terminal-text)]">
-            {isFreehand(tool) || tool === "Measure"
+            {tool === "Icon" && marker ? <><MarkerPreview {...marker} /> · Click to place (Esc to cancel)</>
+              : isFreehand(tool) || tool === "Measure"
               ? isFreehand(tool) ? "Drag to draw" : "Drag to measure"
               : isPositionTool(tool)
                 ? "Click to place the entry. Drag the anchors to adjust."
@@ -1645,16 +1668,16 @@ export default function TradingChart({
                 <Button variant="unstyled" type="button" onClick={() => scripts.remove(id)}>Remove</Button>
               </div>
             ))}
-            {drawings.map(({ id, tool, text, locked: itemLocked }) => (
+            {drawings.map(({ id, tool, text, marker, locked: itemLocked }) => (
               <div key={id} className="flex items-center justify-between gap-2 py-1">
                 <Button variant="unstyled" type="button" className="truncate text-left enabled:hover:underline"
-                  disabled={locked || !isEditorTool(tool)}
+                  disabled={locked || (!marker && !isEditorTool(tool))}
                   onClick={() => {
                     selectTool("Cross");
                     setHidden(false);
                     setSelectedId(id);
                     setShowObjects(false);
-                  }}>{text ?? tool}</Button>
+                  }}>{marker && text ? <MarkerPreview kind={marker} text={text} /> : text ?? tool}</Button>
                 <Button variant="unstyled"
                   type="button"
                   className="disabled:opacity-40"

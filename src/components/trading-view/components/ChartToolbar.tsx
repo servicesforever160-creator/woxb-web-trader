@@ -5,6 +5,8 @@ import { ChevronIcon } from "./ToolBarIcons";
 import { TOOL_GROUPS } from "../constants/chartToolbar";
 import LineToolMenu, { isToolMenu } from "./LineToolMenu";
 import CursorMenu, { type CursorSettings } from "./CursorMenu";
+import ChartMarkerMenu from "./ChartMarkerMenu";
+import type { ChartMarker } from "../constants/chartMarkers";
 import type { DrawingTool, ToolbarAction } from "../types/chartDrawings";
 
 type ChartToolbarProps = {
@@ -13,10 +15,11 @@ type ChartToolbarProps = {
   active: Partial<Record<ToolbarAction, boolean>>;
   locked: boolean;
   onAction: (action: ToolbarAction) => void;
+  onMarker: (marker: ChartMarker) => void;
   onProjectionOpen: (open: boolean) => void;
 };
 
-export default function ChartToolbar({ cursor, active, selectedDrawing, locked, onAction, onProjectionOpen }: ChartToolbarProps) {
+export default function ChartToolbar({ cursor, active, selectedDrawing, locked, onAction, onMarker, onProjectionOpen }: ChartToolbarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
@@ -62,6 +65,8 @@ export default function ChartToolbar({ cursor, active, selectedDrawing, locked, 
           <div key={gi} className="chart-tool-group flex flex-col items-center">
             {group.items.map(({ icon, label }) => label === "Cross" ? (
               <CursorMenu key={label} active={!!active.Cross} settings={cursor} />
+            ) : label === "Icon" ? (
+              <ChartMarkerMenu key={label} icon={icon} active={!!active.Icon} onSelect={onMarker} />
             ) : isToolMenu(label) ? (
               <LineToolMenu key={label} initial={label} selectedDrawing={selectedDrawing}
                 onOpenChange={label === "Long Position" ? onProjectionOpen : undefined}

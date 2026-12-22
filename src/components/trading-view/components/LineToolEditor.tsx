@@ -14,6 +14,7 @@ import { usesPatternBadges } from "../utils/patternDrawings";
 import { defaultDrawingColor, DRAWING_POINTS, isAnnotationTool, isShapeTool, isPatternTool, isCycleTool, isWaveTool, isFibGannTool, isEditorTool, isPositionTool } from "../constants/chartDrawings";
 import type { ChartDrawing, LineStyle } from "../types/chartDrawings";
 import { GHOST } from "../utils/ghostFeed";
+import { markerSize, MAX_MARKER_SIZE, MIN_MARKER_SIZE } from "../utils/markerDrawing";
 import PositionControls, { type DrawingPatch } from "./PositionControls";
 
 type Props = {
@@ -37,9 +38,7 @@ function SettingsIcon() {
   );
 }
 
-const templateKey = "woxb.chart.drawingStyle";
-
-function readTemplate(): LineStyle | null {
+function readTemplate(templateKey: string): LineStyle | null {
   try {
     const saved = JSON.parse(localStorage.getItem(templateKey) ?? "null");
     return saved && typeof saved === "object" ? saved : null;
@@ -51,7 +50,8 @@ function readTemplate(): LineStyle | null {
 export default function LineToolEditor({ drawing, patternText, dark, onToggleAnchor, onEditAnnotation, onChange, onRemove, onClose, onDuplicate }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
-  const [template, setTemplate] = useState(readTemplate);
+  const templateKey = drawing.marker ? "woxb.chart.markerStyle" : "woxb.chart.drawingStyle";
+  const [template, setTemplate] = useState(() => readTemplate(templateKey));
   const [saved, setSaved] = useState("");
   const { tool, style = {}, locked } = drawing;
   const compact = drawing.id < 0;
@@ -61,7 +61,7 @@ export default function LineToolEditor({ drawing, patternText, dark, onToggleAnc
   const ink = chartTextStyle(drawing, dark);
   const tableColors = tableStyle(drawing, dark);
   const url = drawing.url && annotationLink(tool, drawing.url);
-  if (!isEditorTool(tool)) return null;
+  if (!isEditorTool(tool) && !drawing.marker) return null;
   const fib = isFibGannTool(tool);
   const pattern = isPatternTool(tool);
   const wave = isWaveTool(tool);
@@ -81,7 +81,7 @@ export default function LineToolEditor({ drawing, patternText, dark, onToggleAnc
   const textColor = style.textColor ?? (position || (pattern && usesPatternBadges(tool)) ? "#ffffff" : pattern && !style.color ? patternText : color);
 
   return (
-    <div ref={bar} className="line-editor" data-compact={compact} data-position={position} data-annotation={annotation} data-text={text} data-table={!!table} role="group"
+    <div ref={bar} className="line-editor" data-marker={!!drawing.marker} data-compact={compact} data-position={position} data-annotation={annotation} data-text={text} data-table={!!table} role="group"
       aria-label={compact ? "Drawing template controls" : tool + " settings"}
       onKeyDown={event => {
         if (event.key === "Escape" && !event.currentTarget.contains(event.target as Node)) event.stopPropagation();
@@ -114,7 +114,8 @@ export default function LineToolEditor({ drawing, patternText, dark, onToggleAnc
         </PopoverTrigger>
         <PopoverContent className="line-editor-popover">
           <Button variant="unstyled" type="button" onClick={() => {
-            const current = text ? { ...style, ...ink, ...(table ? tableColors : {}) } : style;
+            const current = drawing.marker ? { markerSize: markerSize(drawing) }
+              : text ? { ...style, ...ink, ...(table ? tableColors : {}) } : style;
             setTemplate(current);
             try {
               localStorage.setItem(templateKey, JSON.stringify(current));
@@ -130,7 +131,20 @@ export default function LineToolEditor({ drawing, patternText, dark, onToggleAnc
           {saved && <small role="status">{saved}</small>}
         </PopoverContent>
       </Popover>
-      {text ? <>
+      {drawing.marker ? (
+        <Popover key={drawing.id}>
+          <PopoverTrigger aria-label="Marker settings" title="Marker settings" disabled={locked}>
+            <SettingsIcon />
+          </PopoverTrigger>
+          <PopoverContent className="line-editor-popover">
+            <Label inline>Size {markerSize(drawing)}px
+              <Slider label="Marker size" value={markerSize(drawing)} min={MIN_MARKER_SIZE} max={MAX_MARKER_SIZE}
+                step={1} onChange={markerSize => update({ markerSize })} />
+            </Label>
+            <Button variant="unstyled" type="button" onClick={() => update({ markerSize: undefined })}>Reset size</Button>
+          </PopoverContent>
+        </Popover>
+      ) : text ? <>
         {table && <>
           <Button variant="unstyled" type="button" aria-label="Add column" title="Add column"
             disabled={locked || table[0].length >= 6}

@@ -1,6 +1,7 @@
 import type { Time } from "lightweight-charts";
 import type { DRAWING_POINTS } from "../constants/chartDrawings";
 import type { ChartCandle } from "./chart";
+import type { MarkerTab } from "../constants/chartMarkers";
 
 export type DrawingTool = keyof typeof DRAWING_POINTS;
 
@@ -15,6 +16,7 @@ export type ChartDrawing = {
   tool: DrawingTool;
   points: DrawingPoint[];
   text?: string;
+  marker?: MarkerTab;
   editingText?: boolean;
   screenAnchor?: { x: number; y: number };
   cells?: string[][];
@@ -50,6 +52,7 @@ export type PositionInputs = {
 };
 
 export type LineStyle = {
+  markerSize?: number;
   targetColor?: string;
   stopColor?: string;
   targetOpacity?: number;

@@ -5,6 +5,8 @@ import type {
   ISeriesApi,
 } from "lightweight-charts";
 import { drawAnnotation, localImage } from "./annotations";
+import { drawMarker, hitMarker } from "./markerDrawing";
+import { loadMarkerArtwork } from "./markerArtwork";
 import { timeCoordinate } from "./priceTimeline";
 import { fibPrices } from "./fibGannDrawings";
 import { defaultDrawingColor, DRAWING_BLUE, isAnnotationTool, isFreehand, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
@@ -22,6 +24,7 @@ function drawingColor(drawing: ChartDrawing) {
 
 function drawingPrices(drawing: ChartDrawing) {
   const { points, tool } = drawing;
+  if (drawing.marker) return [];
   if (drawing.tool === "Table" || drawing.screenAnchor || drawing.style?.showCoordinates === false) return [];
   if (tool === "Ghost Feed" || tool === "Vertical Line" || tool === "Regression Trend" || tool === "Date Range"
     || tool === "Fixed Range Volume Profile" || tool === "Anchored VWAP" || tool === "Bars Pattern") return [];
@@ -110,6 +113,7 @@ export function createDrawingLayer(
   const candles = createCandleIndex();
   const layouts = new Map<number, LineLayout>();
   const images = new Map<string, HTMLImageElement>();
+  const markerImages = new Map<string, HTMLImageElement | undefined>();
   const textWidths = new Map<number, number>();
   const regression = createRegressionCache(chart, series);
   const axisHighlight = (axis: "x" | "y"): IPrimitivePaneView => ({
@@ -190,6 +194,11 @@ export function createDrawingLayer(
             context.strokeStyle = drawingColor(drawing);
             context.fillStyle = drawingColor(drawing);
             const projected = points.filter((point) => point !== null);
+            if (drawing.marker && drawing.text && projected[0]) {
+              drawMarker(context, drawing, projected[0], fontFamily, backgroundColor,
+                drawing.marker === "Icons" ? undefined : markerImages.get(drawing.text));
+              continue;
+            }
             if (drawing.text) textWidths.set(drawing.id, context.measureText(drawing.text).width);
             drawDrawing(context, drawing, projected);
 
@@ -230,9 +239,28 @@ export function createDrawingLayer(
       images.set(src, image);
       image.src = src;
     }
+    const markers = new Set<string>();
     const labels = new Map<number, { color: string; precision?: number }>();
     for (const drawing of drawings) {
+      if (drawing.marker && drawing.marker !== "Icons" && drawing.text) markers.add(drawing.text);
       for (const label of drawingPrices(drawing)) labels.set(label.price, label);
+    }
+    for (const text of markerImages.keys()) if (!markers.has(text)) markerImages.delete(text);
+    for (const text of markers) {
+      if (markerImages.has(text)) continue;
+      const image = new Image();
+      markerImages.set(text, image);
+      image.onload = () => requestUpdate?.();
+      image.onerror = () => requestUpdate?.();
+      loadMarkerArtwork().then(artwork => {
+        if (markerImages.get(text) !== image) return;
+        const url = artwork.get(text);
+        if (url) image.src = url;
+        else {
+          markerImages.set(text, undefined);
+          requestUpdate?.();
+        }
+      });
     }
     axisViews = [...labels].map(([price, { color, precision }]) => ({
       coordinate: () => series.priceToCoordinate(price) ?? -1,
@@ -284,6 +312,7 @@ export function createDrawingLayer(
         const points = drawing.points.map(point => projectDrawingPoint(chart, series, point));
         const [start, end] = points;
         if (!start || isEditorTool(drawing.tool)) return false;
+        if (drawing.marker) return hitMarker(drawing, start, x, y, !!drawing.selected) !== null;
         if (drawing.text) return x >= start.x - 4 && x <= start.x + (textWidths.get(drawing.id) ?? 0) + 4
           && y >= start.y - 15 && y <= start.y + 5;
         if (!end) return Math.hypot(x - start.x, y - start.y) <= 8;

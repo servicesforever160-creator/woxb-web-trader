@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { addToast } from "@/src/components/ui/toast";
 import { validAnnotation } from "./utils/annotations";
+import { markerTabs } from "./constants/chartMarkers";
 import { DRAWING_POINTS, isAnnotationTool, isPositionTool } from "./constants/chartDrawings";
 import type { ChartDrawing } from "./types/chartDrawings";
 
@@ -28,6 +29,8 @@ function validDrawing(drawing: ChartDrawing) {
   if (!drawing || !Number.isSafeInteger(drawing.id) || drawing.id < 0 || drawing.id >= Number.MAX_SAFE_INTEGER
     || !Object.hasOwn(DRAWING_POINTS, drawing.tool) || drawing.tool === "Measure") return false;
   if (isAnnotationTool(drawing.tool) && !validAnnotation(drawing)) return false;
+  if (drawing.marker !== undefined && (drawing.tool !== "Icon" || typeof drawing.text !== "string"
+    || !markerTabs.includes(drawing.marker))) return false;
   const position = isPositionTool(drawing.tool);
   const count = position ? 3 : DRAWING_POINTS[drawing.tool];
   if (!Array.isArray(drawing.points) || drawing.points.length < count
