@@ -1,7 +1,6 @@
-import { useEffect, useEffectEvent, useMemo, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
-import { useChartPreference } from "../useChartStorage";
-import { lockedRange, priceBarRatio, readScaleOptions, scaleDefaults, type ScaleOptions } from "../utils/priceScale";
+import { lockedRange, priceBarRatio, restorePriceRange, scaleDefaults, type ScaleOptions } from "../utils/priceScale";
 
 type Series = ISeriesApi<"Candlestick">;
 
@@ -13,11 +12,9 @@ function dimensions(chart: IChartApi, series: Series) {
 }
 
 export function usePriceScale(chartRef: RefObject<IChartApi | null>, seriesRef: RefObject<Series | null>,
-  container: RefObject<HTMLDivElement | null>, scope: string, theme: string) {
-  const [raw, store] = useChartPreference("woxb.priceScale:" + scope, "{}");
-  const options = useMemo(() => readScaleOptions(raw), [raw]);
+  container: RefObject<HTMLDivElement | null>, theme: string, options: ScaleOptions, ratio: number | null,
+  onOptionsChange: (options: ScaleOptions) => void, onRatioChange: (ratio: number | null) => void, onViewportChange: () => void) {
   const { left, mode, invert, align, top, bottom, seconds } = options;
-  const [ratio, setRatio] = useState<number | null>(null);
   const [auto, setAuto] = useState(true);
   const [currentRatio, setCurrentRatio] = useState<number | null>(null);
 
@@ -35,25 +32,31 @@ export function usePriceScale(chartRef: RefObject<IChartApi | null>, seriesRef: 
   const refreshAfterLayout = useEffectEvent(refresh);
 
   function fit(enabled = true) {
-    setRatio(null);
+    onRatioChange(null);
     setAuto(enabled);
     seriesRef.current?.priceScale().setAutoScale(enabled);
+    onViewportChange();
   }
 
   function lock(value: number | null) {
     if (value !== null && (mode !== 0 || !Number.isFinite(value) || value <= 0)) return;
-    if (value !== null) fit(false);
-    setRatio(value);
+    if (value !== null) {
+      setAuto(false);
+      seriesRef.current?.priceScale().setAutoScale(false);
+    }
+    onRatioChange(value);
+    onViewportChange();
   }
 
   function change(patch: Partial<ScaleOptions>) {
     if (patch.mode !== undefined && patch.mode !== mode) fit();
-    store(JSON.stringify({ ...options, ...patch }));
+    onOptionsChange({ ...options, ...patch });
+    onViewportChange();
   }
 
   function reset() {
     fit();
-    store(JSON.stringify(scaleDefaults));
+    onOptionsChange(scaleDefaults);
   }
 
   useEffect(() => {
@@ -64,7 +67,8 @@ export function usePriceScale(chartRef: RefObject<IChartApi | null>, seriesRef: 
     const side = left ? "left" : "right";
     const oldScale = series.priceScale();
     const wasAuto = oldScale.options().autoScale;
-    const manual = !wasAuto && oldScale.options().mode === mode && mode === 0
+    const moving = series.options().priceScaleId !== side;
+    const manual = moving && !wasAuto && oldScale.options().mode === mode
       ? oldScale.getVisibleRange() : null;
     chart.applyOptions({
       leftPriceScale: { visible: left },
@@ -80,9 +84,10 @@ export function usePriceScale(chartRef: RefObject<IChartApi | null>, seriesRef: 
       }
     }
     const scale = series.priceScale();
-    scale.applyOptions({ mode, invertScale: invert, alignLabels: align, scaleMargins: { top: top / 100, bottom: bottom / 100 } });
-    if (manual) scale.setVisibleRange(manual);
-    else if (wasAuto) scale.setAutoScale(ratio === null);
+    if (scale.options().mode !== mode) scale.applyOptions({ mode });
+    scale.applyOptions({ invertScale: invert, alignLabels: align, scaleMargins: { top: top / 100, bottom: bottom / 100 } });
+    if (manual) restorePriceRange(scale, manual);
+    else if (moving) scale.setAutoScale(wasAuto);
     const time = chart.timeScale();
     const isCurrent = () => chartRef.current === chart;
     let frame = 0;

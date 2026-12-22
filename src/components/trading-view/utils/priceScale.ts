@@ -1,3 +1,4 @@
+import { PriceScaleMode, type IPriceScaleApi } from "lightweight-charts";
 import type { ChartCandle } from "../types/chart";
 
 export const modes = ["Regular", "Logarithmic", "Percent", "Indexed to 100"] as const;
@@ -5,7 +6,7 @@ export const scaleDefaults = {
   mode: 0, left: false, invert: false, priceOnly: false, plus: true, align: true,
   lastLabel: true, symbolName: false, bidAskLabels: false, indicatorLabels: true,
   extremesLabels: false, averageLabel: false, previousLabel: false,
-  lastLine: true, bidAskLines: false, indicatorLines: false, extremesLines: false,
+  lastLine: true, bidLine: false, askLine: false, indicatorLines: false, extremesLines: false,
   averageLine: false, previousLine: false,
   top: 20, bottom: 10, weekdays: false, twelveHour: false, seconds: false,
 };
@@ -22,6 +23,10 @@ export function readScaleOptions(raw: string): ScaleOptions {
       }
     }
     if (Number.isInteger(saved?.mode) && modes[saved.mode]) options.mode = saved.mode;
+    if (typeof saved?.bidAskLines === "boolean") {
+      if (typeof saved.bidLine !== "boolean") options.bidLine = saved.bidAskLines;
+      if (typeof saved.askLine !== "boolean") options.askLine = saved.bidAskLines;
+    }
     for (const key of ["top", "bottom"] as const) {
       if (Number.isInteger(saved?.[key]) && saved[key] >= 0 && saved[key] <= 45) options[key] = saved[key];
     }
@@ -61,4 +66,28 @@ export function lockedRange(center: number, ratio: number, height: number, spaci
   const radius = ratio * height / (2 * spacing);
   if (!Number.isFinite(center) || !Number.isFinite(radius) || radius <= 0) return;
   return { from: center - radius, to: center + radius };
+}
+
+export function restorePriceRange(scale: IPriceScaleApi, range: { from: number; to: number }) {
+  if (scale.options().mode !== PriceScaleMode.Logarithmic) {
+    scale.setVisibleRange(range);
+    return;
+  }
+
+  // Lightweight Charts 5.2 returns prices in log mode but accepts internal log values.
+  // Read back a known value to recover the scale's integer log offset before it paints.
+  scale.getVisibleRange();
+  const probe = 24;
+  scale.setVisibleRange({ from: 0, to: probe });
+  const price = scale.getVisibleRange()?.to;
+  if (!price || !Number.isFinite(price) || price <= 0) {
+    scale.setAutoScale(true);
+    return;
+  }
+
+  const offset = Math.round(probe - Math.log10(price));
+  const shiftedZero = 10 ** -offset;
+  const toLog = (value: number) => Math.abs(value) < 1e-15
+    ? 0 : Math.sign(value) * (Math.log10(Math.abs(value) + shiftedZero) + offset);
+  scale.setVisibleRange({ from: toLog(range.from), to: toLog(range.to) });
 }

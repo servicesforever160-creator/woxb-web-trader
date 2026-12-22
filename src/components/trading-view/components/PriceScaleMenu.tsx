@@ -19,7 +19,7 @@ const labels: Choice[] = [
   ["previousLabel", "Previous day close"], ["countdown", "Countdown to bar close"], ["align", "Avoid label overlap"],
 ];
 const lines: Choice[] = [
-  ["lastLine", "Price line"], ["indicatorLines", "Indicator last value"], ["bidAskLines", "Bid and ask"],
+  ["lastLine", "Price line"], ["indicatorLines", "Indicator last value"], ["bidLine", "Bid"], ["askLine", "Ask"],
   ["extremesLines", "High and low"], ["averageLine", "Average close"], ["previousLine", "Previous day close"],
 ];
 const general: Choice[] = [["priceOnly", "Scale price chart only"], ["invert", "Invert scale"], ["plus", "Plus button"]];

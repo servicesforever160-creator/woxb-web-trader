@@ -4,37 +4,43 @@ import { useEffect, useState } from "react";
 import { Button } from "@/src/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
 import { CHART_RANGES, getChartRange } from "../utils/chartNavigation";
-import type { ChartNavigation } from "../utils/chartNavigation";
+import type { ChartNavigation, ChartRange } from "../utils/chartNavigation";
+import type { SelectedChartRange } from "@/src/services/api/chart-settings/chart-settings.types";
 import GoToRange from "./GoToRange";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 import { chartDate, zoneLabel } from "@/src/terminal/settings/preferences";
 
-export default function ChartFooter({ latest, loading, message, onNavigate, onCancel }: {
+export default function ChartFooter({ latest, loading, message, onNavigate, onCancel, selectedRange }: {
   latest?: number;
   loading: boolean;
   message: string;
-  onNavigate: (navigation: ChartNavigation) => void;
+  onNavigate: (navigation: ChartNavigation, preset?: ChartRange) => void;
   onCancel: () => void;
+  selectedRange: SelectedChartRange;
 }) {
   const [open, setOpen] = useState(false);
 
   return (
     <footer className="chart-footer">
       <nav className="chart-range-buttons" aria-label="Chart time ranges">
-        {CHART_RANGES.map((range) => (
-          <Button
-            key={range}
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={latest === undefined || loading}
-            onClick={() => {
-              if (latest !== undefined) onNavigate(getChartRange(range, latest));
-            }}
-          >
-            {range}
-          </Button>
-        ))}
+        {CHART_RANGES.map((range) => {
+          const selected = selectedRange?.type === "preset" && selectedRange.preset === range;
+          return (
+            <Button
+              key={range}
+              type="button"
+              variant={selected ? "secondary" : "ghost"}
+              size="xs"
+              aria-pressed={selected}
+              disabled={latest === undefined || loading}
+              onClick={() => {
+                if (latest !== undefined) onNavigate(getChartRange(range, latest), range);
+              }}
+            >
+              {range}
+            </Button>
+          );
+        })}
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger
             aria-label="Go to date or range"
@@ -48,6 +54,7 @@ export default function ChartFooter({ latest, loading, message, onNavigate, onCa
             {open && latest !== undefined && (
               <GoToRange
                 latest={latest}
+                selectedRange={selectedRange}
                 onSubmit={(navigation) => {
                   setOpen(false);
                   onNavigate(navigation);
