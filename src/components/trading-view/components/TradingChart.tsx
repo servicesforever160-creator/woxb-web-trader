@@ -1264,7 +1264,10 @@ export default function TradingChart({
 
   const askSource = priceSource === "ask";
   const showMarketBid = !!priceChart && !askSource;
-  useScaleLines(chartRef, seriesRef, display, chartCandles,
+  const showAverage = settings.indicators.includes("visibleAverage") && !settings.hiddenIndicators?.includes("visibleAverage");
+  useScaleLines(chartRef, seriesRef, showAverage
+    ? { ...display, averageLine: true, averageLabel: display.indicatorLabels || display.averageLabel }
+    : display, chartCandles,
     showMarketBid ? quotes[symbol]?.bid?.price ?? marketCandles.at(-1)?.close
       : display.bidAskLabels || display.bidLine ? quotes[symbol]?.bid?.price : undefined,
     display.bidAskLabels || display.askLine || askSource ? quotes[symbol]?.ask?.price : undefined,

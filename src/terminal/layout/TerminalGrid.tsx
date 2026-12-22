@@ -116,6 +116,8 @@ export default function TerminalGrid({
   const livePositions = useLivePositions(accountId, subscribeToTrades);
   const topbarInstruments = useTopbarInstruments(market.symbols, quotes, accountId);
   const { activeSymbol } = topbarInstruments;
+  const instrument = market.symbols.find(({ symbol }) => symbol === activeSymbol);
+
   const activeInstrument = market.symbols.find(({ symbol }) => symbol === activeSymbol);
   const displaySymbol = activeInstrument?.displaySymbol ?? activeSymbol;
   const alerts = usePriceAlerts(accountId, quotes, activeSymbol, market.symbols, subscribeToTrades);
@@ -212,203 +214,204 @@ export default function TerminalGrid({
     balance: privacy.hideBalance === false && displayedBalance
       ? Number(displayedBalance.split(" ")[0].replaceAll(",", "")) : undefined,
   };
-  const order = useOrderDraft(activeSymbol, quotes, estimateAccount, trades.acceptedKey);
+  const order = useOrderDraft(activeSymbol, quotes,
+    { ...estimateAccount, contractSize: Number(activeInstrument?.contractSize) }, trades.acceptedKey);
 
   return (
     <SettingsContext.Provider value={settings}>
-    <div ref={terminal} className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={marketVisible && !workspace.focus && !expanded}
-      data-tabs={workspace.tabs} data-status={workspace.status}
-      data-palette={preference} data-focus={workspace.focus} data-density={workspace.density} data-dock={workspace.dock}
-      data-editor-open={!workspace.focus && marketVisible && (activeTab === "scripts" || activeTab === "settings")}>
-      <div className="topbar">
-        <TopBar
-          accountId={accountId}
-          accountDetails={details}
-          previews={previews}
-          quotes={quotes}
-          marketLoading={market.loading}
-          floating={accountUpdate?.floating_pnl}
-          privacy={privacy}
-          onDownloadLog={livePositions.ready && !livePositions.error
-            ? () => downloadTradingLog(livePositions.positions, livePositions.closed)
-            : undefined}
-          onShowTab={showTab}
-          {...topbarInstruments}
-          theme={theme}
-          themePreference={preference}
-          onThemeChange={selectTheme}
-        />
-      </div>
-      <div className="settings-bar">
-        <SettingsBar
-          activeTab={!workspace.focus && marketVisible ? activeTab : null}
-          onTabChange={tab => !workspace.focus && tab === activeTab && marketVisible ? hideMarket() : showTab(tab)}
-        />
-      </div>
-      <AlertNotice alerts={alerts} onHistory={() => {
-        showTab("alarm");
-        alerts.setHistoryOpen(true);
-        alerts.dismiss();
-      }} />
-      <ChartAlertsContext.Provider value={{
-        alerts,
-        showDraft: activeTab === "alarm" && marketVisible && !alerts.historyOpen,
-        openPanel: () => showTab("alarm"),
-        createAt: price => {
+      <div ref={terminal} className={`terminal ${theme}`} data-order-hidden={orderHidden} data-market-open={marketVisible && !workspace.focus && !expanded}
+        data-tabs={workspace.tabs} data-status={workspace.status}
+        data-palette={preference} data-focus={workspace.focus} data-density={workspace.density} data-dock={workspace.dock}
+        data-editor-open={!workspace.focus && marketVisible && (activeTab === "scripts" || activeTab === "settings")}>
+        <div className="topbar">
+          <TopBar
+            accountId={accountId}
+            accountDetails={details}
+            previews={previews}
+            quotes={quotes}
+            marketLoading={market.loading}
+            floating={accountUpdate?.floating_pnl}
+            privacy={privacy}
+            onDownloadLog={livePositions.ready && !livePositions.error
+              ? () => downloadTradingLog(livePositions.positions, livePositions.closed)
+              : undefined}
+            onShowTab={showTab}
+            {...topbarInstruments}
+            theme={theme}
+            themePreference={preference}
+            onThemeChange={selectTheme}
+          />
+        </div>
+        <div className="settings-bar">
+          <SettingsBar
+            activeTab={!workspace.focus && marketVisible ? activeTab : null}
+            onTabChange={tab => !workspace.focus && tab === activeTab && marketVisible ? hideMarket() : showTab(tab)}
+          />
+        </div>
+        <AlertNotice alerts={alerts} onHistory={() => {
           showTab("alarm");
-          alerts.begin(Number(price.toFixed(priceUnits(activeSymbol).precision)));
-        },
-      }}>
-      <ScriptWorkspace accountId={accountId} symbolId={activeInstrument?.symbolId} symbol={activeSymbol} showPanel={() => showTab("scripts")}>
-      <div className="market-chart-wrapper">
-        <Group orientation="horizontal" className="market-chart-panels" disabled={isMobile}>
-          <Panel
-            panelRef={marketPanel}
-            groupResizeBehavior="preserve-pixel-size"
-            defaultSize={defaultSidebarWidth}
-            minSize={defaultSidebarWidth}
-            maxSize="760px"
-            onResize={({ inPixels }) => {
-              if (workspace.focus || isMobile) return;
-              panelSizes.current.sidebarWidth = Math.round(inPixels);
-              setMarketCollapsed(inPixels === 0);
-              terminal.current?.style.setProperty("--market-width", inPixels + "px");
-            }}
-            collapsible
-            collapsedSize={0}
-          >
-            <Card size="panel" className="market-watch">
-              {activeTab === "market-watch" ? (
-                <MarketWatch
-                  closed={livePositions.closed}
-                  currency={currency}
-                  positions={livePositions.positions}
-                  previews={previews}
-                  category={category}
-                  setCategory={setCategory}
-                  onCollapse={hideMarket}
-                  market={market}
-                  quotes={quotes}
-                  activeSymbol={activeSymbol}
-                  onSelect={(symbol) => {
-                    void topbarInstruments.setActiveSymbol(symbol).then((selected) => {
-                      if (selected) setMobileMarket(false);
-                    });
+          alerts.setHistoryOpen(true);
+          alerts.dismiss();
+        }} />
+        <ChartAlertsContext.Provider value={{
+          alerts,
+          showDraft: activeTab === "alarm" && marketVisible && !alerts.historyOpen,
+          openPanel: () => showTab("alarm"),
+          createAt: price => {
+            showTab("alarm");
+            alerts.begin(Number(price.toFixed(priceUnits(activeSymbol).precision)));
+          },
+        }}>
+          <ScriptWorkspace accountId={accountId} symbolId={activeInstrument?.symbolId} symbol={activeSymbol} showPanel={() => showTab("scripts")}>
+            <div className="market-chart-wrapper">
+              <Group orientation="horizontal" className="market-chart-panels" disabled={isMobile}>
+                <Panel
+                  panelRef={marketPanel}
+                  groupResizeBehavior="preserve-pixel-size"
+                  defaultSize={defaultSidebarWidth}
+                  minSize={defaultSidebarWidth}
+                  maxSize="760px"
+                  onResize={({ inPixels }) => {
+                    if (workspace.focus || isMobile) return;
+                    panelSizes.current.sidebarWidth = Math.round(inPixels);
+                    setMarketCollapsed(inPixels === 0);
+                    terminal.current?.style.setProperty("--market-width", inPixels + "px");
                   }}
-                />
-              ) : activeTab === "calendar" ? (
-                marketVisible && <EconomicCalendar theme={theme} onClose={hideMarket} />
-              ) : activeTab === "alarm" ? (
-                marketVisible && <PriceAlertsPanel alerts={alerts} symbol={activeSymbol} label={displaySymbol}
-                  quotes={quotes} onClose={hideMarket} onSymbol={topbarInstruments.setActiveSymbol} />
-              ) : activeTab === "scripts" ? (
-                marketVisible && <ScriptPanel onClose={hideMarket} />
-              ) : (
-                marketVisible && <SettingsPanel onClose={hideMarket}>
-                    <TerminalShortcuts
-                      onFavorites={() => { setCategory("Favorites"); showTab("market-watch"); }}
-                      onToggleOrder={() => { setMobileMarket(false); setOrderHidden(!orderHidden); }}
-                      onTogglePortfolio={togglePortfolio}
-                      orderHidden={orderHidden}
-                      onToggleTheme={toggleTheme}
-                    />
-                </SettingsPanel>
-              )}
-            </Card>
-          </Panel>
-
-          <Separator className="vertical-resize-line" />
-
-          <Panel minSize="12%">
-            <div className="chart-wrapper">
-              <Group orientation="vertical" className="chart-panels">
-                <Panel defaultSize={100 - defaultPositions + "%"} minSize="40%">
-                  <Card size="panel" className="chart-panel-content">
-                    {activeSymbol ? (
-                      <ChartArea
-                        symbolId={activeInstrument?.symbolId}
-                        workspace={workspaceControls}
-                        onAddInstrument={() => topbarInstruments.setIsInstrumentModalOpen(true)}
-                        onChartHistory={onChartHistory}
-                        key={activeSymbol}
-                        accountId={accountId}
-                        symbol={activeSymbol}
-                        displaySymbol={displaySymbol}
-                        order={accountId && order.side && !trades.activeSubmission
-                          && (order.orderType === "market" || order.entry !== undefined) ? order : undefined}
-                        orderHidden={orderHidden}
-                        expanded={expanded}
-                        setExpanded={value => setChartView(value ? "expanded" : "normal")}
-                        onShowOrder={showOrderPanel}
-                        theme={theme}
+                  collapsible
+                  collapsedSize={0}
+                >
+                  <Card size="panel" className="market-watch">
+                    {activeTab === "market-watch" ? (
+                      <MarketWatch
+                        closed={livePositions.closed}
+                        currency={currency}
                         positions={livePositions.positions}
+                        previews={previews}
+                        category={category}
+                        setCategory={setCategory}
+                        onCollapse={hideMarket}
+                        market={market}
                         quotes={quotes}
-                        account={estimateAccount}
-                        onChangeProtection={livePositions.changeProtection}
-                        subscribeToTicks={subscribeToTicks}
+                        activeSymbol={activeSymbol}
+                        onSelect={(symbol) => {
+                          void topbarInstruments.setActiveSymbol(symbol).then((selected) => {
+                            if (selected) setMobileMarket(false);
+                          });
+                        }}
                       />
+                    ) : activeTab === "calendar" ? (
+                      marketVisible && <EconomicCalendar theme={theme} onClose={hideMarket} />
+                    ) : activeTab === "alarm" ? (
+                      marketVisible && <PriceAlertsPanel alerts={alerts} symbol={activeSymbol} label={displaySymbol}
+                        quotes={quotes} onClose={hideMarket} onSymbol={topbarInstruments.setActiveSymbol} />
+                    ) : activeTab === "scripts" ? (
+                      marketVisible && <ScriptPanel onClose={hideMarket} />
                     ) : (
-                      <div className="terminal-tab-placeholder">{market.loading ? <span><Spinner aria-hidden className="mr-2 inline" />Loading instruments…</span> : "Select an instrument to view its chart."}</div>
+                      marketVisible && <SettingsPanel onClose={hideMarket}>
+                        <TerminalShortcuts
+                          onFavorites={() => { setCategory("Favorites"); showTab("market-watch"); }}
+                          onToggleOrder={() => { setMobileMarket(false); setOrderHidden(!orderHidden); }}
+                          onTogglePortfolio={togglePortfolio}
+                          orderHidden={orderHidden}
+                          onToggleTheme={toggleTheme}
+                        />
+                      </SettingsPanel>
                     )}
                   </Card>
                 </Panel>
 
-                <Separator className="resize-line" />
+                <Separator className="vertical-resize-line" />
 
-                <Panel panelRef={portfolioPanel} defaultSize={defaultPositions + "%"} minSize="90px" collapsible
-                  onResize={size => {
-                    if (workspace.focus) return;
-                    panelSizes.current.positions = size.asPercentage;
-                  }}
-                >
-                  <Card size="panel" className="positions-panel-content">
-                    <PositionsPanel
-                      key={accountId}
-                      accountId={accountId}
-                      hideBalance={privacy.hideBalance !== false}
-                      floating={accountUpdate?.floating_pnl}
-                      live={livePositions}
-                      quotes={quotes}
-                      submissions={trades.submissions}
-                      pendingTrades={trades.pendingTrades}
-                      currency={currency}
-                      busy={trades.busy}
-                      onClose={trades.close}
-                    />
-                  </Card>
+                <Panel minSize="12%">
+                  <div className="chart-wrapper">
+                    <Group orientation="vertical" className="chart-panels">
+                      <Panel defaultSize={100 - defaultPositions + "%"} minSize="40%">
+                        <Card size="panel" className="chart-panel-content">
+                          {activeSymbol ? (
+                            <ChartArea
+                              symbolId={activeInstrument?.symbolId}
+                              workspace={workspaceControls}
+                              onAddInstrument={() => topbarInstruments.setIsInstrumentModalOpen(true)}
+                              onChartHistory={onChartHistory}
+                              key={activeSymbol}
+                              accountId={accountId}
+                              symbol={activeSymbol}
+                              displaySymbol={displaySymbol}
+                              order={accountId && order.side && !trades.activeSubmission
+                                && (order.orderType === "market" || order.entry !== undefined) ? order : undefined}
+                              orderHidden={orderHidden}
+                              expanded={expanded}
+                              setExpanded={value => setChartView(value ? "expanded" : "normal")}
+                              onShowOrder={showOrderPanel}
+                              theme={theme}
+                              positions={livePositions.positions}
+                              quotes={quotes}
+                              account={estimateAccount}
+                              onChangeProtection={livePositions.changeProtection}
+                              subscribeToTicks={subscribeToTicks}
+                            />
+                          ) : (
+                            <div className="terminal-tab-placeholder">{market.loading ? <span><Spinner aria-hidden className="mr-2 inline" />Loading instruments…</span> : "Select an instrument to view its chart."}</div>
+                          )}
+                        </Card>
+                      </Panel>
+
+                      <Separator className="resize-line" />
+
+                      <Panel panelRef={portfolioPanel} defaultSize={defaultPositions + "%"} minSize="90px" collapsible
+                        onResize={size => {
+                          if (workspace.focus) return;
+                          panelSizes.current.positions = size.asPercentage;
+                        }}
+                      >
+                        <Card size="panel" className="positions-panel-content">
+                          <PositionsPanel
+                            key={accountId}
+                            accountId={accountId}
+                            hideBalance={privacy.hideBalance !== false}
+                            floating={accountUpdate?.floating_pnl}
+                            live={livePositions}
+                            quotes={quotes}
+                            submissions={trades.submissions}
+                            pendingTrades={trades.pendingTrades}
+                            currency={currency}
+                            busy={trades.busy}
+                            onClose={trades.close}
+                          />
+                        </Card>
+                      </Panel>
+                    </Group>
+                  </div>
                 </Panel>
               </Group>
             </div>
-          </Panel>
-        </Group>
-      </div>
-      </ScriptWorkspace>
-      </ChartAlertsContext.Provider>
-      <Card size="panel" className="order-panel" data-floating={floatingOrder} hidden={expanded && !floatingOrder}>
-        <OrderPanel
-          key={accountId}
-          accountId={accountId}
-          symbol={activeSymbol}
-          displaySymbol={displaySymbol}
-          quote={quotes[activeSymbol]}
-          order={order}
-          leverage={details.find(({ label }) => label === "Leverage")?.value}
-          hideBalance={privacy.hideBalance !== false}
-          busy={trades.busy}
-          supportsPendingOrders={accountMode === "DEMO"}
-          onHide={() => floatingOrder ? setChartView("expanded") : setOrderHidden(true)}
-          onOpen={trades.open}
-          activeSubmission={trades.activeSubmission}
-          pendingCount={trades.pendingCount}
-          openFeedback={trades.openFeedback}
-          onRetryOpen={trades.retryOpen}
-        />
-      </Card>
+          </ScriptWorkspace>
+        </ChartAlertsContext.Provider>
+        <Card size="panel" className="order-panel" data-floating={floatingOrder} hidden={expanded && !floatingOrder}>
+          <OrderPanel
+            key={accountId}
+            accountId={accountId}
+            symbol={activeSymbol}
+            displaySymbol={displaySymbol}
+            quote={quotes[activeSymbol]}
+            order={order}
+            leverage={details.find(({ label }) => label === "Leverage")?.value}
+            hideBalance={privacy.hideBalance !== false}
+            busy={trades.busy}
+            supportsPendingOrders={accountMode === "DEMO" || accountMode === "REAL"}
+            onHide={() => floatingOrder ? setChartView("expanded") : setOrderHidden(true)}
+            onOpen={trades.open}
+            activeSubmission={trades.activeSubmission}
+            pendingCount={trades.pendingCount}
+            openFeedback={trades.openFeedback}
+            onRetryOpen={trades.retryOpen}
+          />
+        </Card>
 
-      <div className="bottom-bar">
-        <BottomBar details={details} hidden={privacy.hideBalance !== false} isConnected={isTradeSocketConnected} />
+        <div className="bottom-bar">
+          <BottomBar details={details} hidden={privacy.hideBalance !== false} isConnected={isTradeSocketConnected} />
+        </div>
       </div>
-    </div>
     </SettingsContext.Provider>
   );
 }

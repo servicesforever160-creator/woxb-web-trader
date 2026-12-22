@@ -1,17 +1,18 @@
 import { useRef, useState } from "react";
-import { Activity, Braces, ChartCandlestick, ChartNoAxesCombined, Check, Layers, Plus, Search, Star, ChartColumn, X } from "lucide-react";
+import { Activity, ArrowLeft, Braces, ChartCandlestick, ChartNoAxesCombined, ChartSpline, ExternalLink, Layers, Plus, Search, Star, ChartColumn, X } from "lucide-react";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { starter } from "@/src/terminal/scripts/compileIndicator";
 import { Button } from "@/src/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
 import { Input } from "@/src/components/ui/input";
-import { INDICATORS, type IndicatorId } from "../constants/indicators";
-import { patternStudies, signalStudies } from "../constants/signalStudies";
-import { profileStudies } from "../constants/profileStudies";
+import type { IndicatorId } from "../constants/indicators";
+import { catalog, normalize, tabs, type Tab } from "../constants/indicatorCatalog";
+import { tradingViewChart, type TradingViewChartProps } from "../utils/tradingViewChart";
 import type { ChartSettings } from "../types/chart";
 import "./IndicatorPicker.css";
 
 type IndicatorPickerProps = {
+  chart: TradingViewChartProps;
   onOpenScript: (id?: string) => void;
   settings: ChartSettings;
   onChange: (settings: ChartSettings) => void;
@@ -22,26 +23,9 @@ const personal = [
 ] as const;
 const builtIn = [
   ["Technicals", ChartNoAxesCombined], ["Price overlays", ChartCandlestick], ["Oscillators", Activity], ["Volume", ChartColumn],
+  ["Woxb extras", Plus],
 ] as const;
-const tabs = ["Indicators", "Strategies", "Profiles", "Patterns"] as const;
 type Page = (typeof personal | typeof builtIn)[number][0];
-type Tab = typeof tabs[number];
-
-function category(id: IndicatorId): Tab {
-  if (Object.hasOwn(patternStudies, id)) return "Patterns";
-  if (Object.hasOwn(signalStudies, id)) return "Strategies";
-  if (Object.hasOwn(profileStudies, id)) return "Profiles";
-  return "Indicators";
-}
-
-const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
-const catalog = (Object.keys(INDICATORS) as IndicatorId[]).map(id => {
-  const { label, placement } = INDICATORS[id];
-  const tab = category(id);
-  const keywords = normalize([label, id, tab, placement, id === "fvg" ? "LuxAlgo fair value gaps" : ""].join(" "));
-  const volume = /volume|money flow|chaikin|accumulation|vwap|klinger|force index|ease of movement/i.test(label);
-  return { id, label, tab, placement, keywords, volume };
-}).sort((a, b) => a.label.localeCompare(b.label, "en"));
 
 const hints: Partial<Record<Tab, string>> = {
   Strategies: "Green and red dots mark upward and downward signals. No orders are placed.",
@@ -49,8 +33,28 @@ const hints: Partial<Record<Tab, string>> = {
   Patterns: "Dots mark matching candles. Green is bullish, red is bearish and orange is neutral.",
 };
 
-export default function IndicatorPicker({ settings, onChange, onOpenScript }: IndicatorPickerProps) {
+function TradingViewPanel({ chart, back }: { chart: TradingViewChartProps; back: () => void }) {
+  const { market, widget, href } = tradingViewChart(chart);
+  return <>
+    <div className="tv-panel-header">
+      <Button variant="ghost" size="sm" onClick={back}><ArrowLeft />Woxb</Button>
+      <DialogTitle>TradingView chart</DialogTitle>
+      <a href={href} target="_blank" rel="noopener noreferrer">Open on TradingView <ExternalLink size={14} /></a>
+    </div>
+    <p>{market
+      ? "Use Indicators here or open the full library on TradingView. Chart prices may differ from Woxb."
+      : "Open TradingView to choose a symbol and add indicators."}</p>
+    {market && <iframe title={`TradingView chart for ${market}`} src={widget} referrerPolicy="no-referrer"
+      sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" allowFullScreen />}
+    <a className="tv-attribution" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
+      Track all markets on TradingView
+    </a>
+  </>;
+}
+
+export default function IndicatorPicker({ settings, onChange, onOpenScript, chart }: IndicatorPickerProps) {
   const [open, setOpen] = useState(false);
+  const [official, setOfficial] = useState(false);
   const [page, setPage] = useState<Page>("Technicals");
   const [tab, setTab] = useState<Tab>("Indicators");
   const [search, setSearch] = useState("");
@@ -61,13 +65,14 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
   const terms = normalize(search).split(" ").filter(Boolean);
   const searching = terms.length > 0;
   const matches = (keywords: string) => terms.every(term => keywords.includes(term));
-  const filtered = catalog.filter(({ id, tab: group, placement, keywords, volume }) => {
+  const filtered = catalog.filter(({ id, tab: group, placement, keywords, volume, extra }) => {
     if (searching) return matches(keywords);
     switch (page) {
       case "Favorites": return scripts.favorites.includes(id);
       case "My scripts": return false;
       case "On chart": return settings.indicators.includes(id);
-      case "Technicals": return group === tab;
+      case "Technicals": return group === tab && !extra;
+      case "Woxb extras": return extra;
       case "Price overlays": return group === "Indicators" && placement === "price";
       case "Oscillators": return group === "Indicators" && placement === "pane" && !volume;
       case "Volume": return volume;
@@ -110,13 +115,9 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
     ));
   }
 
-  return (
-    <Dialog open={open} onOpenChange={next => { setOpen(next); if (!next) setSearch(""); }}>
-      <DialogTrigger title={label} aria-label={label} render={<Button variant="ghost" size="sm" className="chart-control-trigger" />}>
-        <span className="chart-fx" aria-hidden="true">ƒ<sub>x</sub></span>
-        <span className="chart-indicator-label">{label}</span>
-      </DialogTrigger>
-      <DialogContent className="indicator-picker" initialFocus={input} overlayClassName="indicator-backdrop">
+  function library() {
+    return (
+      <>
         <DialogTitle>Indicators, metrics, and strategies</DialogTitle>
         <div className="indicator-search">
           <Search aria-hidden />
@@ -130,6 +131,10 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
             {navigation(personal)}
             <h3>Built-in</h3>
             {navigation(builtIn)}
+            <h3>Official chart</h3>
+            <Button variant="unstyled" type="button" onClick={() => setOfficial(true)}>
+              <ChartSpline />TradingView chart
+            </Button>
           </nav>
           <div className="indicator-results">
             {page === "Technicals" && !searching ? (
@@ -155,18 +160,18 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
                 {page === "On chart" && !searching && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name}`}
                   onClick={() => scripts.remove(file.id)}><X /></Button>}
               </li>)}
-              {filtered.map(({ id, label, tab: group }) => {
+              {filtered.map(({ id, label, original, tab: group }) => {
                 const active = settings.indicators.includes(id);
                 const favorite = scripts.favorites.includes(id);
-                return <li key={id}>
-                  <Button variant="unstyled" className="indicator-name" aria-pressed={active} aria-label={label}
-                    title={(active ? "Remove " : "Add ") + label} onClick={() => toggle(id)}>
-                    {label}
-                    {active ? <Check aria-label="Applied" /> : (searching || page !== "Technicals") && <small>{group}</small>}
-                  </Button>
+                return <li key={id} className="indicator-study" data-active={active}>
                   <Button variant="unstyled" className="indicator-star" aria-pressed={favorite}
                     aria-label={`Favorite ${label}`} onClick={() => scripts.toggleFavorite(id)}>
                     <Star fill={favorite ? "currentColor" : "none"} />
+                  </Button>
+                  <Button variant="unstyled" className="indicator-name" aria-pressed={active} aria-label={label}
+                    title={(active ? "Remove " : "Add ") + original} onClick={() => toggle(id)}>
+                    {label}
+                    {(searching || page !== "Technicals") && <small>{group}</small>}
                   </Button>
                 </li>;
               })}
@@ -178,6 +183,18 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript }: In
             </ul>
           </div>
         </div>
+      </>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={next => { setOpen(next); if (!next) { setSearch(""); setOfficial(false); } }}>
+      <DialogTrigger title={label} aria-label={label} render={<Button variant="ghost" size="sm" className="chart-control-trigger" />}>
+        <span className="chart-fx" aria-hidden="true">ƒ<sub>x</sub></span>
+        <span className="chart-indicator-label">{label}</span>
+      </DialogTrigger>
+      <DialogContent className={official ? "tv-panel" : "indicator-picker"} initialFocus={input} overlayClassName="indicator-backdrop">
+        {official ? <TradingViewPanel chart={chart} back={() => setOfficial(false)} /> : library()}
       </DialogContent>
     </Dialog>
   );

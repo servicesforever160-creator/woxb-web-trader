@@ -23,15 +23,15 @@ type Drag = {
   start: number;
   offset: number;
   moved: boolean;
-  original: ProtectionField;
-  level: TradeProtectionLevel;
-};
+} & ({ level: "entry"; original: string } | { level: TradeProtectionLevel; original: ProtectionField });
 
-// Only edits the market order draft. Live positions have a separate chart layer.
+// Only edits the draft. Live positions have a separate chart layer.
 export default function OrderPreview({ ref, chart, series, order, entry, dragLines }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const { side, precision, volume, pipSize } = order;
+  const pending = order.orderType === "pending";
+  const entryLabel = [side, order.pendingLabel].filter(Boolean).join(" ");
   const { prefs } = usePreferences();
 
   function sync() {
@@ -65,13 +65,14 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
     const crowded = rows.length === 2 && Math.abs(rows[0].top - rows[1].top) < 26;
     const axis = [origin];
     for (const { line, top, active } of rows) {
-      line.dataset.near = String(crowded || Math.abs(top - origin) < 26);
+      line.dataset.near = String(!(pending && active) && (crowded || Math.abs(top - origin) < 26));
       if (!active) continue;
       // Keep the axis tags readable even if the order levels nearly coincide.
       const sign = top < origin ? -1 : 1;
-      const candidates = [0, sign, -sign, 2 * sign, -2 * sign, 3 * sign, -3 * sign];
-      const label = candidates.map(n => clamp(top + n * 19))
-        .find(y => axis.every(other => Math.abs(other - y) >= 18)) ?? top;
+      const spacing = pending ? (window.matchMedia("(pointer: coarse)").matches ? 27 : 20) : 19;
+      const candidates = axis.flatMap(y => [clamp(y + sign * spacing), clamp(y - sign * spacing)]);
+      const label = [top, ...candidates.sort((a, b) => Math.abs(a - top) - Math.abs(b - top))]
+        .find(y => axis.every(other => Math.abs(other - y) >= spacing - 0.01)) ?? top;
       axis.push(label);
       line.style.setProperty("--label-offset", label - top + "px");
     }
@@ -80,6 +81,11 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
   // The chart also calls this after rescaling, panning or resizing without a React render.
   useImperativeHandle(ref, () => sync);
   useLayoutEffect(sync);
+
+  function setOpenPrice(price: number) {
+    const value = price.toFixed(precision);
+    if (Number.isFinite(price) && Number(value) > 0) order.setEntryPrice(value);
+  }
 
   function place(level: TradeProtectionLevel, y?: number) {
     const candles = series.current;
@@ -105,18 +111,45 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
     if (!current || current.id !== event.pointerId || !root.current) return;
     current.moved ||= Math.abs(event.clientY - current.start) >= 2;
     if (current.moved) {
-      place(current.level, event.clientY - root.current.getBoundingClientRect().top - current.offset);
+      const y = event.clientY - root.current.getBoundingClientRect().top - current.offset;
+      if (current.level === "entry") {
+        const price = series.current?.coordinateToPrice(Math.max(0, Math.min(root.current.clientHeight, y)));
+        if (price != null) setOpenPrice(price);
+      } else place(current.level, y);
     }
   }
 
   function abort() {
     const current = drag.current;
     drag.current = null;
-    if (current) order.setLevel(current.level, current.original);
+    if (current?.level === "entry") order.setEntryPrice(current.original);
+    else if (current) order.setLevel(current.level, current.original);
+  }
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>, level: TradeProtectionLevel | "entry") {
+    if (!event.isPrimary || event.button !== 0 || !root.current || drag.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const bounds = event.currentTarget.closest(".preview-level, .preview-entry")?.getBoundingClientRect();
+    if (!bounds) return;
+    const pointer = { id: event.pointerId, start: event.clientY,
+      offset: event.clientY - bounds.top, moved: false };
+    drag.current = level === "entry"
+      ? { ...pointer, level, original: order.entryPrice }
+      : { ...pointer, level, original: order[level] };
+  }
+
+  function endDrag(event: PointerEvent<HTMLButtonElement>) {
+    const current = drag.current;
+    if (!current || event.pointerId !== current.id) return;
+    move(event);
+    if (!current.moved && current.level !== "entry" && order.priceAt(current.level, entry) === undefined) {
+      place(current.level);
+    }
+    drag.current = null;
   }
 
   return (
-    <div ref={root} className="order-preview" data-side={side} data-align={prefs.alignment} data-drag-lines={dragLines} role="group"
+    <div ref={root} className="order-preview" data-pending={pending} data-side={side} data-align={prefs.alignment} data-drag-lines={dragLines} role="group"
       aria-label={order.orderType === "pending" ? "Pending order preview" : "Market order preview"}
       onKeyDown={event => {
         if (event.key !== "Escape") return;
@@ -125,9 +158,26 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
         else order.cancel();
       }}>
       <div className="preview-entry">
+        {pending && <span className="preview-axis">{entry.toLocaleString("en-US", {
+          minimumFractionDigits: precision, maximumFractionDigits: 8,
+        })}</span>}
         <div className="preview-volume" title={side + " " + volume + " lots · " + entry.toFixed(precision)}>
           {order.entry === undefined && <span title="Indicative chart price">≈</span>}
-          <strong>{side === "Buy" ? "+" : "−"}{volume || "—"}</strong>
+          {pending ? (
+            <Button variant="unstyled" type="button" className="preview-handle" aria-label="Move open price"
+              title={`${entryLabel} · ${entry} · Drag to change open price`}
+              onPointerDown={event => startDrag(event, "entry")} onPointerMove={move}
+              onPointerUp={endDrag} onPointerCancel={abort} onLostPointerCapture={abort}
+              onKeyDown={event => {
+                if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                event.preventDefault();
+                event.stopPropagation();
+                setOpenPrice(entry + (event.key === "ArrowUp" ? pipSize : -pipSize));
+              }}>
+              <span className="preview-lots">{volume || "—"}</span>
+              <span className="preview-amount">{entryLabel}</span>
+            </Button>
+          ) : <strong>{side === "Buy" ? "+" : "−"}{volume || "—"}</strong>}
           <Button variant="unstyled" type="button" aria-label="Cancel order draft" title="Cancel order draft" onClick={order.cancel}>×</Button>
         </div>
       </div>
@@ -145,21 +195,9 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
             <div className="preview-control">
               <Button variant="unstyled" type="button" className="preview-handle" aria-label={active ? "Move " + name : "Set " + name}
                 title={active ? `${name} · ${priceText} · ${volume} lots · ${label} ${estimate?.hint ?? ""} Drag to move.` : "Click or drag to set " + name}
-                onPointerDown={event => {
-                  if (!event.isPrimary || event.button !== 0 || !root.current || drag.current) return;
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  const top = event.currentTarget.getBoundingClientRect();
-                  drag.current = { id: event.pointerId, level, start: event.clientY,
-                    offset: event.clientY - top.top - top.height / 2, moved: false, original: order[level] };
-                }}
+                onPointerDown={event => startDrag(event, level)}
                 onPointerMove={move}
-                onPointerUp={event => {
-                  const current = drag.current;
-                  if (!current || event.pointerId !== current.id) return;
-                  move(event);
-                  if (!current.moved && !active) place(level);
-                  drag.current = null;
-                }}
+                onPointerUp={endDrag}
                 onPointerCancel={abort}
                 onLostPointerCapture={abort}
                 onClick={event => { if (event.detail === 0 && !active) place(level); }}

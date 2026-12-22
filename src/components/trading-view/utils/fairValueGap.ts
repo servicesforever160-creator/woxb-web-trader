@@ -32,10 +32,13 @@ export function createGapLayer(chart: IChartApi, primary: ISeriesApi<"Candlestic
   let zones: FairValueGap[] = [];
   let refresh: (() => void) | undefined;
   const scale = chart.timeScale();
+  const background = chart.options().layout.background;
   const view: IPrimitivePaneView = {
-    zOrder: () => "bottom",
+    // The normal background pass runs after the grid and before candle bodies and wicks.
+    zOrder: () => "normal",
     renderer: () => ({
-      draw(target) {
+      draw() {},
+      drawBackground(target) {
         const range = scale.getVisibleLogicalRange();
         if (!range) return;
         target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio, verticalPixelRatio }) => {
@@ -49,10 +52,15 @@ export function createGapLayer(chart: IChartApi, primary: ISeriesApi<"Candlestic
             if (left === null || right === null || upper === null || lower === null) continue;
             const x = Math.round(left * horizontalPixelRatio);
             const y = Math.round(Math.min(upper, lower) * verticalPixelRatio);
-            const width = Math.round(right * horizontalPixelRatio) - x;
-            const height = Math.round(Math.max(upper, lower) * verticalPixelRatio) - y;
+            const width = Math.max(1, Math.round(right * horizontalPixelRatio) - x);
+            const height = Math.max(1, Math.round(Math.max(upper, lower) * verticalPixelRatio) - y);
+            // Tint the chart's base color so grid lines never show through the translucent fill.
+            if ("color" in background) {
+              context.fillStyle = background.color;
+              context.fillRect(x, y, width, height);
+            }
             context.fillStyle = zone.bullish ? "rgba(8, 153, 129, 0.30)" : "rgba(242, 54, 69, 0.30)";
-            context.fillRect(x, y, Math.max(1, width), Math.max(1, height));
+            context.fillRect(x, y, width, height);
           }
         });
       },

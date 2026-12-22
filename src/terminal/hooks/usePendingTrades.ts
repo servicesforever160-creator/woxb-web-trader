@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getPendingTrades } from "@/src/services/api/trade/get-pending-trades.api";
 import type { PendingTradeOrder, SubscribeToTradeEvents } from "@/src/services/api/trade/trade.types";
+import { createPendingOrders } from "../positions/pendingOrders";
 
 type PendingTradesLoad = {
   accountId: string;
@@ -10,38 +11,31 @@ type PendingTradesLoad = {
 
 export function usePendingTrades(accountId: string | undefined, subscribeToTrades: SubscribeToTradeEvents) {
   const [loaded, setLoaded] = useState<PendingTradesLoad>();
-  const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision((current) => current + 1), []);
-
-  useEffect(() => subscribeToTrades((event) => {
-    if (event.type === "reconnect" || (event.type === "pending" && event.order.account_id === accountId)) {
-      refresh();
-    }
-  }), [accountId, refresh, subscribeToTrades]);
+  const session = useRef<ReturnType<typeof createPendingOrders> | null>(null);
+  const refresh = useCallback(() => { void session.current?.refresh(); }, []);
+  const reconcile = useCallback((data: unknown) => {
+    // A timeout or incomplete acknowledgement requires a fresh snapshot, never a command replay.
+    if (session.current && !session.current.receive(data)) void session.current.refresh();
+  }, []);
 
   useEffect(() => {
     if (!accountId) return;
 
-    const controller = new AbortController();
-    void getPendingTrades(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-
-      if (result.success && Array.isArray(result.data)) {
-        setLoaded({
-          accountId,
-          orders: result.data.filter((order) => order.account_id === accountId && order.status === "pending"),
-        });
-      } else {
-        setLoaded((current) => ({
-          accountId,
-          orders: current?.accountId === accountId ? current.orders : [],
-          error: result.success ? "The pending orders response is incomplete." : result.message,
-        }));
-      }
+    const pending = createPendingOrders(accountId, getPendingTrades, (orders, error) => {
+      setLoaded({ accountId, orders, error });
     });
-
-    return () => controller.abort();
-  }, [accountId, revision]);
+    session.current = pending;
+    const unsubscribe = subscribeToTrades(event => {
+      if (event.type === "reconnect") void pending.refresh();
+      if (event.type === "pending" && event.order.account_id === accountId) reconcile(event.order);
+    });
+    void pending.refresh();
+    return () => {
+      session.current = null;
+      unsubscribe();
+      pending.dispose();
+    };
+  }, [accountId, subscribeToTrades, reconcile]);
 
   const current = loaded?.accountId === accountId ? loaded : undefined;
   return {
@@ -49,5 +43,6 @@ export function usePendingTrades(accountId: string | undefined, subscribeToTrade
     error: current?.error,
     loading: Boolean(accountId && !current),
     refresh,
+    reconcile,
   };
 }

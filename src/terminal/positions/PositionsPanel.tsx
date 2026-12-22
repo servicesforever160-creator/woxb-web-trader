@@ -10,7 +10,8 @@ import { FloatingProfit } from "../topbar/AccountPulse";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import { readOpenTradeBody, type PendingOpenTrade } from "../utils/openTradeSubmission";
 import { getTradeHistory } from "@/src/services/api/trade/get-trade-history.api";
-import type { Trade, TradePage } from "@/src/services/api/trade/trade.types";
+import type { PendingTradeOrder, Trade, TradePage } from "@/src/services/api/trade/trade.types";
+import { getQuoteSymbol } from "../market-watch/symbols.data";
 import type { MarketQuotes } from "@/src/types/market";
 import { positionMark } from "./positionMark";
 import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
@@ -82,6 +83,21 @@ function TradeSymbol({ trade, price }: { trade: Trade; price?: number }) {
     {trade.open_time && <div>{trade.open_time}</div>}
     {trade.close_time && <div>{trade.close_time}</div>}
   </details>;
+}
+
+function TradePages({ page, hasNextPage, loadedPage, setPage }: {
+  page: number; hasNextPage: boolean; loadedPage: boolean; setPage: (page: number) => void;
+}) {
+  if (page === 1 && !hasNextPage) return null;
+  return (
+    <nav aria-label="Trade pages" className="flex items-center gap-3 px-3 py-2 text-xs">
+      <Button variant="unstyled" type="button" className="table-action"
+        disabled={page === 1 || !loadedPage} onClick={() => setPage(page - 1)}>Previous</Button>
+      <span>Page {page}</span>
+      <Button variant="unstyled" type="button" className="table-action"
+        disabled={!hasNextPage} onClick={() => setPage(page + 1)}>Next</Button>
+    </nav>
+  );
 }
 
 function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, showRisk }: TradeTableProps) {
@@ -216,91 +232,137 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
         </p>
       )}
 
-      {(page > 1 || hasNextPage) && (
-        <nav aria-label="Trade pages" className="flex items-center gap-3 px-3 py-2 text-xs">
-          <Button variant="unstyled"
-            type="button"
-            className="table-action"
-            disabled={page === 1 || !loadedPage}
-            onClick={() => setPage(page - 1)}
-          >
-            Previous
-          </Button>
-          <span>Page {page}</span>
-          <Button variant="unstyled"
-            type="button"
-            className="table-action"
-            disabled={!hasNextPage}
-            onClick={() => setPage(page + 1)}
-          >
-            Next
-          </Button>
-        </nav>
-      )}
+      <TradePages page={page} hasNextPage={!!hasNextPage} loadedPage={loadedPage} setPage={setPage} />
     </div>
   );
 }
 
+const placedTime = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
+function PendingSymbol({ order }: { order: PendingTradeOrder }) {
+  return (
+    <details className="trade-detail">
+      <summary>
+        <span className="trade-symbol"><InstrumentIcon symbol={order.symbol} />{order.symbol}<ChevronDown size={12} /></span>
+      </summary>
+      <div className="pending-details">
+        <div>Order #{order.id}</div>
+        <div>Placed {order.created_at}</div>
+        {order.updated_at !== order.created_at && <div>Updated {order.updated_at}</div>}
+        {order.comment && <div>{order.comment}</div>}
+      </div>
+    </details>
+  );
+}
+
+function pendingNumber(value?: string | number | null) {
+  if (value == null || value === "") return "—";
+  // Preserve the server's significant digits, dropping only redundant decimal zeros.
+  return String(value).replace(/(\.\d{2,}?)0+$/, "$1");
+}
+
+const pendingColumns = ["Symbol", "Type", "Volume, lots", "Entry price", "Current price", "T/P", "S/L", "Placed", "Status", "Action"];
+
 function PendingTrades({
-  accountId, submissions, pendingTrades, busy, onClose,
-}: Pick<PositionsPanelProps, "accountId" | "submissions" | "pendingTrades" | "busy" | "onClose">) {
+  accountId, submissions, pendingTrades, busy, onClose, quotes,
+}: Pick<PositionsPanelProps, "accountId" | "submissions" | "pendingTrades" | "busy" | "onClose" | "quotes">) {
   const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
+  const [cancelling, setCancelling] = useState<string>();
+  const [requestedPage, setPage] = useState(1);
   const { orders, error, loading, refresh } = pendingTrades;
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(orders.length / TRADE_PAGE_SIZE)));
+  const start = (page - 1) * TRADE_PAGE_SIZE;
 
   async function cancelOrder(id: string) {
     setFeedback(undefined);
-    setFeedback(await onClose(id, "pending"));
+    setCancelling(id);
+    try {
+      setFeedback(await onClose(id, "pending"));
+    } finally {
+      setCancelling(undefined);
+    }
   }
 
   const emptyMessage = accountId ? "No pending orders." : "Start an account session to view pending orders.";
 
   return (
-    <div className="positions-table-wrap">
-      <Table className="positions-table" aria-label="Pending orders">
+    <div className="positions-table-wrap pending-wrap">
+      <Table className="positions-table pending-table" aria-label="Pending orders">
         <thead><TableRow>
-          <TableHead data-column="Symbol">Symbol</TableHead>
-          <TableHead data-column="Type">Type</TableHead>
-          <TableHead>Volume, lots</TableHead>
-          <TableHead>Entry price</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead><span className="sr-only">Action</span></TableHead>
+          {pendingColumns.map(column => <TableHead key={column} data-column={column}>
+            {column === "Action" ? <span className="sr-only">Cancel order</span> : column}
+          </TableHead>)}
         </TableRow></thead>
         <tbody>
-          {orders.map((order) => (
-            <TableRow key={order.id}>
-              <TableCell data-column="Symbol">{order.symbol}</TableCell>
-              <TableCell data-column="Type" className={getCellClass(order.type, "Type")}>
-                {order.type} {order.pending_type}
-              </TableCell>
-              <TableCell>{order.lots}</TableCell>
-              <TableCell>{order.entry_price}</TableCell>
-              <TableCell>Pending</TableCell>
-              <TableCell>
-                <Button variant="unstyled" type="button" className="table-action" disabled={busy}
-                  aria-label={`Cancel ${order.symbol} ${order.type.toLowerCase()} ${order.pending_type} at ${order.entry_price}`}
-                  onClick={() => void cancelOrder(order.id)}>
-                  <CircleX size={16} />
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
           {submissions.map(({ key, body, phase }) => {
             const order = readOpenTradeBody(body);
             if (!order) return null;
+            const status = phase === "pending" ? "Pending execution" : phase === "sending"
+              ? "Submitting trade…" : "Trade outcome unknown. Check the order panel.";
+            if (order.order_type === "pending") {
+              return <TableRow key={key}>
+                <TableCell colSpan={pendingColumns.length} className="pending-message">
+                  <span role="status">
+                    {phase === "sending" && <Spinner aria-hidden className="mr-2 inline size-3.5" />}
+                    {order.symbol} · {order.type} {order.pending_type} · {order.lots} lots @ {order.entry_price} · {status}
+                  </span>
+                </TableCell>
+              </TableRow>;
+            }
             return <TableRow key={key}>
-              <TableCell data-column="Symbol">{order.symbol}</TableCell>
-              <TableCell data-column="Type" className={getCellClass(order.type, "Type")}>{order.type}</TableCell>
-              <TableCell>{order.lots}</TableCell>
-              <TableCell>{order.order_type === "pending" ? order.entry_price : "—"}</TableCell>
-              <TableCell>{phase === "pending" ? "Pending execution" : phase === "sending"
-                ? "Submitting trade…" : "Trade outcome unknown. Check the order panel."}</TableCell>
-              <TableCell />
+              <TableCell data-column="Symbol">
+                <span className="trade-symbol"><InstrumentIcon symbol={order.symbol} />{order.symbol}</span>
+              </TableCell>
+              <TableCell data-column="Type" className={getCellClass(order.type, "Type")}>
+                {order.type}
+              </TableCell>
+              <TableCell>{pendingNumber(order.lots)}</TableCell>
+              <TableCell>—</TableCell>
+              <TableCell colSpan={pendingColumns.length - 4} className="pending-message">
+                <span role="status">{phase === "sending" && <Spinner aria-hidden className="mr-2 inline size-3.5" />}{status}</span>
+              </TableCell>
             </TableRow>;
+          })}
+          {orders.slice(start, start + TRADE_PAGE_SIZE).map(order => {
+            const side = order.type === "Buy" ? "ask" : "bid";
+            const price = quotes[getQuoteSymbol(order.symbol)]?.[side]?.price;
+            const created = Date.parse(order.created_at);
+            return (
+              <TableRow key={order.id}>
+                <TableCell data-column="Symbol"><PendingSymbol order={order} /></TableCell>
+                <TableCell data-column="Type" className={getCellClass(order.type, "Type")}>
+                  {order.type} {order.pending_type === "limit" ? "Limit" : "Stop"}
+                </TableCell>
+                <TableCell>{pendingNumber(order.lots)}</TableCell>
+                <TableCell>{pendingNumber(order.entry_price)}</TableCell>
+                <TableCell title={side === "ask" ? "Current ask" : "Current bid"}>
+                  {price && price > 0 ? pendingNumber(price) : "—"}
+                </TableCell>
+                <TableCell>{pendingNumber(order.take_profit)}</TableCell>
+                <TableCell>{pendingNumber(order.stop_loss)}</TableCell>
+                <TableCell data-column="Placed" title={order.created_at}>{Number.isFinite(created)
+                  ? <time dateTime={order.created_at}>{placedTime.format(created)}</time> : "—"}</TableCell>
+                <TableCell><Badge variant="outline" className="pending-status">
+                  {cancelling === order.id ? "Cancelling…" : "Pending"}
+                </Badge></TableCell>
+                <TableCell>
+                  <Button variant="unstyled" type="button" className="table-action" disabled={busy || !!cancelling}
+                    title="Cancel pending order"
+                    aria-label={`Cancel ${order.symbol} ${order.type.toLowerCase()} ${order.pending_type} at ${order.entry_price}`}
+                    onClick={() => void cancelOrder(order.id)}>
+                    {cancelling === order.id ? <Spinner aria-hidden /> : <CircleX size={16} />}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            );
           })}
           {!orders.length && !submissions.length && !error && (
             <TableRow>
-              <TableCell colSpan={6} className="positions-empty">
-                <span role="status">{loading ? "Loading pending orders…" : emptyMessage}</span>
+              <TableCell colSpan={pendingColumns.length} className="positions-empty">
+                <span role="status">{loading && <Spinner aria-hidden className="mr-2 inline size-3.5" />}
+                  {loading ? "Loading pending orders…" : emptyMessage}</span>
               </TableCell>
             </TableRow>
           )}
@@ -317,6 +379,7 @@ function PendingTrades({
           {feedback.message}
         </p>
       )}
+      <TradePages page={page} hasNextPage={start + TRADE_PAGE_SIZE < orders.length} loadedPage={!loading} setPage={setPage} />
     </div>
   );
 }
@@ -326,7 +389,12 @@ export default function PositionsPanel(props: PositionsPanelProps) {
   const [showRisk, setShowRisk] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const count = props.live.ready && !props.live.error ? " (" + props.live.positions.size + ")" : "";
-  const pendingCount = props.pendingTrades.orders.length + props.submissions.length;
+  // A pending-order broadcast can precede its acknowledgement. Count the server
+  // order once and keep the in-flight request separate from cancellable rows.
+  const executionCount = useMemo(() => props.submissions.filter(submission =>
+    readOpenTradeBody(submission.body)?.order_type !== "pending",
+  ).length, [props.submissions]);
+  const pendingCount = props.pendingTrades.orders.length + executionCount;
   const tabs = [
     { value: "positions", label: "Open" + count },
     { value: "pending", label: pendingCount ? `Pending (${pendingCount})` : "Pending" },
@@ -337,7 +405,7 @@ export default function PositionsPanel(props: PositionsPanelProps) {
     <section className="positions-panel" aria-label="Trading activity">
       <nav className="positions-tabs" aria-label="Trading activity tabs">
         <TabNav label="Trade views" tabs={tabs} value={activeTab} onChange={setActiveTab}
-          className="shrink-0 bg-transparent p-0" buttonClassName="positions-tab flex-none" />
+          className="shrink-0 bg-transparent p-0" buttonClassName="flex-none" />
         {EXTRA_POSITION_TABS.filter(({ id }) => id === activeTab).map(({ id, label }) => <span key={id}>{label}</span>)}
         {activeTab === "positions" && !props.hideBalance && props.floating && (
           <span className="positions-total">Floating P/L <FloatingProfit value={props.floating} currency={props.currency} /></span>

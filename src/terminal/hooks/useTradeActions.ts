@@ -189,7 +189,8 @@ export function useTradeActions({
   }
 
   async function sendOpen(next: PendingOpenTrade) {
-    const isPendingOrder = readOpenTradeBody(next.body)?.order_type === "pending";
+    const request = readOpenTradeBody(next.body);
+    const isPendingOrder = request?.order_type === "pending";
     busyRef.current = true;
     setBusy(true);
     setOpenFeedback(undefined);
@@ -200,7 +201,9 @@ export function useTradeActions({
       const result = await openTrade(next);
       if (!listening.current || !submissionsRef.current.some(item => item.key === next.key)) return;
 
-      if (isPendingOrder && (result.success || result.outcomeUnknown)) pendingTrades.refresh();
+      if (isPendingOrder && (result.success || result.outcomeUnknown)) {
+        pendingTrades.reconcile(result.success ? result.data : null);
+      }
 
       if (result.success && isRealAccount && !isPendingOrder) {
         const orderLinkId = result.data?.order_link_id || next.orderLinkId;
@@ -211,7 +214,10 @@ export function useTradeActions({
         remember(next.key, { ...next, phase: "uncertain" });
       } else {
         remember(next.key);
-        setOpenFeedback({ success: result.success, message: result.message });
+        const message = isPendingOrder
+          ? `${request.type} ${request.pending_type} · ${request.symbol} @ ${request.entry_price} · ${result.message}`
+          : result.message;
+        setOpenFeedback({ success: result.success, message });
         if (result.success) {
           setAcceptedKey(next.key);
           const { data } = result;
@@ -275,7 +281,9 @@ export function useTradeActions({
       const result = await closeTrade({ trade_id: tradeId, order_type: orderType }, key);
       if (result.outcomeUnknown) closeKeys.current.set(submissionId, key);
       else closeKeys.current.delete(submissionId);
-      if (orderType === "pending" && (result.success || result.outcomeUnknown)) pendingTrades.refresh();
+      if (orderType === "pending" && (result.success || result.outcomeUnknown)) {
+        pendingTrades.reconcile(result.success ? result.data : null);
+      }
       if (result.success) void playTradeSound(closeAudio);
       return result;
     } finally {

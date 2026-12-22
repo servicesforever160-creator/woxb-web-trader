@@ -7,7 +7,7 @@ export type MarketSymbol = {
   baseSymbol: string;
   symbol: string;
   displaySymbol: string;
-  contractSize: string;
+  contractSize: number;
   category: string;
   order: number | null;
 };
@@ -35,7 +35,7 @@ export function toMarketSymbols(categories: MarketSymbols): MarketSymbol[] {
 
       return {
         symbolId: entry.symbol_id, accountSymbol, baseSymbol, symbol, displaySymbol,
-        category, contractSize: entry.contract_size, order: entry.order,
+        category, contractSize: Number(entry.contract_size), order: entry.order,
       };
     });
   });

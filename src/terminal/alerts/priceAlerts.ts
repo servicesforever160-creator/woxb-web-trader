@@ -8,20 +8,20 @@ export function priceUnits(symbol: string) {
   return { pip: .01, precision: /^XA[UG]\//.test(symbol) ? 3 : 2 };
 }
 
-export function alertPrecision(symbol: string, contractSize?: string) {
+export function alertPrecision(symbol: string, contractSize?: number) {
   const size = Number(contractSize);
   return Number.isFinite(size) && size >= 1
     ? Math.min(8, Math.floor(Math.log10(size)))
     : priceUnits(symbol).precision;
 }
 
-export function quoteAlertPrice(symbol: string, price?: number, contractSize?: string) {
+export function quoteAlertPrice(symbol: string, price?: number, contractSize?: number) {
   if (price === undefined) return;
   const rounded = price.toFixed(alertPrecision(symbol, contractSize));
   return Number(rounded) > 0 ? rounded : price.toFixed(8);
 }
 
-export function priceText(symbol: string, price?: number, contractSize?: string) {
+export function priceText(symbol: string, price?: number, contractSize?: number) {
   const precision = alertPrecision(symbol, contractSize);
   return price === undefined ? "—" : price.toLocaleString("en-US", {
     minimumFractionDigits: precision, maximumFractionDigits: precision,

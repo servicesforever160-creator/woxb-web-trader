@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/pop
 import { CHART_TYPES } from "../constants/chart";
 import type { ChartSettings } from "../types/chart";
 import IndicatorPicker from "./IndicatorPicker";
+import type { TradingViewChartProps } from "../utils/tradingViewChart";
 
 type ChartType = ChartSettings["type"];
 const groups: ChartType[][] = [
@@ -44,7 +45,8 @@ function ChartIcon({ type }: { type: ChartType }) {
   );
 }
 
-export default function ChartControls({ settings, onChange, onOpenScript }: {
+export default function ChartControls({ settings, onChange, onOpenScript, chart }: {
+  chart: TradingViewChartProps;
   settings: ChartSettings;
   onOpenScript: (id?: string) => void;
   onChange: (settings: ChartSettings) => void;
@@ -79,7 +81,7 @@ export default function ChartControls({ settings, onChange, onOpenScript }: {
         </PopoverContent>
       </Popover>
 
-      <IndicatorPicker settings={settings} onChange={onChange} onOpenScript={onOpenScript} />
+      <IndicatorPicker settings={settings} onChange={onChange} onOpenScript={onOpenScript} chart={chart} />
     </div>
   );
 }

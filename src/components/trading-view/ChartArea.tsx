@@ -458,7 +458,8 @@ function ChartSession({
             <Button variant="ghost" size="icon-sm" className="icon-button" title="Add instrument" aria-label="Add instrument"
               aria-haspopup="dialog" onClick={onAddInstrument}><CirclePlus /></Button>
             <TimeframePicker interval={interval} onChange={onIntervalChange} />
-            <ChartControls settings={settings} onChange={changeSettings} onOpenScript={openScript} />
+            <ChartControls settings={settings} onChange={changeSettings} onOpenScript={openScript}
+              chart={{ symbol, interval, theme }} />
             <Button variant="ghost" size="icon-sm" className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
               onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></Button>
             <Button variant="ghost" size="icon-sm" className="icon-button chart-rewind" title="Previous chart range" aria-label="Previous chart range"

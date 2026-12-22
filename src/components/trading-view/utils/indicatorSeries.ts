@@ -69,7 +69,8 @@ export function createIndicatorSeries(chart: IChartApi, primary: ISeriesApi<"Can
     hourly: ChartCandle[] = [], volume24h?: IndicatorPlot) => {
     const visible = new Map<string, { definition: IndicatorDefinition; period: number }>();
     for (const id of settings.indicators) {
-      if (settings.hiddenIndicators?.includes(id)) continue;
+      // useScaleLines updates the visible average on pan and zoom as well as ticks.
+      if (id === "visibleAverage" || settings.hiddenIndicators?.includes(id)) continue;
       const definition = INDICATORS[id];
       visible.set(id, { definition, period: settings.indicatorPeriods?.[id] ?? definition.period ?? 0 });
     }

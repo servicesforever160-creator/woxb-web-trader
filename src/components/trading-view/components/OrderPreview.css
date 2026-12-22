@@ -109,7 +109,8 @@
   height: 10px;
 }
 .preview-level[data-set=true] .preview-control { width: var(--level-width); }
-.preview-level[data-set=true] .preview-handle {
+.preview-level[data-set=true] .preview-handle,
+.order-preview[data-pending=true] .preview-volume .preview-handle {
   display: flex;
   align-items: center;
   padding: 0;
@@ -153,3 +154,31 @@
 }
 .terminal:not(.dark) .preview-level[data-level=SL] { color: #996000; }
 .terminal:not(.dark) .preview-level[data-level=TP] { color: #007565; }
+
+.order-preview[data-pending=true] {
+  --lots: var(--level-width);
+  --level-width: 148px;
+  font-size: 11px;
+}
+.order-preview[data-pending=true]::before,
+.order-preview[data-pending=true] :is(.preview-entry, .preview-level)::after { display: none; }
+.order-preview[data-pending=true] :is(.preview-volume, .preview-control) {
+  border-radius: 4px;
+  box-shadow: none;
+}
+.order-preview[data-pending=true] .preview-level[data-set=true] .preview-control {
+  transform: translateY(var(--label-offset, 0px));
+}
+.order-preview[data-pending=true] .preview-axis { border: 1px solid; border-radius: 2px; }
+.order-preview[data-pending=true] .preview-volume button + button { border-left: 1px solid var(--terminal-divider); }
+.order-preview[data-pending=true][data-drag-lines=true] .preview-volume .preview-handle::after {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: calc(50% - 4px);
+  width: 100cqw;
+  height: 8px;
+}
+@container (width < 360px) {
+  .order-preview[data-pending=true] { --level-width: 118px; }
+}

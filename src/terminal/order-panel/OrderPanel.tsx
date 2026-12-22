@@ -64,7 +64,9 @@ function OriginalOrderStatus({ submission }: { submission: PendingOpenTrade }) {
   return (
     <div className="order-unresolved" role="status">
       <strong>Trade outcome unknown</strong>
-      {order && <p>{order.type} {order.symbol} · {order.lots} lots</p>}
+      {order && <p>{order.type} {order.symbol} · {order.lots} lots
+        {order.order_type === "pending" && ` · ${order.pending_type} @ ${order.entry_price}`}
+      </p>}
       <p>New orders are paused. Retry uses the original order, including its original settings.</p>
     </div>
   );
@@ -88,14 +90,23 @@ export default function OrderPanel({
   onRetryOpen,
 }: OrderPanelProps) {
   const [validationError, setValidationError] = useState("");
+  const [dismissedFeedback, setDismissedFeedback] = useState<OrderPanelProps["openFeedback"]>();
   const { side: confirmationSide, volume, setVolume } = order;
   const isPending = order.orderType === "pending";
+  const { pendingLabel } = order;
   const stopLossUnit = order.stop_loss.unit;
   const takeProfitUnit = order.take_profit.unit;
   const prices = orderPrices(quote);
   const [base] = symbol.split("/");
   const controlsDisabled = !!activeSubmission || !accountId || !symbol;
-  const invalid = confirmationSide && (order.errorFor("stop_loss", confirmationSide) || order.errorFor("take_profit", confirmationSide));
+  const invalidEntry = isPending && (!supportsPendingOrders || !order.pendingType || !!order.entryError);
+  const invalid = invalidEntry || (confirmationSide &&
+    (order.errorFor("stop_loss", confirmationSide) || order.errorFor("take_profit", confirmationSide)));
+
+  function clearFeedback() {
+    setValidationError("");
+    setDismissedFeedback(openFeedback);
+  }
 
   function submitTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -107,10 +118,7 @@ export default function OrderPanel({
     const side = submitter.value;
     if (side !== "Buy" && side !== "Sell") return;
     if (side !== confirmationSide) return;
-    if (isPending && (!supportsPendingOrders || order.entry === undefined)) {
-      setValidationError("Enter a positive pending order entry price.");
-      return;
-    }
+    if (invalidEntry) return;
 
     const levelError = order.errorFor("stop_loss", side) || order.errorFor("take_profit", side);
     if (levelError) {
@@ -130,21 +138,33 @@ export default function OrderPanel({
     }
 
     setValidationError("");
-    onOpen({
+    const request = {
       account_id: accountId,
       symbol,
       type: side,
       lots,
-      ...(isPending && order.entry !== undefined
-        ? { order_type: "pending", pending_type: order.pendingType, entry_price: order.entry }
-        : { order_type: "market" }),
       ...(stopLossUnit === "price" ? { stop_loss: stopLoss } : { stop_loss_pips: stopLoss }),
       ...(takeProfitUnit === "price" ? { take_profit: takeProfit } : { take_profit_pips: takeProfit }),
-    });
+    } satisfies OpenTradeRequest;
+    if (isPending) {
+      if (order.entry === undefined || !order.pendingType) return;
+      // When display pips differ from the terminal convention, submit the exact preview prices.
+      const pending = { order_type: "pending", pending_type: order.pendingType, entry_price: order.entry } as const;
+      if (order.useAbsoluteProtection) {
+        onOpen({ account_id: accountId, symbol, type: side, lots, ...pending,
+          stop_loss: order.priceAt("stop_loss", order.entry), take_profit: order.priceAt("take_profit", order.entry) });
+      } else {
+        onOpen({ ...request, ...pending });
+      }
+    } else {
+      onOpen({ ...request, order_type: "market" });
+    }
   }
 
+  const estimate = isPending && !hideBalance ? order.costs(leverage) : undefined;
+
   return (
-    <div className="order-bar-panel" data-untouched={!confirmationSide && Number(volume) === Number(defaultVolume)}>
+    <div className="order-bar-panel" data-untouched={!isPending && !confirmationSide && Number(volume) === Number(defaultVolume)}>
       <form aria-label="Trade order" onSubmit={submitTrade}
         onKeyDown={(event) => {
           if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
@@ -156,33 +176,36 @@ export default function OrderPanel({
         </div>
 
         <OrderFormSelect />
-        <fieldset disabled={controlsDisabled}>
+        <fieldset disabled={controlsDisabled} onChange={clearFeedback}>
           <BuySellPanel prices={prices} selectedSide={confirmationSide}
             currency={symbol.split("/")[1]} onSelect={side => {
-              setValidationError("");
+              clearFeedback();
               order.selectSide(side);
             }} />
 
           <TabNav label="Order type" className="order-types" value={order.orderType} onChange={(type) => {
-            setValidationError("");
+            clearFeedback();
             order.setOrderType(type);
           }} tabs={[
             { value: "market", label: "Market" },
             { value: "pending", label: "Pending", disabled: !supportsPendingOrders },
           ]} />
           {isPending && (
-            <>
-              <div className="order-form-picker">
-                <span className="order-label">Pending order type</span>
-                <OptionSelect label="Pending order type" options={["limit", "stop"]} value={order.pendingType}
-                  onChange={order.setPendingType} format={(type) => type === "limit" ? "Limit" : "Stop"} />
+            <div className="pending-entry">
+              <div className="order-label">
+                Open price
+                <InfoTooltip content="Buy below the ask or sell above the bid for a Limit order. The opposite prices create a Stop order." />
               </div>
-              <div>
-                <span className="order-label">Entry price</span>
-                <NumberStepper label="Entry price" increment={order.pipSize} value={order.entryPrice}
-                  onValueChange={order.setEntryPrice} required />
-              </div>
-            </>
+              <NumberStepper label="Open price" name="entry_price" increment={order.pipSize} value={order.entryPrice}
+                stepBase={order.entryStepBase} disableStep={!order.entryPrice && !order.entryStepBase}
+                placeholder="Enter price" aria-invalid={!!order.entryError} aria-describedby="pending-entry-hint"
+                onValueChange={order.setEntryPrice} required>
+                {pendingLabel && <span className="pending-kind" role="status">{pendingLabel}</span>}
+              </NumberStepper>
+              <p id="pending-entry-hint" role={order.entryError ? "alert" : undefined}>
+                {order.entryError || order.entryHint}
+              </p>
+            </div>
           )}
           <div>
             <span className="order-label">Volume</span>
@@ -199,21 +222,21 @@ export default function OrderPanel({
           <div className="order-actions">
             {confirmationSide ? (
               <>
-                <Button variant="secondary" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
-                  Confirm {confirmationSide} {volume || "—"} lots
+                <Button key={isPending ? pendingLabel : "market"} variant="secondary" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
+                  Confirm {confirmationSide}{isPending ? " " + (pendingLabel || "Pending") : ""} {volume || "—"} lots
                 </Button>
-                <Button variant="outline" type="button" onClick={() => { setValidationError(""); order.cancel(); }}>
+                <Button variant="outline" type="button" onClick={() => { clearFeedback(); order.cancel(); }}>
                   Cancel
                 </Button>
               </>
             ) : (
               <div className="order-direct">
                 <Button variant="secondary" type="button" className="order-confirm" value="Buy" disabled={busy}
-                  onClick={() => order.selectSide("Buy")}>
+                  onClick={() => { clearFeedback(); order.selectSide("Buy"); }}>
                   Buy {base}
                 </Button>
                 <Button variant="secondary" type="button" className="order-confirm" value="Sell" disabled={busy}
-                  onClick={() => order.selectSide("Sell")}>
+                  onClick={() => { clearFeedback(); order.selectSide("Sell"); }}>
                   Sell {base}
                 </Button>
               </div>
@@ -234,21 +257,24 @@ export default function OrderPanel({
         )}
         {validationError ? (
           <p className="mt-2 text-sm" role="alert">{validationError}</p>
-        ) : openFeedback && (
+        ) : openFeedback && openFeedback !== dismissedFeedback && (
           <p className="mt-2 text-sm" role={openFeedback.success ? "status" : "alert"}>
             {openFeedback.message}
           </p>
         )}
       </form>
 
-      <details className="order-details">
+      <details className="order-details" key={order.orderType}>
         <summary>Order details <ChevronDown size={14} aria-hidden /></summary>
         <dl>
-          <dt>Fees</dt>
-          <dd>— <InfoTooltip content="A fee estimate is unavailable for this order." /></dd>
+          <dt>{isPending ? "Spread cost" : "Fees"}</dt>
+          <dd>{estimate?.spread ?? "—"} <InfoTooltip content={isPending
+            ? "Estimated from the current spread. Execution prices and commission may vary."
+            : "A fee estimate is unavailable for this order."} /></dd>
           <dt>Leverage</dt>
           <dd>{hideBalance ? <HiddenAmount /> : leverage ?? "—"} <InfoTooltip content="Account leverage" /></dd>
-          <dt>Margin</dt><dd title="Order margin estimate unavailable">—</dd>
+          <dt>Margin</dt><dd title={estimate?.margin ? "Estimated using account leverage. Instrument rules may differ."
+            : "Order margin estimate unavailable"}>{estimate?.margin ?? "—"}</dd>
           <dt>Pip Value</dt><dd title="Pip value unavailable">—</dd>
           <dt>Spread</dt><dd>{prices.spread}</dd>
         </dl>
