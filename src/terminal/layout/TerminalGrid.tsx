@@ -116,7 +116,8 @@ export default function TerminalGrid({
   const livePositions = useLivePositions(accountId, subscribeToTrades);
   const topbarInstruments = useTopbarInstruments(market.symbols, quotes, accountId);
   const { activeSymbol } = topbarInstruments;
-  const displaySymbol = market.symbols.find(({ symbol }) => symbol === activeSymbol)?.displaySymbol ?? activeSymbol;
+  const activeInstrument = market.symbols.find(({ symbol }) => symbol === activeSymbol);
+  const displaySymbol = activeInstrument?.displaySymbol ?? activeSymbol;
   const alerts = usePriceAlerts(accountId, quotes, activeSymbol, market.symbols, subscribeToTrades);
   const settings = useTerminalSettings(accountId, alerts.notice, subscribeToTrades);
   const details = accountUpdate ? applyAccountUpdate(accountDetails, accountUpdate) : accountDetails;
@@ -258,7 +259,7 @@ export default function TerminalGrid({
           alerts.begin(Number(price.toFixed(priceUnits(activeSymbol).precision)));
         },
       }}>
-      <ScriptWorkspace accountId={accountId} symbol={activeSymbol} showPanel={() => showTab("scripts")}>
+      <ScriptWorkspace accountId={accountId} symbolId={activeInstrument?.symbolId} symbol={activeSymbol} showPanel={() => showTab("scripts")}>
       <div className="market-chart-wrapper">
         <Group orientation="horizontal" className="market-chart-panels" disabled={isMobile}>
           <Panel
@@ -325,6 +326,7 @@ export default function TerminalGrid({
                   <Card size="panel" className="chart-panel-content">
                     {activeSymbol ? (
                       <ChartArea
+                        symbolId={activeInstrument?.symbolId}
                         workspace={workspaceControls}
                         onAddInstrument={() => topbarInstruments.setIsInstrumentModalOpen(true)}
                         onChartHistory={onChartHistory}

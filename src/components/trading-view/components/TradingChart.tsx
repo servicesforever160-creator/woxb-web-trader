@@ -43,7 +43,7 @@ import { INDICATORS } from "../constants/indicators";
 import { historyNeeded } from "../utils/indicatorHistory";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { DRAWING_POINTS, isAnnotationTool, isFreehand, isShapeTool, isOpenEnded, isCycleTool, isPatternTool, isEditorTool, isPositionTool, isProjectionTool } from "../constants/chartDrawings";
-import type { ChartCandle, ChartSettings } from "../types/chart";
+import type { ChartCandle, ChartSettings, Timeframe } from "../types/chart";
 import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
 import type { ChartNavigation } from "../utils/chartNavigation";
 import { squareCorner } from "../utils/fibGannDrawings";
@@ -87,6 +87,9 @@ type TradingChartProps = {
   onOrderPanel?: () => void;
   ref: Ref<ChartHandle>;
   drawingKey: string;
+  accountId?: string;
+  symbolId?: string;
+  drawingTimeframe: Timeframe;
   intervalSeconds: number;
   symbol: string;
   theme: Theme;
@@ -115,6 +118,9 @@ export default function TradingChart({
   onOrderPanel,
   ref,
   drawingKey,
+  accountId,
+  symbolId,
+  drawingTimeframe,
   intervalSeconds,
   symbol,
   theme,
@@ -175,7 +181,10 @@ export default function TradingChart({
   const [proposed, setProposed] = useState<Pick<Trade, "stop_loss" | "take_profit"> | null>(null);
   const editing = edit && positions.get(edit.trade.id);
   if (edit && !editing) setEdit(null);
-  const { drawings, setDrawings, selectedId, setSelectedId, nextDrawingId } = useChartDrawings(drawingKey);
+  const {
+    drawings, setDrawings, selectedId, setSelectedId, nextDrawingId,
+    ready: drawingsReady, error: drawingsError, retry: retryDrawings,
+  } = useChartDrawings(drawingKey, accountId, symbolId, drawingTimeframe);
   const brushRef = useRef<DrawingPoint[]>([]);
   const lineStart = useRef<{ x: number; y: number; point: DrawingPoint } | null>(null);
   const [tool, setTool] = useState<DrawingTool | "Cross">("Cross");
@@ -308,6 +317,7 @@ export default function TradingChart({
   };
 
   const selectTool = (action: ToolbarAction, nextCursor?: CursorMode) => {
+    if (!drawingsReady && (Object.hasOwn(DRAWING_POINTS, action) || action === "Remove drawings")) return;
     if (tradeDragRef.current || anchorDragRef.current || brushRef.current.length || lineStart.current) return;
     setSelectedId(null);
     switch (action) {
@@ -1372,6 +1382,7 @@ export default function TradingChart({
           "Show Object Tree": showObjects,
         }}
         locked={locked}
+        signedIn={Boolean(accountId)}
         onAction={selectTool}
         onProjectionOpen={setProjectionOpen}
       />}
@@ -1440,7 +1451,7 @@ export default function TradingChart({
           onObjects={() => setShowObjects(true)}
           onRemoveDrawings={() => selectTool("Remove drawings")}
           onRemoveIndicators={() => {
-            if (applied.length) scripts.remove();
+            if (scripts.hasCustomIndicators) scripts.remove();
             onSettingsChange({ ...settings, indicators: [], hiddenIndicators: [] });
           }}
           onToggleMarks={() => setMarksHidden(current => !current)}
@@ -1535,6 +1546,12 @@ export default function TradingChart({
             ? "Waiting for the first Line Break bar" : !box ? "Waiting for ATR history"
             : priceChart === "pointFigure" ? "Waiting for the first Point & Figure box"
             : priceChart === "kagi" ? "Waiting for the first Kagi move" : "Waiting for the first Renko brick"}</span></div>
+        )}
+        {drawingsError && (
+          <Button variant="outline" type="button" className="absolute bottom-16 right-3 z-10"
+            title={drawingsError} onClick={retryDrawings}>
+            Retry drawings
+          </Button>
         )}
         {children}
         {order && draftEntry !== undefined && draftEntry > 0 && (

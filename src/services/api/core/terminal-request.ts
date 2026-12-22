@@ -32,6 +32,6 @@ export async function terminalRequest<T>(
       : errorResponse({ message: error instanceof Error ? error.message : fallback });
 
     HandleErrorResponse(failure);
-    return failure;
+    return { ...failure, statusCode: isAxiosError(error) ? error.response?.status : undefined };
   }
 }

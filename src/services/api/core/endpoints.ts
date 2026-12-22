@@ -1,7 +1,7 @@
 export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
 
 // Web Trader is mounted at the server root, outside the versioned /clients router.
-const WEB_TRADER_PATH = `${API_ORIGIN}/web-trader`;
+const WEB_TRADER_PATH = `/web-trader`;
 const CUSTOM_INDICATORS_PATH = `${WEB_TRADER_PATH}/custom-indicators`;
 const PRICE_ALERTS_PATH = `${WEB_TRADER_PATH}/price-alerts`;
 
@@ -50,6 +50,11 @@ const ENDPOINTS = {
     PRICE_ALERTS: PRICE_ALERTS_PATH,
     PRICE_ALERT_BY_ID: (alertId: string) => `${PRICE_ALERTS_PATH}/${encodeURIComponent(alertId)}`,
     PRICE_ALERT_HISTORY: `${PRICE_ALERTS_PATH}/history`,
+    DRAWINGS: (accountId: string, symbolId: string, timeframe: string) =>
+      `${WEB_TRADER_PATH}/drawings/${encodeURIComponent(accountId)}/${encodeURIComponent(symbolId)}/${encodeURIComponent(timeframe)}`,
+    FAVORITE_DRAWING_TOOLS: `${WEB_TRADER_PATH}/drawings/favorite-tools`,
+    INDICATORS: (accountId: string, symbolId: string) =>
+      `${WEB_TRADER_PATH}/indicators/${encodeURIComponent(accountId)}/${encodeURIComponent(symbolId)}`,
   },
 } as const;
 

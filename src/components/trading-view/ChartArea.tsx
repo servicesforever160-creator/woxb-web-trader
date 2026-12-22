@@ -24,6 +24,7 @@ import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types
 import type { ChartNavigation } from "./utils/chartNavigation";
 import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 import { useChartPreference } from "./useChartStorage";
+import { indicatorChartSettings, replaceBuiltinIndicators } from "./chartIndicatorSettings";
 import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
@@ -33,6 +34,7 @@ type ChartAreaProps = {
   onAddInstrument: () => void;
   onChartHistory: (symbol: string, candles: Candle[]) => void;
   accountId?: string;
+  symbolId?: string;
   symbol: string;
   displaySymbol: string;
   order?: OrderDraft;
@@ -53,6 +55,7 @@ export default function ChartArea({
   onAddInstrument,
   onChartHistory,
   accountId,
+  symbolId,
   symbol,
   displaySymbol,
   order,
@@ -71,7 +74,17 @@ export default function ChartArea({
   const [savedInterval, setInterval] = useChartPreference(`woxb.chart.interval:${scope}`, "5min");
   const interval = Object.hasOwn(TIMEFRAMES, savedInterval) ? savedInterval as Timeframe : "5min";
   const drawingKey = `woxb.chart.drawings.v1:${scope}:${interval}`;
-  const [settings, setSettings] = useState(DEFAULT_CHART_SETTINGS);
+  const [chartType, setChartType] = useState(DEFAULT_CHART_SETTINGS.type);
+  const { chartIndicators } = useScripts();
+  const settings = useMemo(() => indicatorChartSettings(chartIndicators.items, chartType), [chartIndicators.items, chartType]);
+
+  function setSettings(next: ChartSettings) {
+    setChartType(next.type);
+    if (next.indicators !== settings.indicators || next.hiddenIndicators !== settings.hiddenIndicators
+      || next.indicatorPeriods !== settings.indicatorPeriods || next.macdInputs !== settings.macdInputs) {
+      chartIndicators.setItems((items) => replaceBuiltinIndicators(items, next));
+    }
+  }
 
   return (
     <ChartSession
@@ -80,6 +93,8 @@ export default function ChartArea({
       onChartHistory={onChartHistory}
       key={drawingKey}
       drawingKey={drawingKey}
+      accountId={accountId}
+      symbolId={symbolId}
       symbol={symbol}
       displaySymbol={displaySymbol}
       order={order}
@@ -106,6 +121,8 @@ function ChartSession({
   onAddInstrument,
   onChartHistory,
   drawingKey,
+  accountId,
+  symbolId,
   symbol,
   displaySymbol,
   order,
@@ -378,7 +395,7 @@ function ChartSession({
                   Show time ranges
                 </Label>
                 <Button variant="link" size="sm" className="text-left underline" onClick={() => {
-                  if (scripts.applied.length) scripts.remove();
+                  if (scripts.hasCustomIndicators) scripts.remove();
                   changeSettings(DEFAULT_CHART_SETTINGS);
                 }}>Reset chart and indicators</Button>
               </PopoverContent>
@@ -426,6 +443,9 @@ function ChartSession({
           ref={chart}
           onOpenScript={openScript}
           drawingKey={drawingKey}
+          accountId={accountId}
+          symbolId={symbolId}
+          drawingTimeframe={interval}
           intervalSeconds={intervalSeconds}
           symbol={symbol}
           theme={theme}
@@ -441,6 +461,12 @@ function ChartSession({
           onChangeProtection={onChangeProtection}
           onLoadOlder={loadOlder}
         >
+          {scripts.chartIndicators.error && (
+            <Button variant="outline" type="button" className="absolute bottom-8 right-3 z-10"
+              title={scripts.chartIndicators.error} onClick={scripts.chartIndicators.retry}>
+              Retry applied indicators
+            </Button>
+          )}
           {status && (
             <div className="chart-status" role="status">
               <span>{!history && <Spinner aria-hidden className="mr-2 inline" />}{status}</span>

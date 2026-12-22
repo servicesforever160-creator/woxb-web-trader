@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addToast } from "@/src/components/ui/toast";
+import { getChartDrawings } from "@/src/services/api/drawings/get-chart-drawings.api";
+import { saveChartDrawings } from "@/src/services/api/drawings/save-chart-drawings.api";
+import type { SavedChartDrawing } from "@/src/services/api/drawings/drawings.types";
+import { chartRecordItems, useChartRecord, type ChartRecordApi } from "./useChartRecord";
+import type { Timeframe } from "./types/chart";
 import { validAnnotation } from "./utils/annotations";
 import { DRAWING_POINTS, isAnnotationTool, isPositionTool } from "./constants/chartDrawings";
 import type { ChartDrawing } from "./types/chartDrawings";
@@ -46,7 +51,6 @@ function validDrawing(drawing: ChartDrawing) {
 function readDrawings(key: string) {
   const drawings: ChartDrawing[] = [];
   const ids = new Set<number>();
-  let nextId = 0;
   let selectedId: number | null = null;
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -55,28 +59,46 @@ function readDrawings(key: string) {
         if (!validDrawing(drawing) || ids.has(drawing.id)) continue;
         drawings.push(drawing);
         ids.add(drawing.id);
-        nextId = Math.max(nextId, drawing.id + 1);
       }
       if (ids.has(saved.selectedId)) selectedId = saved.selectedId;
     }
   } catch {
     // An unreadable chart should not prevent the terminal from opening.
   }
-  return { drawings, selectedId, nextId };
+  return { drawings, selectedId };
+}
+
+function savedDrawing(drawing: ChartDrawing): SavedChartDrawing {
+  const saved = { ...drawing };
+  delete saved.selected;
+  delete saved.activeAnchor;
+  delete saved.editingText;
+  return saved;
 }
 
 // ChartSession remounts for each account, symbol and timeframe.
-export function useChartDrawings(key: string) {
+export function useChartDrawings(key: string, accountId: string | undefined, symbolId: string | undefined, timeframe: Timeframe) {
   const [initial] = useState(() => readDrawings(key));
-  const [drawings, setDrawings] = useState(initial.drawings);
+  const scope = accountId && symbolId ? JSON.stringify(["drawings", accountId, symbolId, timeframe]) : undefined;
+  const api = useMemo<ChartRecordApi<ChartDrawing>>(() => ({
+    load: async (signal) => chartRecordItems(await getChartDrawings(accountId!, symbolId!, timeframe, signal), "drawings"),
+    save: (drawings, revision) => saveChartDrawings(accountId!, symbolId!, timeframe, {
+      revision,
+      schema_version: 1,
+      drawings: drawings.filter((drawing) => drawing.tool !== "Measure").map(savedDrawing),
+    }),
+  }), [accountId, symbolId, timeframe]);
+  const { items: drawings, setItems: setDrawings, ready, error, retry } = useChartRecord(scope, api, initial.drawings);
   const [selectedId, setSelectedId] = useState(initial.selectedId);
-  const nextDrawingId = useRef(initial.nextId);
-  const previous = useRef({ drawings, selectedId });
-  const warned = useRef(false);
+  const nextDrawingId = useRef(0);
 
+  useLayoutEffect(() => {
+    for (const { id } of drawings) nextDrawingId.current = Math.max(nextDrawingId.current, id + 1);
+  }, [drawings]);
+
+  const warned = useRef(false);
   useEffect(() => {
-    if (previous.current.drawings === drawings && previous.current.selectedId === selectedId) return;
-    previous.current = { drawings, selectedId };
+    if (scope) return;
     try {
       if (drawings.length) localStorage.setItem(key, JSON.stringify({ drawings, selectedId }));
       else localStorage.removeItem(key);
@@ -85,7 +107,7 @@ export function useChartDrawings(key: string) {
       if (!warned.current) addToast({ title: "Could not save chart drawings in this browser.", type: "error" });
       warned.current = true;
     }
-  }, [key, drawings, selectedId]);
+  }, [key, scope, drawings, selectedId]);
 
-  return { drawings, setDrawings, selectedId, setSelectedId, nextDrawingId };
+  return { drawings, setDrawings, selectedId, setSelectedId, nextDrawingId, ready, error, retry };
 }
