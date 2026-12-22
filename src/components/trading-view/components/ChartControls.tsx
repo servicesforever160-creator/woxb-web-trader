@@ -36,7 +36,7 @@ const icons: Record<ChartType, string> = {
   pointFigure: "M4 4l4 4m0-4L4 8m0 2 4 4m0-4-4 4m0 2 4 4m0-4-4 4m13-16 4 4m0-4-4 4M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0m0 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0m7-6a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
 };
 
-function ChartIcon({ type }: { type: ChartType }) {
+export function ChartIcon({ type }: { type: ChartType }) {
   return (
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
       strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">

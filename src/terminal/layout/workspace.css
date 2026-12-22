@@ -1,38 +1,9 @@
-/* Terminal palettes also apply to the popovers rendered outside the grid. */
-:root:has(.terminal.light) {
-  --background: #f4f6fa;
-  --card: #fff;
-  --foreground: #142039;
-  --muted: #f0f3f8;
-  --muted-foreground: #65748b;
-  --border: #e2e7ef;
-}
-:root:has(.terminal.dark), .terminal.dark {
-  --background: #090d14;
-  --card: #111827;
-  --popover: #151e2e;
-  --foreground: #ecf2fc;
-  --muted: #1b2639;
-  --muted-foreground: #a3b1c8;
-  --border: #263246;
-  --input: #2e3b51;
-  --primary: #ffc928;
-}
-:root:has(.terminal[data-palette=gold]) {
-  --background: #f7f3e9;
-  --muted: #f7f3e8;
-  --border: #eae1cf;
-  --foreground: #30281d;
-  --muted-foreground: #7b705d;
-}
+/* Light and dark use the dashboard tokens in globals.css, including portals. */
 :root:has(.terminal), .terminal[data-density] {
   --terminal-positive: #008760;
   --terminal-negative: #d43650;
   --terminal-buy: #1677ff;
   --terminal-sell: #f04454;
-  --terminal-border: var(--border);
-  --terminal-divider: var(--border);
-  --terminal-muted-text: var(--muted-foreground);
   --gold-ink: #935f00;
 }
 .terminal[data-density] {
@@ -52,6 +23,8 @@
   --terminal-sell: #ff5263;
   --gold-ink: #ffcf49;
 }
+/* Keep the dark canvas grid neutral behind candles and indicators. */
+.terminal.dark .trading-chart { --terminal-border: var(--input); }
 .terminal[data-density=compact] {
   --gap: 4px;
   --panel-radius: 9px;

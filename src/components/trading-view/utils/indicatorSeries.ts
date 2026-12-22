@@ -169,6 +169,11 @@ export function createIndicatorSeries(chart: IChartApi, primary: ISeriesApi<"Can
       });
     }
     updateGaps(gaps ?? []);
-    return active.get("volume24h")?.pane;
+    return {
+      volumePane: active.get("volume24h")?.pane,
+      // Keep references to the displayed plots, so snapping uses the latest calculated values.
+      pricePlots: Array.from(active.values()).flatMap(item =>
+        item.definition.placement === "price" && !item.profile ? item.series : []),
+    };
   };
 }

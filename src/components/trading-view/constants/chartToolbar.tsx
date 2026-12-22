@@ -9,13 +9,12 @@ import {
   LongPositionIcon,
   MagnetIcon,
   MeasureIcon,
-  ObjectTreeIcon,
   PatternIcon,
   SmileyIcon,
   TextIcon,
   TrashIcon,
   TrendLineIcon,
-  ZoomInIcon,
+  ZoomIcon,
 } from "../components/ToolBarIcons";
 import type { ToolbarAction } from "../types/chartDrawings";
 
@@ -40,7 +39,8 @@ export const TOOL_GROUPS: { items: ToolbarItem[] }[] = [
   {
     items: [
       { icon: <MeasureIcon />, label: "Measure" },
-      { icon: <ZoomInIcon />, label: "Zoom In" },
+      { icon: <ZoomIcon />, label: "Zoom In" },
+      { icon: <ZoomIcon out />, label: "Zoom Out" },
     ],
   },
   {
@@ -53,8 +53,5 @@ export const TOOL_GROUPS: { items: ToolbarItem[] }[] = [
   },
   {
     items: [{ icon: <TrashIcon />, label: "Remove drawings" }],
-  },
-  {
-    items: [{ icon: <ObjectTreeIcon />, label: "Show Object Tree" }],
   },
 ];

@@ -37,6 +37,8 @@ function load(key: string): Library {
 function useLibrary(accountId: string | undefined, symbolId: string | undefined, symbol: string, showPanel: () => void) {
   const key = "woxb.indicators.v1:" + (accountId ?? "guest");
   const [library, setLibrary] = useState(() => load(key));
+  // Session-only toolbar locks shared by the chart, indicator picker and script editor.
+  const [chartLocks, setChartLocks] = useState({ drawings: false, indicators: false });
   const { files, charts } = library;
   const latest = useRef(library);
   const [loading, setLoading] = useState(Boolean(accountId));
@@ -179,6 +181,9 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
 
   function deleteFile() {
     return mutate("delete", async () => {
+      if (chartLocks.indicators && indicatorItems.some(item => isAppliedScript(item, current.id))) {
+        throw new Error("Unlock indicators before deleting an applied script.");
+      }
       if (accountId && current.remoteId) {
         const result = await deleteCustomIndicator(current.remoteId);
         if (!result.success) throw new Error(result.message);
@@ -207,6 +212,9 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
   }
   function apply() {
     if (!symbol) throw new Error("Select an instrument first.");
+    if (chartLocks.indicators && indicatorItems.some(item => isAppliedScript(item, current.id))) {
+      throw new Error("Unlock indicators before updating an applied script.");
+    }
     if (scope && !chartIndicators.ready) throw new Error("Wait for applied indicators to load.");
     const definition = compileIndicator(current.code);
     if (scope) {
@@ -236,6 +244,7 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
   }
 
   function remove(id?: string) {
+    if (chartLocks.indicators) return;
     if (scope) {
       chartIndicators.setItems((items) => items.filter((item) =>
         item.kind !== "custom" || (id !== undefined && !isAppliedScript(item, id)),
@@ -264,7 +273,7 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
     save, deleteFile, busy, loading, loadError, retry, signedIn: Boolean(accountId),
     create: (code?: string, name?: string) => select(newFile(code, name)),
     edit: (code: string) => updateFile(current.id, file => ({ ...file, code })),
-    toggle, chartIndicators, pineIndicators, hasCustomIndicators,
+    toggle, chartIndicators, pineIndicators, hasCustomIndicators, chartLocks, setChartLocks,
   };
 }
 

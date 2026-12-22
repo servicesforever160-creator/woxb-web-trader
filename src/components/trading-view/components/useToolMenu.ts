@@ -25,7 +25,7 @@ export function useToolMenu(alignToPlot = false, extendBelowPlot = false) {
 
     position();
     const current = panel.querySelector<HTMLButtonElement>('[aria-current="true"]')
-      ?? panel.querySelector<HTMLButtonElement>(".line-tool-option");
+      ?? panel.querySelector<HTMLButtonElement>(".line-tool-option:not(:disabled)");
     current?.focus({ preventScroll: true });
     current?.scrollIntoView({ block: "nearest" });
     const observer = new ResizeObserver(position);
@@ -41,7 +41,8 @@ export function useToolMenu(alignToPlot = false, extendBelowPlot = false) {
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[aria-current], [role="switch"]'));
+    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[aria-current], [role="switch"], .object-menu > button:not(:disabled)'));
+    if (!rows.length) return;
     const index = rows.indexOf(document.activeElement as HTMLButtonElement);
     const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1
       : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;

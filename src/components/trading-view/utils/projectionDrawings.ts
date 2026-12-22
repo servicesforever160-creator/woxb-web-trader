@@ -5,6 +5,7 @@ import { layoutPosition } from "./positionDrawing";
 import type { ChartDrawing, DrawingPoint } from "../types/chartDrawings";
 import type { LineLayout, Point } from "./lineDrawings";
 import { anchoredVwap, volumeProfile, type CandleIndex } from "./projectionData";
+import { elapsed } from "./measurement";
 
 const GREEN = "#089981";
 const RED = "#f23645";
@@ -12,12 +13,6 @@ const dashed = [5, 4];
 const number = (value: number) => Number(value.toPrecision(6)).toString();
 const change = (base: number, amount: number) => number(amount) +
   (base ? " (" + (amount / base * 100).toFixed(2) + "%)" : "");
-
-function elapsed(seconds: number) {
-  const minutes = Math.round(Math.abs(seconds) / 60);
-  return [Math.floor(minutes / 1440) + "d", Math.floor(minutes / 60) % 24 + "h", minutes % 60 + "m"]
-    .filter(part => !part.startsWith("0")).join(" ") || "0m";
-}
 
 export function layoutProjection(
   drawing: ChartDrawing, layout: LineLayout, chart: IChartApi,
