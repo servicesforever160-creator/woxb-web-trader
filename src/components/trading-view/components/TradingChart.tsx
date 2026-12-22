@@ -45,9 +45,12 @@ import { INDICATORS } from "../constants/indicators";
 import { historyNeeded } from "../utils/indicatorHistory";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { DRAWING_POINTS, isAnnotationTool, isFreehand, isShapeTool, isOpenEnded, isCycleTool, isPatternTool, isEditorTool, isPositionTool, isProjectionTool } from "../constants/chartDrawings";
-import type { ChartCandle, ChartSettings } from "../types/chart";
+import type { ChartCandle, ChartSettings, Timeframe } from "../types/chart";
 import type { ChartDrawing, DrawingPoint, DrawingTool, ToolbarAction } from "../types/chartDrawings";
 import type { ChartNavigation } from "../utils/chartNavigation";
+import type { ChartViewport } from "@/src/services/api/chart-settings/chart-settings.types";
+import type { ScaleOptions } from "../utils/priceScale";
+import { readChartViewport, restoreChartViewport } from "../utils/chartViewport";
 import { squareCorner } from "../utils/fibGannDrawings";
 import { usesPatternBadges } from "../utils/patternDrawings";
 import { createDrawingLayer, moveDrawingAnchor, projectDrawingPoint } from "../utils/chartDrawings";
@@ -78,7 +81,7 @@ function initialRange(count: number, width: number, style: PriceChart) {
   return { from: to - columns, to };
 }
 
-export type ChartHandle = { download: () => void; previousRange: () => void };
+export type ChartHandle = { download: () => void; previousRange: () => void; captureViewport: () => void };
 
 type TradingChartProps = {
   displaySymbol: string;
@@ -86,10 +89,20 @@ type TradingChartProps = {
   showPrices: boolean;
   chartDisplay: ChartDisplay;
   onCountdown: (checked: boolean) => void;
+  priceSource: "bid" | "ask";
+  scaleOptions: ScaleOptions;
+  scaleRatio: number | null;
+  onScaleOptions: (options: ScaleOptions) => void;
+  onScaleRatio: (ratio: number | null) => void;
+  initialViewport?: ChartViewport;
+  onViewportChange: (viewport: ChartViewport, interacted: boolean) => void;
   onPriceAlert?: (price: number) => void;
   onOrderPanel?: () => void;
   ref: Ref<ChartHandle>;
   drawingKey: string;
+  accountId?: string;
+  symbolId?: string;
+  drawingTimeframe: Timeframe;
   intervalSeconds: number;
   symbol: string;
   theme: Theme;
@@ -114,10 +127,20 @@ export default function TradingChart({
   showPrices,
   chartDisplay,
   onCountdown,
+  priceSource,
+  scaleOptions,
+  scaleRatio,
+  onScaleOptions,
+  onScaleRatio,
+  initialViewport,
+  onViewportChange,
   onPriceAlert,
   onOrderPanel,
   ref,
   drawingKey,
+  accountId,
+  symbolId,
+  drawingTimeframe,
   intervalSeconds,
   symbol,
   theme,
@@ -145,7 +168,41 @@ export default function TradingChart({
   const volumeLegend = useRef<HTMLUListElement>(null);
   const volumePane = useRef<IPaneApi<Time> | undefined>(undefined);
   const chartRef = useRef<IChartApi | null>(null);
+  const lastViewport = useRef(initialViewport);
+  const viewportFrame = useRef(0);
+  const viewportChanged = useRef(false);
+
+  function publishViewport(interacted: boolean) {
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    if (!chart || !series) return;
+    const view = readChartViewport(chart, series);
+    if (!view) return;
+    lastViewport.current = view;
+    onViewportChange(view, interacted);
+  }
+
+  function queueViewport(interacted: boolean) {
+    viewportChanged.current ||= interacted;
+    cancelAnimationFrame(viewportFrame.current);
+    viewportFrame.current = requestAnimationFrame(() => {
+      viewportFrame.current = 0;
+      publishViewport(viewportChanged.current);
+      viewportChanged.current = false;
+    });
+  }
+
+  const queueViewportFromChart = useEffectEvent(queueViewport);
+  const publishPendingViewport = useEffectEvent(() => {
+    if (!viewportChanged.current) return;
+    publishViewport(true);
+    viewportChanged.current = false;
+  });
+
   useImperativeHandle(ref, () => ({
+    captureViewport() {
+      queueViewport(false);
+    },
     previousRange() {
       const scale = chartRef.current?.timeScale();
       const range = scale?.getVisibleLogicalRange();
@@ -153,6 +210,7 @@ export default function TradingChart({
       const width = range.to - range.from;
       const from = Math.max(0, range.from - width);
       scale.setVisibleLogicalRange({ from, to: from + width });
+      queueViewport(true);
     },
     download() {
       const canvas = chartRef.current?.takeScreenshot();
@@ -162,7 +220,7 @@ export default function TradingChart({
       link.href = canvas.toDataURL();
       link.click();
     },
-  }), [symbol]);
+  }));
   const countdownRef = useRef<HTMLSpanElement>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const updateChartSeries = useRef<ReturnType<typeof createChartSeries> | null>(null);
@@ -178,7 +236,10 @@ export default function TradingChart({
   const [proposed, setProposed] = useState<Pick<Trade, "stop_loss" | "take_profit"> | null>(null);
   const editing = edit && positions.get(edit.trade.id);
   if (edit && !editing) setEdit(null);
-  const { drawings, setDrawings, selectedId, setSelectedId, nextDrawingId } = useChartDrawings(drawingKey);
+  const {
+    drawings, setDrawings, selectedId, setSelectedId, nextDrawingId,
+    ready: drawingsReady, error: drawingsError, retry: retryDrawings,
+  } = useChartDrawings(drawingKey, accountId, symbolId, drawingTimeframe);
   const brushRef = useRef<DrawingPoint[]>([]);
   const lineStart = useRef<{ x: number; y: number; point: DrawingPoint } | null>(null);
   const [tool, setTool] = useState<DrawingTool | "Cross">("Cross");
@@ -312,6 +373,7 @@ export default function TradingChart({
   };
 
   const selectTool = (action: ToolbarAction, nextCursor?: CursorMode) => {
+    if (!drawingsReady && (Object.hasOwn(DRAWING_POINTS, action) || action === "Remove drawings")) return;
     if (tradeDragRef.current || anchorDragRef.current || brushRef.current.length || lineStart.current) return;
     setSelectedId(null);
     switch (action) {
@@ -323,6 +385,7 @@ export default function TradingChart({
         const inset = (range.to - range.from) * 0.15;
         if (range.to - range.from > 5) {
           scale.setVisibleLogicalRange({ from: range.from + inset, to: range.to - inset });
+          queueViewport(true);
         }
         return;
       }
@@ -829,6 +892,7 @@ export default function TradingChart({
       timeScale: {
         borderColor: colors.grid,
         timeVisible: true,
+        lockVisibleTimeRangeOnResize: true,
         rightOffset: 5,
       },
     });
@@ -869,7 +933,36 @@ export default function TradingChart({
     }, theme, colors);
     updateChartSeries.current = createChartSeries(chart, series);
 
-    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => checkHistory(range));
+    let pointerId: number | undefined;
+    let trackRangeUntil = 0;
+    const startTracking = (event: globalThis.PointerEvent) => {
+      if (event.button === 0) pointerId = event.pointerId;
+    };
+    const finishTracking = (event: globalThis.PointerEvent) => {
+      if (pointerId !== event.pointerId) return;
+      pointerId = undefined;
+      trackRangeUntil = performance.now() + 500;
+      queueViewportFromChart(true);
+    };
+    const trackWheel = () => {
+      trackRangeUntil = performance.now() + 500;
+      queueViewportFromChart(true);
+    };
+    const captureBeforeHide = () => {
+      if (document.visibilityState === "hidden") publishPendingViewport();
+    };
+
+    container.addEventListener("pointerdown", startTracking, true);
+    window.addEventListener("pointerup", finishTracking);
+    window.addEventListener("pointercancel", finishTracking);
+    container.addEventListener("wheel", trackWheel, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", captureBeforeHide, true);
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      checkHistory(range);
+      if (!updatingDataRef.current && (pointerId !== undefined || performance.now() < trackRangeUntil)) {
+        queueViewportFromChart(true);
+      }
+    });
     chart.subscribeClick(({ point, paneIndex }) => {
       if (point && paneIndex === 0) handleChartClick(point.x, point.y);
     });
@@ -902,7 +995,10 @@ export default function TradingChart({
       const center = (range.from + range.to) / 2;
       const halfSpan = (range.to - range.from) / 2 * Math.pow(1.15, step / 100);
       if (!Number.isFinite(halfSpan) || (step < 0 && halfSpan < 10 ** -precision)) return stopPriceZoom();
-      if (step) priceScale.setVisibleRange({ from: center - halfSpan, to: center + halfSpan });
+      if (step) {
+        priceScale.setVisibleRange({ from: center - halfSpan, to: center + halfSpan });
+        queueViewportFromChart(true);
+      }
       if (pendingPixels) zoomFrame = requestAnimationFrame(animatePriceZoom);
     };
 
@@ -949,6 +1045,13 @@ export default function TradingChart({
     return () => {
       resizeObserver.disconnect();
       stopPriceZoom();
+      cancelAnimationFrame(viewportFrame.current);
+      publishPendingViewport();
+      container.removeEventListener("pointerdown", startTracking, true);
+      window.removeEventListener("pointerup", finishTracking);
+      window.removeEventListener("pointercancel", finishTracking);
+      container.removeEventListener("wheel", trackWheel, true);
+      document.removeEventListener("visibilitychange", captureBeforeHide, true);
       container.removeEventListener("pointerdown", stopPriceZoom, true);
       container.removeEventListener("wheel", zoomPriceScale, true);
       chart.remove();
@@ -974,8 +1077,8 @@ export default function TradingChart({
     });
   }, [symbol, theme, intervalSeconds, chartDisplay.grid]);
 
-  const scaleControl = usePriceScale(chartRef, seriesRef, chartContainerRef,
-    drawingKey.slice(0, drawingKey.lastIndexOf(":")), theme);
+  const scaleControl = usePriceScale(chartRef, seriesRef, chartContainerRef, theme, scaleOptions, scaleRatio,
+    onScaleOptions, onScaleRatio, () => queueViewport(true));
   const display = scaleControl.options;
   const marketCandles = useMemo(() => {
     const candlesByTime = new Map<UTCTimestamp, ChartCandle>();
@@ -1057,6 +1160,7 @@ export default function TradingChart({
     [drawings, marketCandles, intervalSeconds]);
   if (resolved !== drawings) setDrawings(resolved);
 
+  const previousType = useRef(settings.type);
   useEffect(() => {
     const chart = chartRef.current;
     const series = seriesRef.current;
@@ -1075,7 +1179,11 @@ export default function TradingChart({
       volumePane.current = updateChartSeries.current?.(chartCandles, settings, applied, display, symbol, hourly, volume24h);
 
       if (firstTime !== undefined && previousFirstTime === undefined) {
-        scale.setVisibleLogicalRange(initialRange(chartCandles.length, scale.width(), priceChart));
+        if (lastViewport.current && previousType.current === settings.type && firstTimeRef.current === undefined) {
+          restoreChartViewport(chart, series, lastViewport.current);
+        } else {
+          scale.setVisibleLogicalRange(initialRange(chartCandles.length, scale.width(), priceChart));
+        }
       } else if (range && firstTime !== undefined && previousFirstTime !== undefined && firstTime < previousFirstTime) {
         const prepended = chartCandles.findIndex(({ time }) => time === previousFirstTime);
         if (prepended > 0) {
@@ -1085,6 +1193,10 @@ export default function TradingChart({
 
       firstTimeRef.current = firstTime;
       previousPriceChart.current = priceChart;
+      if (firstTime !== undefined && (previousFirstTime === undefined || previousType.current !== settings.type)) {
+        queueViewportFromChart(false);
+        previousType.current = settings.type;
+      }
     } finally {
       updatingDataRef.current = false;
     }
@@ -1154,10 +1266,11 @@ export default function TradingChart({
 
         scale.setVisibleLogicalRange({ from: from === to ? from - 1 : from, to: to + 0.5 });
       }
+      queueViewportFromChart(true);
     } finally {
       updatingDataRef.current = false;
     }
-  }, [navigation, theme]);
+  }, [navigation]);
 
   useEffect(() => {
     const displayed = editing && proposed
@@ -1166,16 +1279,16 @@ export default function TradingChart({
     tradeLinesRef.current?.setPositions(symbol, displayed, marksHidden, { alignment, levels, positions: showPositions }, display.priceOnly);
   }, [positions, symbol, theme, marksHidden, editing, proposed, alignment, levels, showPositions, display.priceOnly]);
 
-  const spreadVisible = display.bidAskLabels || display.bidAskLines;
-  const showMarketBid = !!priceChart && prefs.source !== "Ask";
+  const askSource = priceSource === "ask";
+  const showMarketBid = !!priceChart && !askSource;
   const showAverage = settings.indicators.includes("visibleAverage") && !settings.hiddenIndicators?.includes("visibleAverage");
   useScaleLines(chartRef, seriesRef, showAverage
     ? { ...display, averageLine: true, averageLabel: display.indicatorLabels || display.averageLabel }
     : display, chartCandles,
     showMarketBid ? quotes[symbol]?.bid?.price ?? marketCandles.at(-1)?.close
-      : spreadVisible ? quotes[symbol]?.bid?.price : undefined,
-    spreadVisible || prefs.source === "Ask" ? quotes[symbol]?.ask?.price : undefined,
-    prefs.source === "Ask", theme, showMarketBid, marketCandles);
+      : display.bidAskLabels || display.bidLine ? quotes[symbol]?.bid?.price : undefined,
+    display.bidAskLabels || display.askLine || askSource ? quotes[symbol]?.ask?.price : undefined,
+    askSource, theme, showMarketBid, marketCandles);
 
   useEffect(() => {
     // Format labels only. Candles, drawings and trades retain their original UTC timestamps.
@@ -1392,6 +1505,7 @@ export default function TradingChart({
           "Show Object Tree": showObjects,
         }}
         locked={locked}
+        signedIn={Boolean(accountId)}
         onAction={selectTool}
         onMarker={next => {
           setMarker(next);
@@ -1464,7 +1578,7 @@ export default function TradingChart({
           onObjects={() => setShowObjects(true)}
           onRemoveDrawings={() => selectTool("Remove drawings")}
           onRemoveIndicators={() => {
-            if (applied.length) scripts.remove();
+            if (scripts.hasCustomIndicators) scripts.remove();
             onSettingsChange({ ...settings, indicators: [], hiddenIndicators: [] });
           }}
           onToggleMarks={() => setMarksHidden(current => !current)}
@@ -1553,12 +1667,18 @@ export default function TradingChart({
           timeframe={headerTimeframe}
           candle={showPrices ? chartCandles.at(-1) : undefined}
           signal={prefs.signals ? quotes[symbol]?.bid?.direction ?? "waiting" : undefined}
-          ask={prefs.source === "Ask" ? quotes[symbol]?.ask?.price ?? null : undefined} />
+          ask={askSource ? quotes[symbol]?.ask?.price ?? null : undefined} />
         {priceChart && marketCandles.length > 0 && !chartCandles.length && (
           <div className="chart-status" role="status"><span>{priceChart === "lineBreak"
             ? "Waiting for the first Line Break bar" : !box ? "Waiting for ATR history"
             : priceChart === "pointFigure" ? "Waiting for the first Point & Figure box"
             : priceChart === "kagi" ? "Waiting for the first Kagi move" : "Waiting for the first Renko brick"}</span></div>
+        )}
+        {drawingsError && (
+          <Button variant="outline" type="button" className="absolute bottom-16 right-3 z-10"
+            title={drawingsError} onClick={retryDrawings}>
+            Retry drawings
+          </Button>
         )}
         {children}
         {order && draftEntry !== undefined && draftEntry > 0 && (

@@ -1,77 +1,128 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPriceAlert } from "@/src/services/api/price-alerts/create-price-alert.api";
+import { deletePriceAlert } from "@/src/services/api/price-alerts/delete-price-alert.api";
+import { getPriceAlertHistory } from "@/src/services/api/price-alerts/get-price-alert-history.api";
+import { getPriceAlerts } from "@/src/services/api/price-alerts/get-price-alerts.api";
+import { updatePriceAlert } from "@/src/services/api/price-alerts/update-price-alert.api";
+import type { PriceAlert, PriceAlertFields, PriceAlertHistory } from "@/src/services/api/price-alerts/price-alerts.types";
+import type { PriceAlertSocketPayload, SubscribeToTradeEvents } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
-import { evaluateAlerts, readAlerts, relative, type AlertBook, type PriceAlert } from "./priceAlerts";
+import { getQuoteSymbol } from "../market-watch/symbols.data";
+import type { MarketSymbol } from "../market-watch/symbols.data";
+import { isAlertPrice, quoteAlertPrice } from "./priceAlerts";
 
-export type AlertDraft = Pick<PriceAlert, "symbol" | "label" | "side" | "note" | "days" | "recurring"> & {
+export const alertExpirations = ["1", "7", "30", "never"] as const;
+
+export type AlertDraft = {
   id?: string;
+  symbolId: string;
+  symbol: string;
+  label: string;
+  side: PriceAlertFields["price_side"];
   price?: string;
+  expiry: typeof alertExpirations[number] | "unchanged";
+  note: string;
+  recurring: boolean;
 };
 
-export function usePriceAlerts(accountId: string | undefined, quotes: MarketQuotes, symbol: string, label: string) {
-  const key = "woxb.priceAlerts.v1:" + (accountId ?? "guest");
-  const [book, setBook] = useState<AlertBook>(() => {
-    try {
-      return readAlerts(localStorage.getItem(key));
-    } catch {
-      return readAlerts(null);
-    }
-  });
-  const current = useRef(book);
-  const [unsaved, setUnsaved] = useState(false);
-  const [draft, setDraft] = useState<AlertDraft | null>(null);
+const HISTORY_LIMIT = 20;
+const REFRESH_INTERVAL = 30_000;
+const EMPTY_ALERTS: PriceAlert[] = [];
+
+export function usePriceAlerts(
+  accountId: string | undefined,
+  quotes: MarketQuotes,
+  symbol: string,
+  marketSymbols: MarketSymbol[],
+  subscribeToTrades: SubscribeToTradeEvents,
+) {
+  const [active, setActive] = useState<PriceAlert[]>();
+  const [activeError, setActiveError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [notice, setNotice] = useState<AlertBook["history"]>([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyLoad, setHistoryLoad] = useState<{ page: number; data?: PriceAlertHistory; error?: string }>();
+  const [revision, setRevision] = useState(0);
+  const [draft, setDraft] = useState<AlertDraft | null>(null);
+  const [notice, setNotice] = useState<PriceAlertSocketPayload[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [writeError, setWriteError] = useState("");
+  const sessionRef = useRef<AbortController | null>(null);
+  const writing = useRef(false);
 
-  function commit(next: AlertBook) {
-    current.current = next;
-    setBook(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setUnsaved(false);
-    } catch {
-      setUnsaved(true);
-    }
-  }
-
-  const check = useEffectEvent(() => {
-    const before = current.current;
-    if (!before.active.length) return;
-    const next = evaluateAlerts(before, quotes, Date.now());
-    if (next === before) return;
-    commit(next);
-    if (next.history !== before.history) {
-      const previous = next.history.indexOf(before.history[0]);
-      const fired = next.history.slice(0, previous < 0 ? undefined : previous).filter(item => item.status === "Triggered");
-      if (fired.length) setNotice(fired);
-    }
-  });
-
-  useEffect(() => { check(); }, [quotes]);
-
-  const expires = book.active.reduce((time, item) => Math.min(time, item.expires), Infinity);
-  useEffect(() => {
-    if (!Number.isFinite(expires)) return;
-    // A 30-day expiry exceeds the maximum browser timeout.
-    let timer: number;
-    function schedule() {
-      const remaining = expires - Date.now();
-      if (remaining <= 0) check();
-      else timer = window.setTimeout(schedule, Math.min(86_400_000, remaining));
-    }
-    schedule();
-    return () => window.clearTimeout(timer);
-  }, [expires]);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
-    function sync(event: StorageEvent) {
-      if (event.key !== key || event.storageArea !== localStorage) return;
-      const next = readAlerts(event.newValue);
-      current.current = next;
-      setBook(next);
-    }
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, [key]);
+    if (!accountId) return;
+
+    const session = new AbortController();
+    sessionRef.current = session;
+    const unsubscribe = subscribeToTrades((event) => {
+      if (event.type === "reconnect") refresh();
+      if (event.type === "price-alert") {
+        refresh();
+        setNotice((current) => current.some(({ trigger_id }) => trigger_id === event.alert.trigger_id)
+          ? current : [event.alert, ...current]);
+      }
+    });
+
+    return () => {
+      session.abort();
+      unsubscribe();
+    };
+  }, [accountId, refresh, subscribeToTrades]);
+
+  const hasActiveData = active !== undefined;
+  useEffect(() => {
+    if (!accountId || !hasActiveData) return;
+
+    // Triggers are recorded even when the user has disabled socket notifications.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, REFRESH_INTERVAL);
+    window.addEventListener("focus", refresh);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [accountId, hasActiveData, refresh]);
+
+  useEffect(() => {
+    if (!accountId) return;
+
+    const controller = new AbortController();
+    void getPriceAlerts(controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.success) {
+        setActive(result.data);
+        setActiveError("");
+      } else {
+        setActiveError(result.message);
+      }
+    });
+
+    return () => controller.abort();
+  }, [accountId, revision]);
+
+  useEffect(() => {
+    if (!accountId || !historyOpen) return;
+
+    const controller = new AbortController();
+    void getPriceAlertHistory(historyPage, HISTORY_LIMIT, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.success) {
+        setHistoryLoad({ page: historyPage, data: result.data });
+      } else {
+        setHistoryLoad((current) => ({
+          page: historyPage,
+          data: current?.page === historyPage ? current.data : undefined,
+          error: result.message,
+        }));
+      }
+    });
+
+    return () => controller.abort();
+  }, [accountId, historyOpen, historyPage, revision]);
 
   useEffect(() => {
     if (!notice.length) return;
@@ -79,51 +130,129 @@ export function usePriceAlerts(accountId: string | undefined, quotes: MarketQuot
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  function begin(price = quotes[symbol]?.bid?.price) {
-    setHistoryOpen(false);
-    setDraft(symbol ? {
-      symbol, label, side: "bid", price: price?.toString(), days: 7, note: "", recurring: false,
-    } : null);
+  const currentInstrument = marketSymbols.find((instrument) => instrument.symbol === symbol);
+
+  function identifySymbol(value: string, symbolId?: string) {
+    const quoteSymbol = getQuoteSymbol(value);
+    const instrument = marketSymbols.find((item) => item.symbolId === symbolId)
+      ?? marketSymbols.find((item) => item.accountSymbol === value)
+      ?? marketSymbols.find((item) => item.symbol === quoteSymbol);
+    return {
+      symbol: quoteSymbol,
+      label: instrument?.displaySymbol ?? quoteSymbol,
+      contractSize: instrument?.contractSize,
+    };
   }
 
-  // Capture the first quote once. A cleared field must stay empty until the user edits it.
+  function begin(price = quotes[symbol]?.bid?.price) {
+    if (!currentInstrument) return;
+    setWriteError("");
+    setHistoryOpen(false);
+    setDraft({
+      symbolId: currentInstrument.symbolId,
+      symbol,
+      label: currentInstrument.displaySymbol,
+      side: "bid",
+      price: quoteAlertPrice(symbol, price, currentInstrument.contractSize),
+      expiry: "7",
+      note: "",
+      recurring: false,
+    });
+  }
+
   const live = draft && quotes[draft.symbol]?.[draft.side]?.price;
-  if (draft && draft.symbol !== symbol) {
-    if (draft.id) setDraft(null);
-    else begin();
+  if (draft && !draft.id && draft.symbol !== symbol) {
+    if (currentInstrument) begin();
+    else setDraft(null);
   } else if (draft && draft.price === undefined && live) {
-    setDraft({ ...draft, price: String(live) });
+    const { contractSize } = identifySymbol(draft.symbol, draft.symbolId);
+    setDraft({ ...draft, price: quoteAlertPrice(draft.symbol, live, contractSize) });
   }
 
   function edit(alert: PriceAlert) {
+    const { symbol, label } = identifySymbol(alert.symbol, alert.symbol_id);
+    setWriteError("");
     setHistoryOpen(false);
-    setDraft({ ...alert, price: String(alert.price) });
+    setDraft({
+      id: alert.id,
+      symbolId: alert.symbol_id,
+      symbol,
+      label,
+      side: alert.price_side,
+      price: alert.target_price,
+      expiry: "unchanged",
+      note: alert.note ?? "",
+      recurring: alert.recurring,
+    });
   }
 
-  function save() {
-    if (!draft) return;
-    const price = Number(draft.price);
-    if (!Number.isFinite(price) || price <= 0) return;
-    const previous = current.current.active.find(item => item.id === draft.id);
-    if (draft.id && !previous) return;
-    const alert: PriceAlert = {
-      ...draft, id: draft.id ?? crypto.getRandomValues(new Uint32Array(4)).join("-"), price, note: draft.note.trim(),
-      expires: previous && previous.days === draft.days ? previous.expires : Date.now() + draft.days * 86_400_000,
-      last: relative(quotes[draft.symbol]?.[draft.side]?.price, price),
+  async function write(action: (signal: AbortSignal) => Promise<{ success: boolean; message: string }>) {
+    const signal = sessionRef.current?.signal;
+    if (!signal || signal.aborted || writing.current) return false;
+
+    writing.current = true;
+    setBusy(true);
+    setWriteError("");
+
+    try {
+      const result = await action(signal);
+      if (signal.aborted) return false;
+      if (!result.success) setWriteError(result.message);
+      refresh();
+      return result.success;
+    } finally {
+      writing.current = false;
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  async function save() {
+    if (!draft || !draft.price || !isAlertPrice(draft.price)) return;
+
+    const expiry = draft.expiry;
+    const fields = {
+      target_price: draft.price,
+      price_side: draft.side,
+      recurring: draft.recurring,
+      note: draft.note.trim() || null,
+      expires_at: expiry === "unchanged" || (!draft.id && expiry === "7") ? undefined
+        : expiry === "never" ? null : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString(),
     };
-    commit({ ...current.current, active: [alert, ...current.current.active.filter(item => item.id !== alert.id)] });
-    setDraft(null);
+
+    const id = draft.id;
+    const success = await write((signal) => id
+      ? updatePriceAlert(id, fields, signal)
+      : createPriceAlert({ ...fields, symbol_id: draft.symbolId }, signal));
+
+    if (success) setDraft((current) => current === draft ? null : current);
   }
 
-  function remove(id: string) {
-    commit({ ...current.current, active: current.current.active.filter(item => item.id !== id) });
-  }
+  const currentHistory = historyLoad?.page === historyPage ? historyLoad : undefined;
 
   return {
-    ...book, unsaved, notice, dismiss: () => setNotice([]),
-    draft, setDraft, begin, edit, save, remove,
-    historyOpen, setHistoryOpen,
-    clearHistory: () => commit({ ...current.current, history: [] }),
+    active: active ?? EMPTY_ALERTS,
+    activeError,
+    activeLoading: Boolean(accountId && !hasActiveData && !activeError),
+    history: currentHistory?.data,
+    historyError: currentHistory?.error,
+    historyLoading: Boolean(accountId && !currentHistory),
+    historyPage,
+    setHistoryPage,
+    historyOpen,
+    setHistoryOpen,
+    draft,
+    setDraft,
+    begin,
+    edit,
+    save,
+    remove: (id: string) => write((signal) => deletePriceAlert(id, signal)),
+    identifySymbol,
+    canCreate: Boolean(accountId && currentInstrument),
+    busy,
+    writeError,
+    refresh,
+    notice,
+    dismiss: () => setNotice([]),
   };
 }
 

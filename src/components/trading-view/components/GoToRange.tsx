@@ -6,6 +6,7 @@ import { Calendar } from "@/src/components/ui/calendar";
 import { DialogClose } from "@/src/components/ui/dialog";
 import { Input } from "@/src/components/ui/input";
 import type { ChartNavigation } from "../utils/chartNavigation";
+import type { SelectedChartRange } from "@/src/services/api/chart-settings/chart-settings.types";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 import { chartDate, zoneLabel } from "@/src/terminal/settings/preferences";
 
@@ -23,19 +24,24 @@ function dateFieldValue(date: Date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-export default function GoToRange({ latest, onSubmit }: {
+export default function GoToRange({ latest, selectedRange, onSubmit }: {
   latest: number;
+  selectedRange?: SelectedChartRange;
   onSubmit: (navigation: ChartNavigation) => void;
 }) {
   const { prefs: { offset } } = usePreferences();
   const latestDay = chartDate(latest, offset).slice(0, 10);
-  const [mode, setMode] = useState<keyof typeof MODES>("date");
-  const [start, setStart] = useState(latestDay);
-  const [end, setEnd] = useState(latestDay);
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
+  const savedStart = selectedRange?.type === "custom" ? selectedRange.from
+    : selectedRange?.type === "date" ? selectedRange.at : undefined;
+  const initialStart = savedStart && savedStart.length > 10 ? chartDate(Date.parse(savedStart), offset) : savedStart ?? latestDay;
+  const initialEnd = selectedRange?.type === "custom" ? chartDate(Date.parse(selectedRange.to), offset) : latestDay;
+  const [mode, setMode] = useState<keyof typeof MODES>(selectedRange?.type === "custom" ? "range" : "date");
+  const [start, setStart] = useState(initialStart.slice(0, 10));
+  const [end, setEnd] = useState(initialEnd.slice(0, 10));
+  const [startTime, setStartTime] = useState(initialStart.slice(11, 16));
+  const [endTime, setEndTime] = useState(initialEnd.slice(11, 19) === "23:59:59" ? "" : initialEnd.slice(11, 16));
   const [endpoint, setEndpoint] = useState<"start" | "end">("start");
-  const [month, setMonth] = useState(() => localCalendarDate(latestDay));
+  const [month, setMonth] = useState(() => localCalendarDate(start));
   const [error, setError] = useState("");
   const activeDay = endpoint === "start" ? start : end;
   const selected = activeDay ? localCalendarDate(activeDay) : undefined;

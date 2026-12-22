@@ -405,7 +405,7 @@ export default function PositionsPanel(props: PositionsPanelProps) {
     <section className="positions-panel" aria-label="Trading activity">
       <nav className="positions-tabs" aria-label="Trading activity tabs">
         <TabNav label="Trade views" tabs={tabs} value={activeTab} onChange={setActiveTab}
-          className="shrink-0 bg-transparent p-0" buttonClassName="positions-tab flex-none" />
+          className="shrink-0 bg-transparent p-0" buttonClassName="flex-none" />
         {EXTRA_POSITION_TABS.filter(({ id }) => id === activeTab).map(({ id, label }) => <span key={id}>{label}</span>)}
         {activeTab === "positions" && !props.hideBalance && props.floating && (
           <span className="positions-total">Floating P/L <FloatingProfit value={props.floating} currency={props.currency} /></span>

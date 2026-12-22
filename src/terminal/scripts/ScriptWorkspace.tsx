@@ -3,6 +3,10 @@ import { createCustomIndicator } from "@/src/services/api/custom-indicators/crea
 import { deleteCustomIndicator } from "@/src/services/api/custom-indicators/delete-custom-indicator.api";
 import { getCustomIndicators } from "@/src/services/api/custom-indicators/get-custom-indicators.api";
 import { updateCustomIndicator } from "@/src/services/api/custom-indicators/update-custom-indicator.api";
+import { getAppliedIndicators } from "@/src/services/api/indicators/get-applied-indicators.api";
+import { saveAppliedIndicators } from "@/src/services/api/indicators/save-applied-indicators.api";
+import type { ChartIndicator, CustomChartIndicator } from "@/src/services/api/indicators/indicators.types";
+import { chartRecordItems, useChartRecord, type ChartRecordApi } from "@/src/components/trading-view/useChartRecord";
 import { compileIndicator, starter } from "./compileIndicator";
 import { isIndicator, mergeScripts, savedScript, type Library, type Script, type Snapshot } from "./scriptLibrary";
 
@@ -30,7 +34,7 @@ function load(key: string): Library {
   return { files: [newFile()], charts: [] };
 }
 
-function useLibrary(accountId: string | undefined, symbol: string, showPanel: () => void) {
+function useLibrary(accountId: string | undefined, symbolId: string | undefined, symbol: string, showPanel: () => void) {
   const key = "woxb.indicators.v1:" + (accountId ?? "guest");
   const [library, setLibrary] = useState(() => load(key));
   const { files, charts } = library;
@@ -58,15 +62,44 @@ function useLibrary(accountId: string | undefined, symbol: string, showPanel: ()
   }
   const [storageError, setStorageError] = useState(false);
   const current = files[0];
-  const applied = useMemo(() => charts.flatMap(item => {
-    if (item.symbol !== symbol) return [];
+  const scope = accountId && symbolId ? JSON.stringify(["indicators", accountId, symbolId]) : undefined;
+  const indicatorApi = useMemo<ChartRecordApi<ChartIndicator>>(() => ({
+    load: async (signal) => chartRecordItems(await getAppliedIndicators(accountId!, symbolId!, signal), "indicators"),
+    save: (indicators, revision) => saveAppliedIndicators(accountId!, symbolId!, {
+      revision, schema_version: 1, indicators,
+    }),
+  }), [accountId, symbolId]);
+  const legacyIndicators = useMemo<ChartIndicator[]>(() => charts
+    .filter((item) => item.symbol === symbol)
+    .map((item) => ({
+      kind: "custom",
+      custom_indicator_id: item.id,
+      hidden: item.hidden === true,
+      source_language: "indie",
+      source: item.code,
+    })), [charts, symbol]);
+  const chartIndicators = useChartRecord(scope, indicatorApi, legacyIndicators);
+  const indicatorItems = scope ? chartIndicators.items : legacyIndicators;
+  const pineIndicators = indicatorItems.filter((item): item is CustomChartIndicator & { source_language: "pine" } =>
+    item.kind === "custom" && item.source_language === "pine",
+  );
+  const hasCustomIndicators = indicatorItems.some((item) => item.kind === "custom");
+  const applied = useMemo(() => indicatorItems.flatMap<AppliedIndicator>(item => {
+    if (item.kind !== "custom" || item.source_language !== "indie") return [];
     try {
-      return [{ ...item, definition: compileIndicator(item.code) }];
+      const file = files.find(({ id, remoteId }) => id === item.custom_indicator_id || remoteId === item.custom_indicator_id);
+      return [{
+        id: file?.id ?? item.custom_indicator_id,
+        symbol,
+        code: item.source,
+        hidden: item.hidden,
+        definition: compileIndicator(item.source),
+      }];
     } catch {
       // An invalid stored plot should never block the rest of the terminal.
       return [];
     }
-  }), [charts, symbol]);
+  }), [files, indicatorItems, symbol]);
 
   const commit = useCallback((update: (previous: Library) => Library) => {
     const next = update(latest.current);
@@ -150,6 +183,7 @@ function useLibrary(accountId: string | undefined, symbol: string, showPanel: ()
         const result = await deleteCustomIndicator(current.remoteId);
         if (!result.success) throw new Error(result.message);
       }
+      if (scope && chartIndicators.ready) remove(current.id);
       commit(previous => {
         const files = previous.files.filter(file => file.id !== current.id);
         return {
@@ -165,22 +199,63 @@ function useLibrary(accountId: string | undefined, symbol: string, showPanel: ()
   }
   function open(id?: string) {
     const file = files.find(f => f.id === id);
+    const snapshot = id && applied.find((item) => item.id === id);
     if (file) select(file);
+    else if (snapshot) select({ id: snapshot.id, name: snapshot.definition.label, code: snapshot.code });
     else if (!id && (current.name || current.code !== starter)) select(newFile());
     showPanel();
   }
   function apply() {
     if (!symbol) throw new Error("Select an instrument first.");
+    if (scope && !chartIndicators.ready) throw new Error("Wait for applied indicators to load.");
     const definition = compileIndicator(current.code);
+    if (scope) {
+      const next: CustomChartIndicator = {
+        kind: "custom",
+        custom_indicator_id: current.remoteId ?? current.id,
+        hidden: false,
+        source_language: "indie",
+        source: current.code,
+      };
+      chartIndicators.setItems((items) => [
+        ...items.filter((item) => !isAppliedScript(item, current.id)),
+        next,
+      ]);
+      return definition.label;
+    }
     commit(previous => ({
       ...previous, charts: [...previous.charts.filter(s => s.id !== current.id || s.symbol !== symbol),
         { id: current.id, code: current.code, symbol, hidden: false }],
     }));
     return definition.label;
   }
+
+  function isAppliedScript(item: ChartIndicator, id: string): item is CustomChartIndicator {
+    return item.kind === "custom" && (item.custom_indicator_id === id
+      || files.some((file) => file.id === id && file.remoteId === item.custom_indicator_id));
+  }
+
   function remove(id?: string) {
+    if (scope) {
+      chartIndicators.setItems((items) => items.filter((item) =>
+        item.kind !== "custom" || (id !== undefined && !isAppliedScript(item, id)),
+      ));
+      return;
+    }
     commit(previous => ({
       ...previous, charts: previous.charts.filter(item => item.symbol !== symbol || (id && item.id !== id)),
+    }));
+  }
+
+  function toggle(id: string) {
+    if (scope) {
+      chartIndicators.setItems((items) => items.map((item) =>
+        isAppliedScript(item, id) ? { ...item, hidden: !item.hidden } : item,
+      ));
+      return;
+    }
+    commit(previous => ({
+      ...previous, charts: previous.charts.map(s => s.symbol === symbol && s.id === id ? { ...s, hidden: !s.hidden } : s),
     }));
   }
 
@@ -189,9 +264,7 @@ function useLibrary(accountId: string | undefined, symbol: string, showPanel: ()
     save, deleteFile, busy, loading, loadError, retry, signedIn: Boolean(accountId),
     create: (code?: string, name?: string) => select(newFile(code, name)),
     edit: (code: string) => updateFile(current.id, file => ({ ...file, code })),
-    toggle: (id: string) => commit(previous => ({
-      ...previous, charts: previous.charts.map(s => s.symbol === symbol && s.id === id ? { ...s, hidden: !s.hidden } : s),
-    })),
+    toggle, chartIndicators, pineIndicators, hasCustomIndicators,
   };
 }
 
@@ -203,9 +276,9 @@ export function useScripts() {
   return value;
 }
 
-export function ScriptWorkspace({ children, accountId, symbol, showPanel }: {
-  children: ReactNode; accountId?: string; symbol: string; showPanel: () => void;
+export function ScriptWorkspace({ children, accountId, symbolId, symbol, showPanel }: {
+  children: ReactNode; accountId?: string; symbolId?: string; symbol: string; showPanel: () => void;
 }) {
-  const library = useLibrary(accountId, symbol, showPanel);
+  const library = useLibrary(accountId, symbolId, symbol, showPanel);
   return <Scripts.Provider value={library}>{children}</Scripts.Provider>;
 }

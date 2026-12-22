@@ -2,6 +2,7 @@ import { Button } from "@/src/components/ui/button";
 import { createContext, useContext, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import { GripVertical } from "lucide-react";
+import { getQuoteSymbol } from "../market-watch/symbols.data";
 import { priceText, priceUnits } from "./priceAlerts";
 import type { PriceAlerts } from "./usePriceAlerts";
 
@@ -47,21 +48,21 @@ export function AlertLines({ ref, chart, series, symbol, interactive }: Props) {
 
   if (!context) return null;
   const { alerts, openPanel } = context;
-  const lines = alerts.active.filter(alert => alert.symbol === symbol && alert.id !== draft?.id);
+  const lines = alerts.active.filter(alert => getQuoteSymbol(alert.symbol) === symbol && alert.id !== draft?.id);
   if (!lines.length && !draft) return null;
 
   return <div className="chart-alerts" ref={root}>
     {lines.map(alert => (
-      <div key={alert.id} data-alert-price={alert.price}>
-        <Button variant="unstyled" type="button" disabled={!interactive || !!draft} title="Edit price alert"
+      <div key={alert.id} data-alert-price={alert.target_price}>
+        <Button variant="outline" type="button" disabled={!interactive || !!draft || alerts.busy} title="Edit price alert"
           onClick={() => { openPanel(); alerts.edit(alert); }}>
-          {alert.side === "bid" ? "Bid" : "Ask"} {priceText(symbol, alert.price)}
+          {alert.price_side === "bid" ? "Bid" : "Ask"} {priceText(symbol, Number(alert.target_price))}
         </Button>
       </div>
     ))}
     {draft && Number(draft.price) > 0 && Number.isFinite(Number(draft.price)) && (
       <div className="chart-alert-draft" data-alert-price={draft.price}>
-        <Button variant="unstyled" type="button" title="Drag to change alert price" disabled={!interactive}
+        <Button variant="outline" type="button" title="Drag to change alert price" disabled={!interactive || alerts.busy}
           onPointerDown={event => {
             const y = series.current?.priceToCoordinate(Number(draft.price));
             if (!event.isPrimary || event.button !== 0 || y == null) return;

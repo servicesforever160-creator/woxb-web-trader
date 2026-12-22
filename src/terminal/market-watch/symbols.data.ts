@@ -2,12 +2,14 @@ import type { MarketSymbols } from "@/src/services/api/market/get-market-symbols
 import { INSTRUMENTS } from "../topbar/instruments.data";
 
 export type MarketSymbol = {
+  symbolId: string;
   accountSymbol: string;
   baseSymbol: string;
   symbol: string;
   displaySymbol: string;
-  contractSize?: number;
+  contractSize: number;
   category: string;
+  order: number | null;
 };
 
 export function getBaseSymbol(symbol: string) {
@@ -23,16 +25,18 @@ export function getQuoteSymbol(symbol: string) {
 
 export function toMarketSymbols(categories: MarketSymbols): MarketSymbol[] {
   return Object.entries(categories).flatMap(([category, entries]) => {
-    const accountSymbols = new Map(entries.map(entry => [entry.symbol, Number(entry.contract_size)]));
+    const accountSymbols = new Map(entries.map((entry) => [entry.symbol, entry]));
 
-    return Array.from(accountSymbols, ([accountSymbol, size]) => {
+    return Array.from(accountSymbols, ([accountSymbol, entry]) => {
       const baseSymbol = getBaseSymbol(accountSymbol);
       const symbol = getQuoteSymbol(accountSymbol);
       const suffixStart = accountSymbol.indexOf(".");
       const displaySymbol = suffixStart === -1 ? symbol : symbol + accountSymbol.slice(suffixStart);
 
-      const contractSize = Number.isFinite(size) && size > 0 ? size : undefined;
-      return { accountSymbol, baseSymbol, symbol, displaySymbol, category, contractSize };
+      return {
+        symbolId: entry.symbol_id, accountSymbol, baseSymbol, symbol, displaySymbol,
+        category, contractSize: Number(entry.contract_size), order: entry.order,
+      };
     });
   });
 }

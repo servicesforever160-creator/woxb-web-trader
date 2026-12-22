@@ -4,7 +4,7 @@ import { Label } from "@/src/components/ui/label";
 
 import { Button } from "@/src/components/ui/button";
 import "./ChartArea.css";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { Candle, MarketQuotes, MarketTick } from "@/src/types/market";
 import type { Trade, ChangeProtection, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { EstimateAccount } from "@/src/terminal/order-panel/protectionEstimate";
@@ -21,9 +21,11 @@ import { Camera, ChevronRight, CirclePlus, Ellipsis, LayoutGrid, Maximize, Minim
 import TradingChart, { type ChartHandle } from "./components/TradingChart";
 import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
 import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
-import type { ChartNavigation } from "./utils/chartNavigation";
+import type { ChartNavigation, ChartRange } from "./utils/chartNavigation";
 import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
-import { useChartPreference } from "./useChartStorage";
+import { useChartSettings } from "./useChartSettings";
+import { readPriceScale, selectedChartRange, writePriceScale } from "./utils/chartSettings";
+import { indicatorChartSettings, replaceBuiltinIndicators } from "./chartIndicatorSettings";
 import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
@@ -33,6 +35,7 @@ type ChartAreaProps = {
   onAddInstrument: () => void;
   onChartHistory: (symbol: string, candles: Candle[]) => void;
   accountId?: string;
+  symbolId?: string;
   symbol: string;
   displaySymbol: string;
   order?: OrderDraft;
@@ -48,11 +51,16 @@ type ChartAreaProps = {
   subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
 };
 
-export default function ChartArea({
+export default function ChartArea(props: ChartAreaProps) {
+  return <StoredChartArea key={JSON.stringify([props.accountId, props.symbolId, props.symbol])} {...props} />;
+}
+
+function StoredChartArea({
   workspace,
   onAddInstrument,
   onChartHistory,
   accountId,
+  symbolId,
   symbol,
   displaySymbol,
   order,
@@ -68,10 +76,25 @@ export default function ChartArea({
   subscribeToTicks,
 }: ChartAreaProps) {
   const scope = JSON.stringify([accountId, symbol]);
-  const [savedInterval, setInterval] = useChartPreference(`woxb.chart.interval:${scope}`, "5min");
-  const interval = Object.hasOwn(TIMEFRAMES, savedInterval) ? savedInterval as Timeframe : "5min";
+  const { prefs } = usePreferences();
+  const saved = useChartSettings(scope, accountId, symbolId, prefs.source === "Ask" ? "ask" : "bid", workspace.chartDisplay.countdown);
+  const interval = saved.preferences.interval as Timeframe;
   const drawingKey = `woxb.chart.drawings.v1:${scope}:${interval}`;
-  const [settings, setSettings] = useState(DEFAULT_CHART_SETTINGS);
+  const chartType = saved.preferences.chartType as ChartSettings["type"];
+  const { chartIndicators } = useScripts();
+  const settings = useMemo(() => indicatorChartSettings(chartIndicators.items, chartType), [chartIndicators.items, chartType]);
+
+  function setSettings(next: ChartSettings) {
+    saved.update({ chartType: next.type });
+    if (next.indicators !== settings.indicators || next.hiddenIndicators !== settings.hiddenIndicators
+      || next.indicatorPeriods !== settings.indicatorPeriods || next.macdInputs !== settings.macdInputs) {
+      chartIndicators.setItems((items) => replaceBuiltinIndicators(items, next));
+    }
+  }
+
+  if (saved.loading) {
+    return <div className="chart-status" role="status"><span><Spinner aria-hidden className="mr-2 inline" />Loading chart settings…</span></div>;
+  }
 
   return (
     <ChartSession
@@ -80,6 +103,8 @@ export default function ChartArea({
       onChartHistory={onChartHistory}
       key={drawingKey}
       drawingKey={drawingKey}
+      accountId={accountId}
+      symbolId={symbolId}
       symbol={symbol}
       displaySymbol={displaySymbol}
       order={order}
@@ -94,7 +119,10 @@ export default function ChartArea({
       onChangeProtection={onChangeProtection}
       subscribeToTicks={subscribeToTicks}
       interval={interval}
-      onIntervalChange={setInterval}
+      onIntervalChange={next => {
+        if (next !== interval) saved.update({ interval: next, selectedRange: null });
+      }}
+      saved={saved}
       settings={settings}
       onSettingsChange={setSettings}
     />
@@ -106,6 +134,8 @@ function ChartSession({
   onAddInstrument,
   onChartHistory,
   drawingKey,
+  accountId,
+  symbolId,
   symbol,
   displaySymbol,
   order,
@@ -123,25 +153,98 @@ function ChartSession({
   settings,
   onSettingsChange,
   subscribeToTicks,
+  saved,
 }: ChartAreaProps & {
   drawingKey: string;
   interval: Timeframe;
   onIntervalChange: (interval: Timeframe) => void;
   settings: ChartSettings;
   onSettingsChange: (settings: ChartSettings) => void;
+  saved: ReturnType<typeof useChartSettings>;
 }) {
   const chart = useRef<ChartHandle>(null);
   const alerts = useContext(ChartAlertsContext);
   const scripts = useScripts();
   const { prefs, update } = usePreferences();
+  const { showOhlc: showPrices, showRangeToolbar: showRanges, priceScale, priceSource } = saved.preferences;
+  const display = useMemo(() => readPriceScale(priceScale), [priceScale]);
+  const countdown = priceScale.labels.countdownToBarClose;
+  const chartDisplay = { ...workspace.chartDisplay, countdown };
+  const [initialViewport] = useState(() => saved.initialViewport);
+  const previousSource = useRef(prefs.source);
+  const previousCountdown = useRef(workspace.chartDisplay.countdown);
+
+  function setCountdown(checked: boolean) {
+    saved.update(current => ({
+      priceScale: {
+        ...current.priceScale,
+        labels: { ...current.priceScale.labels, countdownToBarClose: checked },
+      },
+    }));
+  }
+
+  function setSource(source: "bid" | "ask") {
+    saved.update(current => ({
+      priceSource: source,
+      priceScale: {
+        ...current.priceScale,
+        lines: { ...current.priceScale.lines, ask: source === "ask" },
+      },
+    }));
+  }
+
+  const syncStoredSource = useEffectEvent(() => {
+    const source = priceSource === "ask" ? "Ask" : "Bid";
+    if (prefs.source !== source) update({ source });
+  });
+
+  useEffect(() => {
+    syncStoredSource();
+  }, []);
+
+  const syncWorkspace = useEffectEvent(() => {
+    if (previousSource.current !== prefs.source) {
+      previousSource.current = prefs.source;
+      const source = prefs.source === "Ask" ? "ask" : "bid";
+      if (source !== priceSource) setSource(source);
+    }
+    if (previousCountdown.current !== workspace.chartDisplay.countdown) {
+      previousCountdown.current = workspace.chartDisplay.countdown;
+      setCountdown(workspace.chartDisplay.countdown);
+    }
+  });
+
+  useEffect(() => {
+    syncWorkspace();
+  }, [prefs.source, workspace.chartDisplay.countdown]);
+
+  useEffect(() => {
+    chart.current?.captureViewport();
+  }, [saved.preferences]);
+
+  const chartWorkspace: Workspace = {
+    ...workspace,
+    chartDisplay,
+    setChartDisplay(change) {
+      const next = typeof change === "function" ? change(chartDisplay) : change;
+      setCountdown(next.countdown);
+      workspace.setChartDisplay(next);
+    },
+    captureLayout: () => ({ ...workspace.captureLayout(), chartDisplay }),
+    applyLayout(layout) {
+      setCountdown(layout.chartDisplay?.countdown ?? false);
+      workspace.applyLayout(layout);
+    },
+  };
+
   function openScript(id?: string) {
     setExpanded(false);
     scripts.open(id);
   }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showActions, setShowActions] = useState(false);
-  const [showPrices, setShowPrices] = useState(true);
-  const [showRanges, setShowRanges] = useState(false);
+  const setShowPrices = (showOhlc: boolean) => saved.update({ showOhlc });
+  const setShowRanges = (showRangeToolbar: boolean) => saved.update({ showRangeToolbar });
   const [past, setPast] = useState<ChartSettings[]>([]);
   const [future, setFuture] = useState<ChartSettings[]>([]);
 
@@ -162,6 +265,7 @@ function ChartSession({
   const historyExhaustedRef = useRef(false);
   const pagingRef = useRef<Promise<void> | null>(null);
   const navigationRequestRef = useRef<AbortController | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [navigation, setNavigation] = useState<ChartNavigation>();
   const [loadingRange, setLoadingRange] = useState(false);
   const [navigationMessage, setNavigationMessage] = useState("");
@@ -175,11 +279,38 @@ function ChartSession({
     }
   }), [subscribeToTicks, symbol, intervalSeconds, retainLive]);
 
+  const fetchOlderPage = useCallback(async (cursor: number, signal: AbortSignal, outputSize?: number) => {
+    const page = await fetchMarketHistory(symbol, interval, cursor, signal, outputSize);
+
+    // The history cursor can include the candle already at the start of the chart.
+    return page.filter((candle) => Date.parse(candle.date) < cursor);
+  }, [symbol, interval]);
+
   useEffect(() => {
     const controller = new AbortController();
+    const { signal } = controller;
     requestRef.current = controller;
 
-    fetchMarketHistory(symbol, interval, undefined, controller.signal).then(
+    async function loadHistory() {
+      const recent = await fetchMarketHistory(symbol, interval, undefined, signal);
+      if (!initialViewport) return recent;
+
+      const pages = [recent];
+      const start = Date.parse(initialViewport.time.anchorBarTime);
+      let oldest = recent[0];
+      while (oldest && Date.parse(oldest.date) > start && !signal.aborted) {
+        const older = await fetchOlderPage(Date.parse(oldest.date), signal, 1000);
+        if (!older.length) {
+          historyExhaustedRef.current = true;
+          break;
+        }
+        pages.push(older);
+        oldest = older[0];
+      }
+      return pages.reverse().flat();
+    }
+
+    loadHistory().then(
       (candles) => {
         if (controller.signal.aborted) return;
 
@@ -199,14 +330,7 @@ function ChartSession({
     return () => {
       controller.abort();
     };
-  }, [symbol, interval]);
-
-  const fetchOlderPage = useCallback(async (cursor: number, signal: AbortSignal, outputSize?: number) => {
-    const page = await fetchMarketHistory(symbol, interval, cursor, signal, outputSize);
-
-    // The history cursor can include the candle already at the start of the chart.
-    return page.filter((candle) => Date.parse(candle.date) < cursor);
-  }, [symbol, interval]);
+  }, [symbol, interval, fetchOlderPage, initialViewport, historyAttempt]);
 
   const loadOlder = useCallback(() => {
     const signal = requestRef.current?.signal;
@@ -238,7 +362,7 @@ function ChartSession({
     });
   }, [fetchOlderPage]);
 
-  async function navigate(target: ChartNavigation) {
+  async function navigate(target: ChartNavigation, preset?: ChartRange) {
     const sessionSignal = requestRef.current?.signal;
     if (!sessionSignal || sessionSignal.aborted || navigationRequestRef.current) return;
 
@@ -289,6 +413,7 @@ function ChartSession({
       }
 
       setNavigation({ ...target });
+      saved.update({ selectedRange: selectedChartRange(target, preset) });
     } catch (error) {
       if (!signal.aborted) {
         setNavigationMessage(error instanceof Error ? error.message : "Unable to load the selected range.");
@@ -353,8 +478,8 @@ function ChartSession({
               }}><Redo2 /></Button>
           </div>
           <div className="chart-actions" role="group" aria-label="Chart actions">
-            <WorkspaceMenu workspace={workspace} onApply={() => setExpanded(false)} />
-            <WorkspaceMenu workspace={workspace} saveShortcut onApply={() => setExpanded(false)} />
+            <WorkspaceMenu workspace={chartWorkspace} onApply={() => setExpanded(false)} />
+            <WorkspaceMenu workspace={chartWorkspace} saveShortcut onApply={() => setExpanded(false)} />
             <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
               <PopoverTrigger className="icon-button chart-quick-tools" title="Chart settings and price alerts" aria-label="Chart settings and price alerts">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -379,7 +504,7 @@ function ChartSession({
                   Show time ranges
                 </Label>
                 <Button variant="link" size="sm" className="text-left underline" onClick={() => {
-                  if (scripts.applied.length) scripts.remove();
+                  if (scripts.hasCustomIndicators) scripts.remove();
                   changeSettings(DEFAULT_CHART_SETTINGS);
                 }}>Reset chart and indicators</Button>
               </PopoverContent>
@@ -411,8 +536,12 @@ function ChartSession({
           </div>
         )}
         <Button variant="unstyled" type="button" className="chart-source" aria-label="Switch chart price source"
-          title={prefs.source === "Ask" ? "Live Ask line. Candles use Bid." : "Bid price"}
-          onClick={() => update({ source: prefs.source === "Bid" ? "Ask" : "Bid" })}>{prefs.source}</Button>
+          title={priceSource === "ask" ? "Live Ask price. Candles use Bid." : "Bid price"}
+          onClick={() => {
+            const next = priceSource === "bid" ? "ask" : "bid";
+            setSource(next);
+            update({ source: next === "ask" ? "Ask" : "Bid" });
+          }}>{priceSource === "ask" ? "Ask" : "Bid"}</Button>
       </div>
 
       <div className="chart-body">
@@ -420,13 +549,30 @@ function ChartSession({
           displaySymbol={displaySymbol}
           timeframe={TIMEFRAMES[interval].label}
           showPrices={showPrices}
-          chartDisplay={workspace.chartDisplay}
-          onCountdown={countdown => workspace.setChartDisplay(current => ({ ...current, countdown }))}
+          chartDisplay={chartDisplay}
+          onCountdown={setCountdown}
+          priceSource={priceSource}
+          scaleOptions={display}
+          scaleRatio={priceScale.lockPriceToBarRatio}
+          onScaleOptions={options => saved.update(current => ({
+            priceScale: {
+              ...writePriceScale(options, current.priceScale.labels.countdownToBarClose),
+              autoFit: current.priceScale.autoFit,
+              lockPriceToBarRatio: current.priceScale.lockPriceToBarRatio,
+              reference: display.mode === options.mode ? current.priceScale.reference : undefined,
+            },
+          }))}
+          onScaleRatio={ratio => saved.update(current => ({ priceScale: { ...current.priceScale, lockPriceToBarRatio: ratio } }))}
+          initialViewport={initialViewport}
+          onViewportChange={(viewport, interacted) => saved.captureViewport(interval, viewport, interacted)}
           onPriceAlert={alerts ? price => { setExpanded(false); alerts.createAt(price); } : undefined}
           onOrderPanel={panelHidden ? () => showOrderPanel() : undefined}
           ref={chart}
           onOpenScript={openScript}
           drawingKey={drawingKey}
+          accountId={accountId}
+          symbolId={symbolId}
+          drawingTimeframe={interval}
           intervalSeconds={intervalSeconds}
           symbol={symbol}
           theme={theme}
@@ -442,10 +588,26 @@ function ChartSession({
           onChangeProtection={onChangeProtection}
           onLoadOlder={loadOlder}
         >
+          {scripts.chartIndicators.error && (
+            <Button variant="outline" type="button" className="absolute bottom-8 right-3 z-10"
+              title={scripts.chartIndicators.error} onClick={scripts.chartIndicators.retry}>
+              Retry applied indicators
+            </Button>
+          )}
           {status && (
             <div className="chart-status" role="status">
               <span>{!history && <Spinner aria-hidden className="mr-2 inline" />}{status}</span>
+              {history && "error" in history && <Button variant="outline" size="xs" onClick={() => {
+                setHistory(undefined);
+                setHistoryAttempt(attempt => attempt + 1);
+              }}>Retry history</Button>}
             </div>
+          )}
+          {(saved.loadError || saved.saveError) && (
+            <Button variant="outline" type="button" className="absolute bottom-16 right-3 z-10"
+              title={saved.loadError || saved.saveError} onClick={saved.loadError ? saved.retryLoad : saved.retrySave}>
+              {saved.loadError ? "Retry loading chart settings" : "Retry saving chart settings"}
+            </Button>
           )}
           {pageError && (
             <Button variant="unstyled"
@@ -463,6 +625,7 @@ function ChartSession({
         loading={loadingRange}
         message={navigationMessage}
         onNavigate={navigate}
+        selectedRange={saved.preferences.selectedRange}
         onCancel={() => navigationRequestRef.current?.abort()}
       />}
     </div>

@@ -66,7 +66,7 @@ const getCookie = (name: string): string | undefined => {
   return decodeURIComponent(match.substring(name.length + 1));
 };
 
-const isViewMode = (): boolean => {
+export const isViewMode = (): boolean => {
   return !!getCookie("view_token");
 };
 

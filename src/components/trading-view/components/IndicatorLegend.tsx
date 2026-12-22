@@ -25,7 +25,7 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
   volumeTitle?: string;
 }) {
   const scripts = useScripts();
-  if (!settings.indicators.length && !scripts.applied.length) return null;
+  if (!settings.indicators.length && !scripts.hasCustomIndicators) return null;
 
   const hiddenIndicators = settings.hiddenIndicators ?? [];
   const macd = settings.macdInputs ?? DEFAULT_MACD_INPUTS;
@@ -82,7 +82,7 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
   const main = settings.indicators.filter(id => id !== "volume24h" || !volumeTitle);
   return (
     <>
-      {(main.length > 0 || scripts.applied.length > 0) && (
+      {(main.length > 0 || scripts.hasCustomIndicators) && (
         <ul className="chart-indicator-legend" aria-label="Applied indicators">
           {scripts.applied.map(({ id, definition, hidden }) => (
             <li key={id} className="chart-indicator-row">
@@ -95,6 +95,17 @@ export default function IndicatorLegend({ settings, onChange, onOpenScript, volu
                 onClick={() => scripts.remove(id)}><X /></Button>
             </li>
           ))}
+          {scripts.pineIndicators.map(({ custom_indicator_id }) => {
+            const label = scripts.files.find(({ id, remoteId }) => id === custom_indicator_id || remoteId === custom_indicator_id)
+              ?.name || "Pine indicator";
+            return (
+              <li key={custom_indicator_id} className="chart-indicator-row">
+                <span className="truncate" title="Pine Script cannot be rendered by this chart">{label}</span>
+                <Button variant="ghost" size="icon-xs" aria-label={"Remove " + label}
+                  onClick={() => scripts.remove(custom_indicator_id)}><X /></Button>
+              </li>
+            );
+          })}
           {main.map(indicatorRow)}
         </ul>
       )}

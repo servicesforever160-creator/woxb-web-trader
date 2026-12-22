@@ -1,8 +1,9 @@
 export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
 
-// Web Trader is mounted at the server root, outside the versioned /clients router.
-const WEB_TRADER_PATH = `${API_ORIGIN}/web-trader`;
+// Web Trader shares the API prefix with the clients router.
+const WEB_TRADER_PATH = `/web-trader`;
 const CUSTOM_INDICATORS_PATH = `${WEB_TRADER_PATH}/custom-indicators`;
+const PRICE_ALERTS_PATH = `${WEB_TRADER_PATH}/price-alerts`;
 
 const ENDPOINTS = {
   AUTH: {
@@ -26,6 +27,7 @@ const ENDPOINTS = {
     MARKETS: "/clients/symbols/markets-symbols",
     MARKET_ORDER: "/clients/symbols/markets-symbols/order",
     FAVORITES: "/clients/symbols/favorites",
+    SHORTCUTS: "/clients/symbols/shortcuts",
   },
   TRADE: {
     OPEN_MY_ACCOUNT: "/clients/trades/open/my-account",
@@ -45,6 +47,16 @@ const ENDPOINTS = {
     CUSTOM_INDICATORS: CUSTOM_INDICATORS_PATH,
     CUSTOM_INDICATOR_BY_ID: (indicatorId: string) =>
       `${CUSTOM_INDICATORS_PATH}/${encodeURIComponent(indicatorId)}`,
+    PRICE_ALERTS: PRICE_ALERTS_PATH,
+    PRICE_ALERT_BY_ID: (alertId: string) => `${PRICE_ALERTS_PATH}/${encodeURIComponent(alertId)}`,
+    PRICE_ALERT_HISTORY: `${PRICE_ALERTS_PATH}/history`,
+    CHART_SETTINGS: (accountId: string, symbolId: string) =>
+      `${WEB_TRADER_PATH}/chart-settings/${encodeURIComponent(accountId)}/${encodeURIComponent(symbolId)}`,
+    DRAWINGS: (accountId: string, symbolId: string, timeframe: string) =>
+      `${WEB_TRADER_PATH}/drawings/${encodeURIComponent(accountId)}/${encodeURIComponent(symbolId)}/${encodeURIComponent(timeframe)}`,
+    FAVORITE_DRAWING_TOOLS: `${WEB_TRADER_PATH}/drawings/favorite-tools`,
+    INDICATORS: (accountId: string, symbolId: string) =>
+      `${WEB_TRADER_PATH}/indicators/${encodeURIComponent(accountId)}/${encodeURIComponent(symbolId)}`,
   },
 } as const;
 

@@ -2,6 +2,9 @@ import { Button } from "@/src/components/ui/button";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useToolMenu } from "./useToolMenu";
 import { Check, ChevronRight, CircleHelp, Star } from "lucide-react";
+import { getFavoriteDrawingTools } from "@/src/services/api/drawings/get-favorite-drawing-tools.api";
+import { saveFavoriteDrawingTools } from "@/src/services/api/drawings/save-favorite-drawing-tools.api";
+import { chartRecordItems, useChartRecord, type ChartRecordApi } from "../useChartRecord";
 import { ANNOTATION_GROUPS, isAnnotationTool, SHAPE_GROUPS, isShapeTool, PATTERN_GROUPS, isPatternTool, FIB_GANN_GROUPS, isFibGannTool, isLineTool, isProjectionTool, LINE_GROUPS, PROJECTION_GROUPS, LINE_SHORTCUTS, type ShapeTool, type EditorTool } from "../constants/chartDrawings";
 import type { DrawingTool } from "../types/chartDrawings";
 import LineToolIcon from "./LineToolIcon";
@@ -48,42 +51,63 @@ function readFavorites(favoritesKey: string, accepts: (name: string) => name is 
   }
 }
 
+const favoritesApi: ChartRecordApi<EditorTool> = {
+  load: async (signal) => chartRecordItems(await getFavoriteDrawingTools(signal), "favorite_drawing_tools"),
+  save: (favorite_drawing_tools, revision) => saveFavoriteDrawingTools({ favorite_drawing_tools, revision }),
+};
+
+export function useFavoriteDrawingTools(signedIn: boolean) {
+  const [initial] = useState(() => [...new Set(Object.values(menus).flatMap(({ favoritesKey, accepts }) =>
+    readFavorites(favoritesKey, accepts),
+  ))]);
+  const record = useChartRecord(signedIn ? "favorite-drawing-tools" : undefined, favoritesApi, initial);
+
+  useEffect(() => {
+    if (signedIn) return;
+    try {
+      for (const { favoritesKey, accepts } of Object.values(menus)) {
+        localStorage.setItem(favoritesKey, JSON.stringify(record.items.filter(accepts)));
+      }
+    } catch {
+      // The toolbar can still keep favorites for this session.
+    }
+  }, [record.items, signedIn]);
+
+  return {
+    ...record,
+    toggle: (tool: EditorTool) => record.setItems((current) => current.includes(tool)
+      ? current.filter((item) => item !== tool)
+      : [...current, tool]),
+  };
+}
+
 type Props = {
   active: Partial<Record<EditorTool, boolean>>;
   initial: keyof typeof menus;
   selectedDrawing?: DrawingTool;
   onOpenChange?: (open: boolean) => void;
   onSelect: (tool: EditorTool) => void;
+  favoriteTools: ReturnType<typeof useFavoriteDrawingTools>;
 };
 
-export default function LineToolMenu({ active, initial, selectedDrawing, onOpenChange, onSelect }: Props) {
+export default function LineToolMenu({ active, initial, selectedDrawing, onOpenChange, onSelect, favoriteTools }: Props) {
   const projection = initial === "Long Position";
   const fib = initial === "Fib Retracement";
   const notes = initial === "Text";
   const shapes = initial === "Brush" || notes;
   const patterns = initial === "XABCD Pattern";
-  const { name, groups, accepts, favoritesKey } = menus[initial];
+  const { name, groups, accepts } = menus[initial];
   const { menuId, menu, trigger, open, setOpen, navigate } = useToolMenu(false, fib || patterns || shapes);
   const [help, setHelp] = useState<ShapeTool>();
   const [lastChosen, setLastChosen] = useState<EditorTool>();
   const selected = selectedDrawing && accepts(selectedDrawing) ? selectedDrawing : lastChosen ?? (shapes ? initial : undefined);
   const iconTool = selected ?? initial;
-  const [favorites, setFavorites] = useState(() => readFavorites(favoritesKey, accepts));
+  const favorites = favoriteTools.items.filter(accepts);
 
   function choose(tool: EditorTool) {
     menu.current?.hidePopover();
     setLastChosen(tool);
     onSelect(tool);
-  }
-
-  function toggleFavorite(tool: EditorTool) {
-    const next = favorites.includes(tool) ? favorites.filter(item => item !== tool) : [...favorites, tool];
-    setFavorites(next);
-    try {
-      localStorage.setItem(favoritesKey, JSON.stringify(next));
-    } catch {
-      // Keep favorites available in this chart when storage is disabled.
-    }
   }
 
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
@@ -142,6 +166,11 @@ export default function LineToolMenu({ active, initial, selectedDrawing, onOpenC
         }}
         onKeyDown={navigate}
       >
+        {favoriteTools.error && (
+          <Button variant="outline" size="sm" type="button" title={favoriteTools.error} onClick={favoriteTools.retry}>
+            Retry favorites
+          </Button>
+        )}
         {favorites.length > 0 && (
           <div className="line-tool-favorites" role="group" aria-label={"Favorite " + name.toLowerCase()}>
             {favorites.map(tool => (
@@ -185,7 +214,8 @@ export default function LineToolMenu({ active, initial, selectedDrawing, onOpenC
                     aria-label={"Favorite " + tool}
                     title={favorite ? "Remove from favorites" : "Add to favorites"}
                     aria-pressed={favorite}
-                    onClick={() => toggleFavorite(tool)}
+                    disabled={!favoriteTools.ready}
+                    onClick={() => favoriteTools.toggle(tool)}
                   >
                     <Star size={16} strokeWidth={1.5} fill={favorite ? "currentColor" : "none"} />
                   </Button>

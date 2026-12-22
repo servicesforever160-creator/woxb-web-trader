@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEventHandler } from "react";
 import { ChevronIcon } from "./ToolBarIcons";
 import { TOOL_GROUPS } from "../constants/chartToolbar";
-import LineToolMenu, { isToolMenu } from "./LineToolMenu";
+import LineToolMenu, { isToolMenu, useFavoriteDrawingTools } from "./LineToolMenu";
 import CursorMenu, { type CursorSettings } from "./CursorMenu";
 import ChartMarkerMenu from "./ChartMarkerMenu";
 import type { ChartMarker } from "../constants/chartMarkers";
@@ -14,12 +14,14 @@ type ChartToolbarProps = {
   selectedDrawing?: DrawingTool;
   active: Partial<Record<ToolbarAction, boolean>>;
   locked: boolean;
+  signedIn: boolean;
   onAction: (action: ToolbarAction) => void;
   onMarker: (marker: ChartMarker) => void;
   onProjectionOpen: (open: boolean) => void;
 };
 
-export default function ChartToolbar({ cursor, active, selectedDrawing, locked, onAction, onMarker, onProjectionOpen }: ChartToolbarProps) {
+export default function ChartToolbar({ cursor, active, selectedDrawing, locked, signedIn, onAction, onMarker, onProjectionOpen }: ChartToolbarProps) {
+  const favoriteTools = useFavoriteDrawingTools(signedIn);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
@@ -70,7 +72,7 @@ export default function ChartToolbar({ cursor, active, selectedDrawing, locked, 
             ) : isToolMenu(label) ? (
               <LineToolMenu key={label} initial={label} selectedDrawing={selectedDrawing}
                 onOpenChange={label === "Long Position" ? onProjectionOpen : undefined}
-                active={active} onSelect={onAction} />
+                active={active} onSelect={onAction} favoriteTools={favoriteTools} />
             ) : (
               <Button variant="unstyled"
                 key={label}

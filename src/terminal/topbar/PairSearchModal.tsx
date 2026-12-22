@@ -13,9 +13,10 @@ type PairSearchModalProps = {
   onAdd: (instrument: Instrument) => void;
   addedSymbols: string[];
   instruments: Instrument[];
+  disabled?: boolean;
 };
 
-export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments }: PairSearchModalProps) {
+export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, disabled }: PairSearchModalProps) {
   const [query, setQuery] = useState("");
 
   const search = useRef<HTMLInputElement>(null);
@@ -84,7 +85,7 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments }: P
                         variant={isAdded ? "outline" : "default"}
                         className="w-22 px-2 align-middle"
                         aria-label={`${isAdded ? "Added" : "Add"} ${label}`}
-                        disabled={isAdded}
+                        disabled={isAdded || disabled}
                         onClick={() => onAdd(pair)}
                       >
                         <span className="flex items-center gap-1.5">
