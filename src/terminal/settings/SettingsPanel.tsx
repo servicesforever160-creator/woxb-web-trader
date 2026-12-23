@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/src/components/ui/button";
 import { Switch as Toggle } from "@/src/components/ui/switch";
 import { CircleHelp, X } from "lucide-react";
-import { alignments, defaults, impacts, orderForms, sources, timeZones, zoneLabel, type Preferences } from "./preferences";
+import { alignments, defaults, impacts, oneClickHint, orderForms, sources, timeZones, zoneLabel, type Preferences } from "./preferences";
 import { usePreferences } from "./useTerminalSettings";
 import "./SettingsPanel.css";
 
@@ -70,7 +70,8 @@ export default function SettingsPanel({ onClose, children }: { onClose: () => vo
         <Switch name="autoLevels" title="Show TP and SL placement handles automatically on new order previews.">Set TP/SL automatically</Switch>
       </section>
       <Choice label="Open order mode" value={prefs.form} options={orderForms} onSelect={form => update({ form })} />
-      {prefs.form !== "Regular form" && <p>Preview only. Regular order confirmation stays active.</p>}
+      {prefs.form === "One-click form" && <p>{oneClickHint}</p>}
+      {prefs.form === "Risk calculator form" && <p>Risk and stop loss determine the volume. Review the calculated lots before confirming.</p>}
       <Choice label="Price source" value={prefs.source} options={sources} onSelect={source => update({ source })} />
       {prefs.source === "Ask" && <p>The Ask line uses live quotes. Historical candles use Bid prices.</p>}
       <Choice label="Time zone" value={zoneLabel(prefs.offset)} options={timeZones.map(zoneLabel)}

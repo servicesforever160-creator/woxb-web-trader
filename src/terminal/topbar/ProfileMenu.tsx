@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Lightbulb, LifeBuoy, LogOut, Settings, UserRound } from "lucide-react";
+import { Lightbulb, LifeBuoy, LogOut, UserRound } from "lucide-react";
 import { HeaderBtn } from "@/src/components/dashboard/btn";
 import { ProfileMenuHeader, ProfileMenuItem } from "@/src/components/dashboard/profile-menu";
 import { Separator } from "@/src/components/ui/separator";
@@ -8,11 +7,9 @@ import type { AccountDetail } from "./accountDetails";
 
 type ProfileMenuProps = {
   details: AccountDetail[];
-  onSettings: () => void;
 };
 
-export function ProfileMenu({ details, onSettings }: ProfileMenuProps) {
-  const [open, setOpen] = useState(false);
+export function ProfileMenu({ details }: ProfileMenuProps) {
   const account = new Map(details.map(({ label, value }) => [label, value]));
   const initials = account.get("Masked name")?.split(" ").map(part => part[0]).join("").slice(0, 2).toUpperCase();
   const number = account.get("Account number");
@@ -21,7 +18,7 @@ export function ProfileMenu({ details, onSettings }: ProfileMenuProps) {
     (number ? "#****" + (number.length > 4 ? number.slice(-4) : "") : "Web Trader");
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger render={<HeaderBtn />} className="profile-trigger" aria-label="Profile" title="Profile">
         {initials ? <span className="text-xs font-semibold" aria-hidden="true">{initials}</span> : <UserRound aria-hidden="true" />}
       </PopoverTrigger>
@@ -30,7 +27,6 @@ export function ProfileMenu({ details, onSettings }: ProfileMenuProps) {
         <ProfileMenuHeader displayName={name} email={contact} initials={initials || "W"} />
         <Separator />
         <div className="flex flex-col gap-0.5 p-2">
-          <ProfileMenuItem icon={Settings} label="Settings" onClick={() => { setOpen(false); onSettings(); }} />
           <ProfileMenuItem icon={LifeBuoy} label="Support">
             Contact WOXB support from your dashboard. For a trade issue, include the order number and instrument.
           </ProfileMenuItem>

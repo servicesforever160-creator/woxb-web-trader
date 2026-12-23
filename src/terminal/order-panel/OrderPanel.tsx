@@ -7,20 +7,20 @@ import { ChevronDown, Clock3, X } from "lucide-react";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import HiddenAmount from "../HiddenAmount";
 import { InfoTooltip } from "@/src/components/ui/info-tooltip";
-import { RiskReward, VolumeSlider } from "./OrderInsights";
+import { BidMoves, RiskField, RiskReward, VolumeSlider } from "./OrderInsights";
 import BuySellPanel from "./BuySellPanel";
 import NumberStepper from "./NumberStepper";
 import { orderPrices } from "./orderPrices";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import type { OpenTradeRequest } from "@/src/services/api/trade/trade.types";
+import type { OpenTradeRequest, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { MarketQuote } from "@/src/types/market";
 import { readOpenTradeBody } from "../utils/openTradeSubmission";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import ProtectionInput from "./ProtectionInput";
 import { defaultVolume, type OrderDraft } from "./useOrderDraft";
 
-import { orderForms } from "../settings/preferences";
+import { oneClickHint, orderForms } from "../settings/preferences";
 import { usePreferences } from "../settings/useTerminalSettings";
 
 function OrderFormSelect() {
@@ -29,9 +29,7 @@ function OrderFormSelect() {
   return (
     <div className="order-form-picker">
       <OptionSelect label="Order form" options={orderForms} value={form} onChange={form => update({ form })} />
-      {form !== orderForms[0] && (
-        <p role="status">Preview only. Regular order controls remain active.</p>
-      )}
+      {form === "One-click form" && <p role="status">{oneClickHint}</p>}
     </div>
   );
 }
@@ -94,21 +92,38 @@ export default function OrderPanel({
 }: OrderPanelProps) {
   const [validationError, setValidationError] = useState("");
   const [dismissedFeedback, setDismissedFeedback] = useState<OrderPanelProps["openFeedback"]>();
-  const { side: confirmationSide, volume, setVolume } = order;
+  const { side: confirmationSide, volume, setVolume, oneClick, riskMode } = order;
+  const compact = oneClick || riskMode;
   const isPending = order.orderType === "pending";
   const { pendingLabel } = order;
   const stopLossUnit = order.stop_loss.unit;
   const takeProfitUnit = order.take_profit.unit;
-  const prices = orderPrices(quote);
+  const prices = orderPrices(quote, compact ? order.precision : undefined);
   const [base] = symbol.split("/");
   const controlsDisabled = !!activeSubmission || !accountId || !symbol;
   const invalidEntry = isPending && (!supportsPendingOrders || !order.pendingType || !!order.entryError);
-  const invalid = invalidEntry || (confirmationSide &&
+  const invalid = invalidEntry || (riskMode && !volume) || (confirmationSide &&
     (order.errorFor("stop_loss", confirmationSide) || order.errorFor("take_profit", confirmationSide)));
+  const riskPrompt = !confirmationSide ? "Select Buy or Sell"
+    : !order.stop_loss.value && !order.risk.value ? "Set SL and Risk"
+    : !order.stop_loss.value ? "Set Stop Loss"
+    : !order.risk.value ? "Set Risk"
+    : invalidEntry ? "Check open price"
+    : !order.entry ? "Waiting for price" : "Check risk and stop loss";
 
   function clearFeedback() {
     setValidationError("");
     setDismissedFeedback(openFeedback);
+  }
+
+  function sideButtonProps(side: TradeSide) {
+    if (oneClick) {
+      return { type: "submit" as const, value: side, disabled: busy || invalidEntry || !order.canSubmitSide(side) };
+    }
+    return {
+      type: "button" as const, value: side, disabled: busy, "aria-pressed": confirmationSide === side,
+      onClick: () => { clearFeedback(); order.selectSide(side); },
+    };
   }
 
   function submitTrade(event: FormEvent<HTMLFormElement>) {
@@ -120,7 +135,7 @@ export default function OrderPanel({
 
     const side = submitter.value;
     if (side !== "Buy" && side !== "Sell") return;
-    if (side !== confirmationSide) return;
+    if (oneClick ? !order.canSubmitSide(side) : side !== confirmationSide) return;
     if (invalidEntry) return;
 
     const levelError = order.errorFor("stop_loss", side) || order.errorFor("take_profit", side);
@@ -129,9 +144,10 @@ export default function OrderPanel({
       return;
     }
     const values = new FormData(event.currentTarget);
-    const lots = Number(values.get("lots"));
+    const lots = riskMode ? Number(volume) : Number(values.get("lots"));
     const stopLoss = readOptionalLevel(values, stopLossUnit === "price" ? "stop_loss" : "stop_loss_pips");
     const takeProfit = readOptionalLevel(values, takeProfitUnit === "price" ? "take_profit" : "take_profit_pips");
+    if (riskMode && (invalid || stopLoss === undefined || stopLoss !== Number(order.stop_loss.value))) return;
 
     if (!Number.isFinite(lots) || lots <= 0 || [stopLoss, takeProfit].some(
       (price) => price !== undefined && (!Number.isFinite(price) || price <= 0),
@@ -140,7 +156,7 @@ export default function OrderPanel({
       return;
     }
 
-    setValidationError("");
+    clearFeedback();
     const request = {
       account_id: accountId,
       symbol,
@@ -155,7 +171,7 @@ export default function OrderPanel({
       const pending = { order_type: "pending", pending_type: order.pendingType, entry_price: order.entry } as const;
       if (order.useAbsoluteProtection) {
         onOpen({ account_id: accountId, symbol, type: side, lots, ...pending,
-          stop_loss: order.priceAt("stop_loss", order.entry), take_profit: order.priceAt("take_profit", order.entry) });
+          stop_loss: order.priceAt("stop_loss", order.entry, side), take_profit: order.priceAt("take_profit", order.entry, side) });
       } else {
         onOpen({ ...request, ...pending });
       }
@@ -164,13 +180,35 @@ export default function OrderPanel({
     }
   }
 
-  const estimate = isPending && !hideBalance ? order.costs(leverage) : undefined;
+  const estimate = (isPending || compact) && !hideBalance ? order.costs(leverage) : undefined;
+  const quotes = <BuySellPanel prices={prices} selectedSide={confirmationSide} currency={symbol.split("/")[1]}
+    compact={compact} limit={oneClick && isPending} buttonProps={sideButtonProps} />;
+  const protection = <>
+    <ProtectionInput level="take_profit" order={order} />
+    <ProtectionInput level="stop_loss" order={order} />
+  </>;
+  const levels = [order.take_profit, order.stop_loss].map((field, i) =>
+    field.value && `${i === 0 ? "TP" : "SL"} ${field.value}${field.unit === "pips" ? " pips" : ""}`
+  ).filter(Boolean).join(" · ");
+  const costs = <>
+    <dt>{compact ? "Fees (spread)" : isPending ? "Spread cost" : "Fees"}</dt>
+    <dd>{estimate?.spread ?? "—"} <InfoTooltip content={compact || isPending
+      ? "Estimated spread cost only. Commission and execution prices may vary."
+      : "A fee estimate is unavailable for this order."} /></dd>
+    <dt>Leverage</dt>
+    <dd>{hideBalance ? <HiddenAmount /> : leverage ?? "—"} <InfoTooltip content="Account leverage" /></dd>
+    <dt>Margin</dt><dd title={estimate?.margin ? "Estimated using account leverage. Instrument rules may differ."
+      : "Order margin estimate unavailable"}>{estimate?.margin ?? "—"}</dd>
+  </>;
 
   return (
-    <div className="order-bar-panel" data-untouched={!isPending && !confirmationSide && Number(volume) === Number(defaultVolume)}>
+    <div className="order-bar-panel" data-compact-order={compact} data-risk={riskMode}
+      data-untouched={!compact && !isPending && !confirmationSide && Number(volume) === Number(defaultVolume)}>
       <form aria-label="Trade order" onSubmit={submitTrade}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
+          if (event.key === "Enter" && (event.target instanceof HTMLInputElement || (oneClick && event.repeat))) {
+            event.preventDefault();
+          }
         }}>
         <div className="order-header">
           {symbol && <InstrumentIcon symbol={symbol} tab />}
@@ -180,71 +218,93 @@ export default function OrderPanel({
 
         <OrderFormSelect />
         <fieldset disabled={controlsDisabled} onChange={clearFeedback}>
-          <BuySellPanel prices={prices} selectedSide={confirmationSide}
-            currency={symbol.split("/")[1]} onSelect={side => {
-              clearFeedback();
-              order.selectSide(side);
-            }} />
+          {!oneClick && quotes}
+          {riskMode && <BidMoves key={symbol} bid={quote?.bid?.price} />}
 
           <TabNav label="Order type" className="order-types" value={order.orderType} onChange={(type) => {
             clearFeedback();
             order.setOrderType(type);
           }} tabs={[
             { value: "market", label: "Market" },
-            { value: "pending", label: "Pending", disabled: !supportsPendingOrders },
+            { value: "pending", label: oneClick ? "Limit" : "Pending", disabled: !supportsPendingOrders },
           ]} />
           {isPending && (
             <div className="pending-entry">
               <div className="order-label">
-                Open price
-                <InfoTooltip content="Buy below the ask or sell above the bid for a Limit order. The opposite prices create a Stop order." />
+                {oneClick ? "Limit price" : "Open price"}
+                <InfoTooltip content={oneClick ? "Only limit orders are available here. Use the regular form for stop orders."
+                  : "Buy below the ask or sell above the bid for a Limit order. The opposite prices create a Stop order."} />
               </div>
-              <NumberStepper label="Open price" name="entry_price" increment={order.pipSize} value={order.entryPrice}
+              <NumberStepper label={oneClick ? "Limit price" : "Open price"} name="entry_price" increment={order.pipSize} value={order.entryPrice}
                 stepBase={order.entryStepBase} disableStep={!order.entryPrice && !order.entryStepBase}
                 placeholder="Enter price" aria-invalid={!!order.entryError} aria-describedby="pending-entry-hint"
                 onValueChange={order.setEntryPrice} required>
-                {pendingLabel && <span className="pending-kind" role="status">{pendingLabel}</span>}
+                {!oneClick && pendingLabel && <span className="pending-kind" role="status">{pendingLabel}</span>}
               </NumberStepper>
               <p id="pending-entry-hint" role={order.entryError ? "alert" : undefined}>
                 {order.entryError || order.entryHint}
               </p>
             </div>
           )}
-          <div>
+          {riskMode ? <RiskField order={order} /> : <div>
             <span className="order-label">Volume</span>
             <NumberStepper label="Volume (lots)" increment={0.01} name="lots" value={volume} onValueChange={setVolume} required>
               <span>Lots</span>
             </NumberStepper>
-            <VolumeSlider disabled={controlsDisabled} order={order} />
-          </div>
+            {!oneClick && <VolumeSlider disabled={controlsDisabled} order={order} />}
+          </div>}
 
-          <ProtectionInput level="take_profit" order={order} />
-          <ProtectionInput level="stop_loss" order={order} />
-
-          <RiskReward order={order} />
-          {confirmationSide ? (
+          {oneClick ? <>
+            {quotes}
+            <div className="quick-order-info">
+              <BidMoves key={symbol} bid={quote?.bid?.price} />
+              <dl>{costs}</dl>
+              <details className="quick-order-more">
+                <summary>More <ChevronDown size={13} aria-hidden />{levels && <span>{levels}</span>}</summary>
+                {protection}
+              </details>
+            </div>
+          </> : riskMode ? <>
+            <ProtectionInput level="stop_loss" order={order} />
+            <ProtectionInput level="take_profit" order={order} />
+            <RiskReward order={order} />
+          </> : <>
+            {protection}
+            <RiskReward order={order} />
+          </>}
+          {confirmationSide || riskMode ? (
             <div className="order-actions">
+              {riskMode && !volume ? <Button variant="outline" type="button" disabled>{riskPrompt}</Button> :
               <Button key={isPending ? pendingLabel : "market"} variant="secondary" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
                 Confirm {confirmationSide}{isPending ? " " + (pendingLabel || "Pending") : ""} {volume || "—"} lots
-              </Button>
+              </Button>}
               <Button variant="outline" type="button" onClick={() => { clearFeedback(); order.cancel(); }}>
                 Cancel
               </Button>
             </div>
-          ) : !isPending && (
+          ) : !oneClick && !isPending && (
             <div className="order-actions">
               <div className="order-direct">
-                <Button variant="secondary" type="button" className="order-confirm" value="Buy" disabled={busy}
-                  onClick={() => { clearFeedback(); order.selectSide("Buy"); }}>
-                  Buy {base}
-                </Button>
-                <Button variant="secondary" type="button" className="order-confirm" value="Sell" disabled={busy}
-                  onClick={() => { clearFeedback(); order.selectSide("Sell"); }}>
-                  Sell {base}
-                </Button>
+                {(["Buy", "Sell"] as const).map(side => (
+                  <Button key={side} variant="secondary" className="order-confirm" {...sideButtonProps(side)}>
+                    {side} {base}
+                  </Button>
+                ))}
               </div>
             </div>
           )}
+          {riskMode && <div className="quick-order-info">
+            <dl>{costs}</dl>
+            <details className="quick-order-more">
+              <summary>More <ChevronDown size={13} aria-hidden /></summary>
+              <dl>
+                <dt>Volume</dt><dd>{volume ? volume + " lots" : "—"}</dd>
+                <dt>Entry</dt><dd>{confirmationSide ? order.entry ?? "—" : "—"}</dd>
+                <dt>Spread</dt><dd>{prices.spread}</dd>
+              </dl>
+              <p>Estimated loss excludes fees and slippage.</p>
+            </details>
+          </div>}
         </fieldset>
 
         {!accountId && <p className="mt-2 text-sm">Start an account session to trade.</p>}
@@ -272,21 +332,14 @@ export default function OrderPanel({
         )}
       </form>
 
-      <details className="order-details" key={order.orderType}>
+      {!compact && <details className="order-details" key={order.orderType}>
         <summary>Order details <ChevronDown size={14} aria-hidden /></summary>
         <dl>
-          <dt>{isPending ? "Spread cost" : "Fees"}</dt>
-          <dd>{estimate?.spread ?? "—"} <InfoTooltip content={isPending
-            ? "Estimated from the current spread. Execution prices and commission may vary."
-            : "A fee estimate is unavailable for this order."} /></dd>
-          <dt>Leverage</dt>
-          <dd>{hideBalance ? <HiddenAmount /> : leverage ?? "—"} <InfoTooltip content="Account leverage" /></dd>
-          <dt>Margin</dt><dd title={estimate?.margin ? "Estimated using account leverage. Instrument rules may differ."
-            : "Order margin estimate unavailable"}>{estimate?.margin ?? "—"}</dd>
+          {costs}
           <dt>Pip Value</dt><dd title="Pip value unavailable">—</dd>
           <dt>Spread</dt><dd>{prices.spread}</dd>
         </dl>
-      </details>
+      </details>}
     </div>
   );
 }

@@ -241,7 +241,7 @@ export const NotificaitonsDropDown = ({ className, hideDetails = false }: { clas
                         </div>
                     </div>
 
-                    <div ref={notificationContainerRef} className="max-h-[380px] overflow-y-auto">
+                    <div ref={notificationContainerRef} className="max-h-[380px] overflow-y-auto [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30! [&::-webkit-scrollbar-thumb:hover]:bg-muted-foreground/50!">
                         {loading ? (
                             <NotificationsSkeleton />
                         ) : notifications.length === 0 ? (

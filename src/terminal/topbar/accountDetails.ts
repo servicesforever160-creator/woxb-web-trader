@@ -19,6 +19,7 @@ type TraderAccount = {
 export type AccountDetail = {
   label: string;
   value: string;
+  amount?: number;
 };
 
 export type AccountUpdate = {
@@ -33,24 +34,26 @@ export type AccountUpdate = {
   floating_pnl: string;
 };
 
+const accountNumberFormat = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: "negative",
+});
+
 export function formatAmount(amount: unknown, currency: string) {
-  if (typeof amount !== "string" || !/^-?\d+(\.\d+)?$/.test(amount)) {
+  if (typeof amount !== "string" || !/^-?\d+(\.\d+)?$/.test(amount) || !Number.isFinite(Number(amount))) {
     return undefined;
   }
 
-  const [whole, fraction] = amount.split(".");
-  const decimals = (fraction ?? "").replace(/0+$/, "").padEnd(2, "0");
-
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-
-  return `${grouped}.${decimals}${currency ? ` ${currency}` : ""}`;
+  const formatted = accountNumberFormat.format(amount as `${number}`);
+  return currency ? `${formatted} ${currency}` : formatted;
 }
 
 function formatMarginLevel(level: string | null | undefined) {
   if (typeof level !== "string") return undefined;
 
-  const percentage = level.trim().replace(/%$/, "");
-  return /^-?\d+(\.\d+)?$/.test(percentage) ? `${percentage}%` : undefined;
+  const percentage = formatAmount(level.trim().replace(/%$/, ""), "");
+  return percentage ? `${percentage}%` : undefined;
 }
 
 export function readTraderAccount(cookie?: string): TraderAccount | null {
@@ -85,6 +88,9 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
   const currency = account.currency?.code;
   const currencyCode = typeof currency === "string" ? currency : "";
   const leverage = account.leverage?.leverage;
+  const money = (label: string, raw?: string) => ({
+    label, value: formatAmount(raw, currencyCode), amount: Number(raw),
+  });
 
   const details = [
     { label: "Account", value: account.nickname },
@@ -92,16 +98,10 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
     { label: "Masked email", value: maskedEmail(account.email) },
     { label: "Account number", value: account.account_number },
     { label: "Mode", value: account.mode?.name },
-    { label: "Balance", value: formatAmount(account.balance, currencyCode) },
-    { label: "Equity", value: formatAmount(account.equity, currencyCode) },
-    {
-      label: "Used margin",
-      value: formatAmount(account.margin_used, currencyCode),
-    },
-    {
-      label: "Free margin",
-      value: formatAmount(account.margin_free, currencyCode),
-    },
+    money("Balance", account.balance),
+    money("Equity", account.equity),
+    money("Used margin", account.margin_used),
+    money("Free margin", account.margin_free),
     { label: "Margin level", value: formatMarginLevel(account.margin_level) },
     { label: "Currency", value: currencyCode },
     { label: "Account type", value: account.account_type?.name },
@@ -122,10 +122,10 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
 
 export function applyAccountUpdate(details: AccountDetail[], update: AccountUpdate): AccountDetail[] {
   const liveDetails = readAccountDetails({ ...update, currency: { code: update.currency } });
-  const values = new Map(details.map(({ label, value }) => [label, value]));
+  const values = new Map(details.map(detail => [detail.label, detail]));
 
   if (update.margin_level === null) values.delete("Margin level");
-  for (const { label, value } of liveDetails) values.set(label, value);
+  for (const detail of liveDetails) values.set(detail.label, detail);
 
-  return Array.from(values, ([label, value]) => ({ label, value }));
+  return Array.from(values.values());
 }

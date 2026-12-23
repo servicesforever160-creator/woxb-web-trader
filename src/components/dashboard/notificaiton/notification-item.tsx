@@ -20,36 +20,25 @@ export function NotificationItem({
             data-notification-id={notification.id}
             data-is-read={notification.is_read}
             onClick={() => onRead(notification.id)}
-            className={`
+            className="
                 group
                 flex
                 w-full
+                items-center
                 gap-3
                 rounded-lg
                 px-3
                 py-3
                 text-left
                 transition-colors
-                hover:bg-muted/40
-                ${unread ? "bg-primary/5" : ""}
-            `}
+                hover:bg-muted/70
+            "
         >
-            <div
-                className={`
-                    flex
-                    size-8
-                    shrink-0
-                    items-center
-                    justify-center
-                    rounded-lg
-                    transition-colors
-                    ${unread
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground"
-                    }
-                `}
-            >
-                <Bell className="size-3.5" />
+            <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <Bell className="size-4" aria-hidden="true" />
+                {unread && (
+                    <span aria-hidden="true" className="absolute right-0 top-0 size-1.5 rounded-full bg-primary ring-2 ring-card" />
+                )}
             </div>
 
             <div className="min-w-0 flex-1">
@@ -67,14 +56,16 @@ export function NotificationItem({
                         {notification.title}
                     </p>
 
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className="shrink-0 text-xs text-muted-foreground group-hover:text-foreground">
                         {unread ? "Mark read" : formatTime(notification.created_at)}
                     </span>
                 </div>
 
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    {notification.description}
-                </p>
+                {notification.description && (
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {notification.description}
+                    </p>
+                )}
             </div>
         </button>
     );

@@ -215,14 +215,14 @@ export default function TerminalGrid({
 
   const workspaceControls = { ...workspace, accountId, captureLayout, applyLayout };
   const currency = details.find(detail => detail.label === "Currency")?.value;
-  const displayedBalance = details.find(detail => detail.label === "Balance")?.value;
   const estimateAccount = {
     currency,
-    balance: privacy.hideBalance === false && displayedBalance
-      ? Number(displayedBalance.split(" ")[0].replaceAll(",", "")) : undefined,
+    balance: privacy.hideBalance === false ? details.find(detail => detail.label === "Balance")?.amount : undefined,
   };
   const order = useOrderDraft(activeSymbol, quotes,
-    { ...estimateAccount, contractSize: Number(activeInstrument?.contractSize) }, trades.acceptedKey);
+    { ...estimateAccount, contractSize: Number(activeInstrument?.contractSize),
+      equity: privacy.hideBalance === false ? details.find(detail => detail.label === "Equity")?.amount : undefined },
+    trades.acceptedKey, settings.prefs.form);
 
   return (
     <SettingsContext.Provider value={settings}>
@@ -242,7 +242,6 @@ export default function TerminalGrid({
             onDownloadLog={livePositions.ready && !livePositions.error
               ? () => downloadTradingLog(livePositions.positions, livePositions.closed)
               : undefined}
-            onShowTab={showTab}
             {...topbarInstruments}
             theme={theme}
             themePreference={preference}

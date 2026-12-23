@@ -33,7 +33,7 @@ export function symbolProfits(positions: ReadonlyMap<string, Trade>, quotes: Mar
     const mark = positionMark(trade, quotes, currency);
     const previous = totals.get(symbol);
     totals.set(symbol, {
-      amount: (previous?.amount ?? 0) + Number(mark.pnl),
+      amount: (previous?.amount ?? 0) + mark.pnlAmount,
       estimated: mark.estimated || !!previous?.estimated,
     });
   }

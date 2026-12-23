@@ -1,5 +1,49 @@
 import { Slider } from "@/src/components/ui/data-table/number-slider";
+import { InfoTooltip } from "@/src/components/ui/info-tooltip";
+import { OptionSelect } from "@/src/components/ui/option-select";
+import { useState } from "react";
+import NumberStepper from "./NumberStepper";
 import type { OrderDraft } from "./useOrderDraft";
+
+export function RiskField({ order }: { order: OrderDraft }) {
+  const { risk, setRisk, currency, riskError } = order;
+  const percent = risk.unit === "percent";
+  return <div>
+    <div className="order-label">
+      Risk
+      <InfoTooltip content="Enter an amount or a percentage of current equity. Volume rounds down to 0.01 lots using the stop loss distance. Fees and slippage can increase the loss." />
+    </div>
+    <NumberStepper label="Risk" name="risk" value={risk.value} placeholder="Not set" required
+      increment={percent ? 0.1 : 1} max={percent ? 100 : undefined} aria-invalid={!!riskError}
+      onValueChange={value => setRisk({ ...risk, value })}>
+      <div className="order-unit">
+        <OptionSelect label="Risk unit" options={["amount", "percent"] as const} value={risk.unit}
+          format={unit => unit === "amount" ? currency || "Amount" : "% Equity"}
+          onChange={unit => setRisk({ unit, value: "" })} />
+      </div>
+    </NumberStepper>
+    {riskError && <p role="alert">{riskError}</p>}
+  </div>;
+}
+
+// The quote feed provides bid changes, not broker-wide buy/sell volumes.
+export function BidMoves({ bid: price }: { bid?: number }) {
+  const bid = price && Number.isFinite(price) && price > 0 ? price : undefined;
+  const [sample, setSample] = useState({ bid, moves: [] as boolean[] });
+  if (sample.bid !== bid) {
+    const moves = bid && sample.bid ? [...sample.moves.slice(-49), bid > sample.bid] : [];
+    setSample({ bid, moves });
+  }
+  const count = sample.moves.length;
+  const up = count ? Math.round(100 * sample.moves.filter(Boolean).length / count) : undefined;
+  const hint = count ? `Share of upward and downward moves across the last ${count} bid changes for this symbol.`
+    : "Waiting for bid changes.";
+  return <div className="bid-moves" title={hint} aria-label={hint} role="img">
+    <span>Down {up === undefined ? "—" : 100 - up + "%"}</span>
+    <div>{up !== undefined && <i style={{ width: 100 - up + "%" }} />}</div>
+    <span>{up === undefined ? "—" : up + "%"} Up</span>
+  </div>;
+}
 
 export function VolumeSlider({ order, disabled }: { order: OrderDraft; disabled: boolean }) {
   const lots = Number(order.volume);

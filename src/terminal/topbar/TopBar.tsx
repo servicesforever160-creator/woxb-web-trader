@@ -21,7 +21,6 @@ import type { useTopbarInstruments } from "./useTopbarInstruments";
 import type { Instrument } from "./instruments.data";
 import type { AccountDetail } from "./accountDetails";
 import type { Theme, ThemePreference } from "../hooks/useTheme";
-import type { TerminalTab } from "../settings-bar/SettingsBar";
 import AccountCard, { type BalancePrivacy } from "./AccountCard";
 
 const themeOptions = [
@@ -70,13 +69,12 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
   theme: Theme;
   themePreference: ThemePreference;
   onThemeChange: (preference: ThemePreference) => void;
-  onShowTab: (tab: TerminalTab) => void;
   marketLoading: boolean;
 };
 
 export default function TopBar({
   accountId, accountDetails, privacy, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
-  setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange, onShowTab,
+  setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange,
   isInstrumentModalOpen, setIsInstrumentModalOpen,
   shortcutsLoading, shortcutsError, retryShortcuts, canEditShortcuts, savingShortcuts, marketLoading,
 }: TopBarProps) {
@@ -154,7 +152,7 @@ export default function TopBar({
             </PopoverContent>
           </Popover>
           <AppsMenu />
-          <ProfileMenu details={accountDetails} onSettings={() => onShowTab("settings")} />
+          <ProfileMenu details={accountDetails} />
         </div>
       </div>
       <nav className="pairs-bar" aria-label="Instrument tabs">

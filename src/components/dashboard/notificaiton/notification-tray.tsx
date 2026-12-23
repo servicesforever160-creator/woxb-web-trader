@@ -20,14 +20,10 @@ export function NotificationTray({
     return (
         <motion.div
             layout
-            className="mx-2 mb-2 mt-2 overflow-hidden rounded-lg border border-primary/30 bg-primary/10"
+            className="overflow-hidden border-y border-foreground/10"
         >
-            <div className="flex items-center gap-2 px-3 pb-1 pt-2.5">
-                <span className="relative flex size-1.5 rounded-full bg-primary">
-                    <span className="absolute inset-0 animate-ping rounded-full bg-primary opacity-75" />
-                </span>
-
-                <span className="text-xs font-medium text-primary">
+            <div className="flex items-center justify-between bg-background-muted px-4 py-2">
+                <span className="text-xs font-medium text-muted-foreground">
                     {items.length} new
                 </span>
 
@@ -35,10 +31,9 @@ export function NotificationTray({
                     type="button"
                     onClick={onMarkAllRead}
                     className="
-                        ml-auto
                         rounded-lg
                         border
-                        border-primary/30
+                        border-foreground/10
                         bg-card
                         px-2.5
                         py-1
@@ -46,7 +41,7 @@ export function NotificationTray({
                         font-medium
                         text-foreground
                         transition-colors
-                        hover:bg-primary/10
+                        hover:bg-muted
                     "
                 >
                     Mark all read
@@ -62,7 +57,7 @@ export function NotificationTray({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, height: 0, marginTop: 0 }}
                         transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                        className="px-1"
+                        className="border-t border-foreground/[0.07] px-1"
                     >
                         <NotificationItem
                             notification={notification}

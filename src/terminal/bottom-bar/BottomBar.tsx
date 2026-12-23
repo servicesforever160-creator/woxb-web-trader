@@ -20,7 +20,7 @@ export default function BottomBar({ details, hidden, isConnected }: {
     const timer = window.setInterval(() => setConnected(isConnected()), 1500);
     return () => window.clearInterval(timer);
   }, [isConnected]);
-  const amount = (key: string) => Number(details.find(item => item.label === key)?.value.split(" ")[0].replaceAll(",", ""));
+  const amount = (key: string) => details.find(item => item.label === key)?.amount ?? NaN;
   const equity = amount("Equity");
   const used = amount("Used margin");
   const usage = equity > 0 && used >= 0 ? used / equity * 100 : NaN;

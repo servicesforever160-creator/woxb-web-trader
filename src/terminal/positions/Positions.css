@@ -115,6 +115,13 @@
 .trade-detail[open] summary { margin-bottom: 5px; }
 .trade-detail[open] .trade-symbol > svg { transform: rotate(180deg); }
 .trade-symbol { font-weight: 500; color: var(--terminal-text); font-size: 13px; }
+.trade-order-number {
+  display: block;
+  color: var(--terminal-muted-text);
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .trade-track {
   display: block;
   background: linear-gradient(90deg, var(--terminal-sell), var(--terminal-divider) 45%, var(--terminal-positive));

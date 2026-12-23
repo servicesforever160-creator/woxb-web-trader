@@ -1,15 +1,12 @@
 import { Badge } from "@/src/components/ui/badge";
 import { useState } from "react";
-
-const format = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2, maximumFractionDigits: 3, signDisplay: "exceptZero",
-});
+import { pnlFormat } from "../utils/pnlFormat";
 
 export function FloatingProfit({ value, currency }: { value?: string; currency?: string }) {
   const amount = value?.trim() ? Number(value) : NaN;
   if (!Number.isFinite(amount)) return null;
   return <Badge variant="outline" className="floating-profit border-0 text-inherit" data-sign={Math.sign(amount)} title={value + " " + (currency ?? "")}>
-    {format.format(amount)} {currency}
+    {pnlFormat.format(amount)} {currency}
   </Badge>;
 }
 
