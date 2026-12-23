@@ -1,4 +1,5 @@
 export const orderForms = ["Regular form", "One-click form", "Risk calculator form"] as const;
+export const oneClickHint = "Buy and Sell skip confirmation.";
 export const alignments = ["Left", "Center", "Right"] as const;
 export const sources = ["Bid", "Ask"] as const;
 export const impacts = ["High", "Middle", "Low", "Lowest"] as const;
@@ -42,7 +43,10 @@ export function readPreferences(raw: string | null): Preferences {
       }
     }
     if (alignments.includes(saved.alignment)) result.alignment = saved.alignment;
-    if (orderForms.includes(saved.form)) result.form = saved.form;
+    // Older versions saved this choice while one-click was only a preview.
+    if (orderForms.includes(saved.form) && (saved.form !== "One-click form" || saved.oneClickEnabled === true)) {
+      result.form = saved.form;
+    }
     if (sources.includes(saved.source)) result.source = saved.source;
     if (timeZones.includes(saved.offset)) result.offset = saved.offset;
   } catch {

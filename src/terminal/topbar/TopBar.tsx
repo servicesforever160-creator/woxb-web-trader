@@ -44,7 +44,6 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
   theme: Theme;
   themePreference: ThemePreference;
   onThemeChange: (preference: ThemePreference) => void;
-  onShowTab: (tab: TerminalTab) => void;
   marketLoading: boolean;
 };
 
@@ -162,7 +161,7 @@ export default function TopBar({
             </PopoverContent>
           </Popover>
           <AppsMenu />
-          <ProfileMenu details={accountDetails} onSettings={() => onShowTab("settings")} />
+          <ProfileMenu details={accountDetails} />
         </div>
       </div>
       <nav className="pairs-bar" aria-label="Instrument tabs">

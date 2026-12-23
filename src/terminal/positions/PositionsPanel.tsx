@@ -17,7 +17,7 @@ import { positionMark } from "./positionMark";
 import { TRADE_PAGE_SIZE, type useLivePositions } from "../hooks/useLivePositions";
 import type { usePendingTrades } from "../hooks/usePendingTrades";
 import "./Positions.css";
-import { EXTRA_POSITION_TABS, TRADE_COLUMNS, getTradeCells } from "./positions.data";
+import { EXTRA_POSITION_TABS, TRADE_COLUMNS, formatTradeDecimal, formatTradeTime, getTradeCells } from "./positions.data";
 import type { PositionTabId } from "./positions.data";
 
 function protectionWarning(column: string, trade: Trade) {
@@ -66,22 +66,31 @@ type TradeLoad = {
   error?: string;
 };
 
-function TradeSymbol({ trade, price }: { trade: Trade; price?: number }) {
+function TradeSymbol({ trade, price, isHistory }: { trade: Trade; price?: number; isHistory: boolean }) {
   const stop = Number(trade.stop_loss);
   const target = Number(trade.take_profit);
   const showProgress = price !== undefined && price > 0 && stop > 0 && target > 0 && target !== stop;
   const progress = showProgress ? Math.max(0, Math.min(100, (price - stop) / (target - stop) * 100)) : 0;
   return <details className="trade-detail">
     <summary>
-      <span className="trade-symbol"><InstrumentIcon symbol={trade.symbol} />{trade.symbol}<ChevronDown size={12} /></span>
+      <span className="trade-symbol">
+        <InstrumentIcon symbol={trade.symbol} />
+        {isHistory ? (
+          <span className="leading-4">
+            {trade.symbol}
+            <span className="trade-order-number"><span className="sr-only">Order </span>#{trade.order_number}</span>
+          </span>
+        ) : trade.symbol}
+        <ChevronDown size={12} />
+      </span>
       {showProgress ? <span className="trade-track" role="img" aria-label="Price between SL and TP"
-        title={"SL " + trade.stop_loss + " / TP " + trade.take_profit}>
+        title={"SL " + formatTradeDecimal(stop) + " / TP " + formatTradeDecimal(target)}>
         <i style={{ left: progress + "%" }} />
       </span> : null}
     </summary>
-    <div>#{trade.order_number}</div>
-    {trade.open_time && <div>{trade.open_time}</div>}
-    {trade.close_time && <div>{trade.close_time}</div>}
+    {!isHistory && <div>#{trade.order_number}</div>}
+    {trade.open_time && <div title={trade.open_time}>Opened {formatTradeTime(trade.open_time)}</div>}
+    {trade.close_time && <div title={trade.close_time}>Closed {formatTradeTime(trade.close_time)}</div>}
   </details>;
 }
 
@@ -106,7 +115,7 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
   const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
   const columns = TRADE_COLUMNS[tab];
   const headings: Record<string, string> = {
-    Lots: "Volume, lots", "Open Price": "Open price", "Market Price": "Current price",
+    Lots: "Volume, lots", "Open Price": "Open price", "Close Price": "Close price", "Market Price": "Current price",
     TP: "T/P", SL: "S/L", "P/L": currency ? "P/L, " + currency : "P/L", Action: "",
   };
   const isHistory = tab === "history";
@@ -190,9 +199,10 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
               <TableRow key={trade.id}>
                 {getTradeCells(tab, trade, mark).map((value, index) => (
                   <TableCell key={columns[index]} data-column={columns[index]} className={getCellClass(value, columns[index])}
-                    title={columns[index] === "P/L" && mark?.estimated ? "Estimated from the latest quote" : undefined}>
+                    title={columns[index] === "Closed" ? trade.close_time ?? undefined
+                      : columns[index] === "P/L" && mark?.estimated ? "Estimated from the latest quote" : undefined}>
                     {columns[index] === "Symbol"
-                      ? <TradeSymbol trade={trade} price={mark?.price} />
+                      ? <TradeSymbol trade={trade} price={mark?.price} isHistory={isHistory} />
                       : columns[index] === "P/L" ? <Badge variant="outline" className="pnl-badge h-auto border-0 text-inherit">{value}</Badge> : value}
                     {protectionWarning(columns[index], trade)}
                   </TableCell>

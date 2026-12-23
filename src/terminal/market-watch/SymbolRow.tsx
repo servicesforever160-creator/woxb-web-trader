@@ -10,6 +10,7 @@ import type { MarketQuote } from "@/src/types/market";
 import type { MarketSymbol } from "./symbols.data";
 import type { ColumnId } from "./QuoteTableHeader";
 import { formatQuotePrice, type DayPreview, type SymbolPnl } from "./quotePreview";
+import { pnlFormat } from "../utils/pnlFormat";
 
 type SymbolRowProps = {
   columns: { id: ColumnId; label: string }[];
@@ -30,10 +31,6 @@ type SymbolRowProps = {
 
 const MARKET_SYMBOL_ROW = "market-symbol-row";
 type DraggedRow = { id: string; index: number };
-
-const pnlFormat = new Intl.NumberFormat("en-US", {
-  signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 3,
-});
 
 function DailyChange({ preview, bid }: { preview?: DayPreview; bid?: number }) {
   if (!preview) return <span title="Full day history unavailable">—</span>;

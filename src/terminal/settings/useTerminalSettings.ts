@@ -15,7 +15,7 @@ export function useTerminalSettings(accountId: string | undefined, notice: reado
     const next = { ...prefs, ...patch };
     setPrefs(next);
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      localStorage.setItem(key, JSON.stringify({ ...next, oneClickEnabled: next.form === "One-click form" }));
       setUnsaved(false);
     } catch { setUnsaved(true); }
   }

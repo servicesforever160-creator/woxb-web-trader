@@ -2,16 +2,13 @@ import type { Trade } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
 import { getQuoteSymbol } from "../market-watch/symbols.data";
 import { estimateAmount } from "../order-panel/protectionEstimate";
+import { pnlFormat } from "../utils/pnlFormat";
 
 // Local receipt times order socket messages without comparing server clocks.
 export type PricedTrade = Trade & {
   priceReceivedAt?: number;
   pnlSnapshot?: { receivedAt: number; price: number };
 };
-
-const display = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2, maximumFractionDigits: 3, signDisplay: "exceptZero", useGrouping: false,
-});
 
 export function positionMark(trade: PricedTrade, quotes: MarketQuotes, currency?: string) {
   const symbol = getQuoteSymbol(trade.symbol);
@@ -27,7 +24,7 @@ export function positionMark(trade: PricedTrade, quotes: MarketQuotes, currency?
   const priceTime = fromQuote ? side.receivedAt : trade.priceReceivedAt;
   const newer = !snapshot || (priceTime ?? 0) > snapshot.receivedAt;
   const reference = snapshot ? snapshot.price : serverPrice;
-  const fallback = { price, pnl: hasPnl ? display.format(reported) : "—", estimated: false };
+  const fallback = { price, pnlAmount: reported, pnl: hasPnl ? pnlFormat.format(reported) : "—", estimated: false };
 
   if (!(price > 0) || !currency || (hasPnl && (!newer || price === reference))) return fallback;
 
@@ -41,5 +38,5 @@ export function positionMark(trade: PricedTrade, quotes: MarketQuotes, currency?
   });
   if (!delta || delta.currency !== currency) return fallback;
   const amount = (anchored ? reported : 0) + delta.amount;
-  return { price, pnl: display.format(amount), estimated: true };
+  return { price, pnlAmount: amount, pnl: pnlFormat.format(amount), estimated: true };
 }
