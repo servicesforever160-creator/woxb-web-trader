@@ -58,8 +58,8 @@ type AccountCardProps = {
   details: AccountDetail[];
   floating?: string;
   privacy: BalancePrivacy;
-  depositHref: string;
   onDownloadLog?: () => void;
+  depositHref: string;
 };
 
 export default function AccountCard({
@@ -67,8 +67,8 @@ export default function AccountCard({
   details,
   floating,
   privacy,
-  onTopUp,
   onDownloadLog,
+  depositHref,
 }: AccountCardProps) {
   const [panel, setPanel] = useState<"switch" | "balance" | null>(null);
   const switcher = useAccountSwitcher(panel === "switch", accountId);
@@ -165,11 +165,11 @@ export default function AccountCard({
           </TooltipProvider>
           <div className="account-card-funding">
             <Button
-              nativeButton={false}
-              render={<a href={depositHref} target="_blank" rel="noopener noreferrer" />}
+              type="button"
               className="w-full"
-              title="Deposit in your dashboard (opens in a new tab)"
-              onClick={() => setPanel(null)}
+              onClick={() => {
+                setPanel(null);
+              }}
             >
               Top Up
             </Button>

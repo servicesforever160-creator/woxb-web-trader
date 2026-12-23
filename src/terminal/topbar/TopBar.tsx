@@ -65,7 +65,6 @@ export default function TopBar({
   theme,
   themePreference,
   onThemeChange,
-  onShowTab,
   isInstrumentModalOpen,
   setIsInstrumentModalOpen,
   shortcutsLoading,
@@ -76,8 +75,8 @@ export default function TopBar({
   marketLoading,
 }: TopBarProps) {
   const depositHref = accountId && !isViewMode()
-    ? `${dashboardOrigin}/deposit?accountId=${encodeURIComponent(accountId)}`
-    : `${dashboardOrigin}/deposit`;
+    ? `${process.env.NEXT_PUBLIC_DASHBOARD_URL}/deposit?accountId=${encodeURIComponent(accountId)}`
+    : `${process.env.NEXT_PUBLIC_DASHBOARD_URL}/deposit`;
   const today = new Date().toISOString().slice(0, 10);
   const hasActivePrice = quotes[activeSymbol]?.bid !== undefined;
   const selected = useRef<HTMLDivElement>(null);
@@ -158,7 +157,7 @@ export default function TopBar({
             </PopoverContent>
           </Popover>
           <AppsMenu />
-          <ProfileMenu details={accountDetails} />
+          <ProfileMenu details={accountDetails}  onSettings={() => {{}}}/>
         </div>
       </div>
       <nav className="pairs-bar" aria-label="Instrument tabs">

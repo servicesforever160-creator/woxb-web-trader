@@ -13,7 +13,7 @@ export default function BottomBar({ details, hidden }: {
   details: AccountDetail[];
   hidden: boolean;
 }) {
-  const amount = (key: string) => details.find(item => item.label === key)?.amount ?? NaN;
+  const amount = (key: string) => Number(details.find(item => item.label === key)?.value.split(" ")[0].replaceAll(",", ""));
   const equity = amount("Equity");
   const used = amount("Used margin");
   const usage = equity > 0 && used >= 0 ? used / equity * 100 : NaN;
