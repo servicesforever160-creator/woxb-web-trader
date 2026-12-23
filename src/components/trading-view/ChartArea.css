@@ -253,55 +253,6 @@
 .chart-ohlc b { font-weight: 400; color: var(--terminal-positive); }
 .chart-ohlc[data-negative="true"] b { color: var(--terminal-negative); }
 #tv-attr-logo { display: none; }
-.chart-loader {
-  container-type: size;
-  display: flex;
-  height: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding-inline: 8px;
-  text-align: center;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--terminal-muted-text);
-  pointer-events: none;
-  background: radial-gradient(ellipse 140px 100px at 50% calc(50% - 24px),
-    color-mix(in srgb, var(--primary) 10%, transparent), transparent);
-}
-.chart-plot > .chart-loader {
-  position: absolute;
-  inset: 0;
-  background-color: var(--terminal-card);
-}
-.chart-loader .woxb-panel-title { color: var(--terminal-text); }
-.chart-loader svg {
-  width: min(76px, 55cqw, 50cqh);
-  margin-bottom: 10px;
-  color: color-mix(in srgb, var(--primary) 75%, var(--gold-ink));
-  filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--primary) 22%, transparent));
-}
-.chart-loader path { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-@media (prefers-reduced-motion: no-preference) {
-  .chart-loader g {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: chart-candle-pulse 1.6s ease-in-out infinite;
-  }
-  .chart-loader g:nth-child(2) { animation-delay: -1.44s; }
-  .chart-loader g:nth-child(3) { animation-delay: -1.28s; }
-  .chart-loader g:nth-child(4) { animation-delay: -1.12s; }
-  .chart-loader g:nth-child(5) { animation-delay: -.96s; }
-}
-@keyframes chart-candle-pulse {
-  0%, 100% { transform: scaleY(.55); opacity: .5; }
-  45% { transform: scaleY(1); opacity: 1; }
-}
-@container (max-height: 100px) {
-  .chart-loader svg { margin-bottom: 0; }
-  .chart-loader .woxb-panel-title { display: none; }
-}
 .chart-status {
   position: absolute;
   inset: 0;

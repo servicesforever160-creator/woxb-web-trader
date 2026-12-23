@@ -173,7 +173,6 @@
   box-shadow: 0 3px 10px color-mix(in srgb, var(--primary) 24%, transparent);
 }
 .topbar-deposit svg { margin-right: 7px; }
-.topbar-deposit[data-popup-open] { background: var(--primary-light); }
 .terminal .topbar-actions .header-btn {
   width: var(--header-control);
   height: var(--header-control);

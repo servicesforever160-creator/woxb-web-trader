@@ -326,8 +326,12 @@ export function createTradeLineLayer(
       const key = hit.line.key;
       const small = compact.has(key);
       const onCross = !hit.add && !small && x >= hit.x + hit.width - 24;
-      if (onCross && editable && !hit.line.level && hit.width >= 24) {
-        return { key, closeTradeId: hit.line.tradeId, toggle: false, title: "Close trade #" + hit.line.trade.order_number };
+      if (editable && !hit.add && !small && !hit.line.level && hit.width >= 24) {
+        return {
+          key, tradeId: hit.line.tradeId, toggle: false,
+          action: onCross ? "close" : "edit",
+          title: onCross ? "Close trade #" + hit.line.trade.order_number : "Modify position · " + hit.title,
+        } as const;
       }
       const toggle = !hit.add && (small || onCross);
       const action = small ? "Expand label" : "Collapse label only";

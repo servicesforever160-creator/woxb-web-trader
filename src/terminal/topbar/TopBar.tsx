@@ -7,6 +7,7 @@ import type { DayPreview } from "../market-watch/quotePreview";
 import type { MarketQuotes } from "@/src/types/market";
 import { Button as ClientButton } from "@/src/components/ui/client-button";
 import { HeaderBtn } from "@/src/components/dashboard/btn";
+import { isViewMode } from "@/src/services/api/core/client";
 import { Separator } from "@/src/components/ui/separator";
 import Image from "next/image";
 import Link from "next/link";
@@ -29,10 +30,12 @@ const themeOptions = [
   { value: "system", label: "System theme", Icon: Blend },
 ] as const;
 
+const dashboardOrigin = process.env.NEXT_PUBLIC_DASHBOARD_URL?.trim().replace(/\/+$/, "")
+  || (process.env.NODE_ENV === "development" ? "http://localhost:3060" : "https://my.woxb.com");
 const appLinks = [
-  { label: "Personal Area", href: "https://my.woxb.com/dashboard", Icon: LayoutDashboard },
+  { label: "Personal Area", href: `${dashboardOrigin}/dashboard`, Icon: LayoutDashboard },
   { label: "Public website", href: "https://woxb.com/", Icon: Globe },
-  { label: "Partnership", href: "https://my.woxb.com/become-an-IB", Icon: UsersRound },
+  { label: "Partnership", href: `${dashboardOrigin}/become-an-IB`, Icon: UsersRound },
 ];
 
 function AppsMenu() {
@@ -78,7 +81,9 @@ export default function TopBar({
   isInstrumentModalOpen, setIsInstrumentModalOpen,
   shortcutsLoading, shortcutsError, retryShortcuts, canEditShortcuts, savingShortcuts, marketLoading,
 }: TopBarProps) {
-  const [depositOpen, setDepositOpen] = useState(false);
+  const depositHref = accountId && !isViewMode()
+    ? `${dashboardOrigin}/deposit?accountId=${encodeURIComponent(accountId)}`
+    : `${dashboardOrigin}/deposit`;
   const today = new Date().toISOString().slice(0, 10);
   const hasActivePrice = quotes[activeSymbol]?.bid !== undefined;
   const selected = useRef<HTMLDivElement>(null);
@@ -113,23 +118,19 @@ export default function TopBar({
           floating={floating}
           privacy={privacy}
           onDownloadLog={onDownloadLog}
-          onTopUp={() => setDepositOpen(true)}
+          depositHref={depositHref}
         />
         <div className="topbar-actions" role="group" aria-label="Header utilities">
-          <Popover open={depositOpen} onOpenChange={setDepositOpen}>
-            <PopoverTrigger
-              render={<ClientButton type="button" className="topbar-deposit" />}
-              aria-label="Deposit"
-              title="Deposit"
-            >
-              <ArrowDownToLine aria-hidden="true" />
-              <span className="deposit-label">Deposit</span>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-64 p-4">
-              <PopoverTitle>Deposit</PopoverTitle>
-              <p className="mt-1 text-sm text-muted-foreground">Deposits are unavailable in Web Trader.</p>
-            </PopoverContent>
-          </Popover>
+          <ClientButton
+            nativeButton={false}
+            render={<a href={depositHref} target="_blank" rel="noopener noreferrer" />}
+            className="topbar-deposit"
+            aria-label="Deposit"
+            title="Deposit in your dashboard (opens in a new tab)"
+          >
+            <ArrowDownToLine aria-hidden="true" />
+            <span className="deposit-label">Deposit</span>
+          </ClientButton>
           <Separator orientation="vertical" className="topbar-divider" aria-hidden="true" />
           <NotificaitonsDropDown  className="size-9 rounded-xl border-border/80 bg-card p-0 hover:border-primary/30 hover:bg-primary/[0.06] hover:shadow-none dark:border-border/80 dark:bg-card [&>svg]:size-4"  />
           <Popover>
