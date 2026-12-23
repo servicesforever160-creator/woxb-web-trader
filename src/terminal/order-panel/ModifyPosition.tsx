@@ -10,7 +10,7 @@ import { closeByTrade } from "@/src/services/api/trade/close-by-trade.api";
 import { partialCloseTrade } from "@/src/services/api/trade/partial-close-trade.api";
 import type { ChangeProtection, ProtectionChange, Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
-import { InstrumentIcon } from "../topbar/InstrumentIcon";
+import { InstrumentIcon } from "../topbar/components/InstrumentIcon";
 import { positionMark } from "../positions/positionMark";
 import ProtectionInput from "./ProtectionInput";
 import NumberStepper from "./NumberStepper";

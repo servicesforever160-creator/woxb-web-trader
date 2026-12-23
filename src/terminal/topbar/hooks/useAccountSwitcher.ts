@@ -19,35 +19,48 @@ export function useAccountSwitcher(open: boolean, accountId?: string) {
   function retry() {
     setList({});
     setError("");
-    setAttempt(n => n + 1);
+    setAttempt((n) => n + 1);
   }
 
   useEffect(() => {
     if (!open || !accountId) return;
     const controller = new AbortController();
     const { signal } = controller;
-    getMyAccounts(signal).then(result => {
-      if (signal.aborted) return;
-      if (!result.success || !Array.isArray(result.data?.accounts)) {
-        setList({ error: result.success ? "Unable to load trading accounts." : result.message });
-        return;
-      }
-      setList({ accounts: result.data.accounts.filter(a =>
-        a?.id && a.id !== accountId && !a.isArchived && !a.archivedAt) });
-    }).catch(() => {
-      if (!signal.aborted) setList({ error: "Unable to load trading accounts." });
-    });
+    getMyAccounts(signal)
+      .then((result) => {
+        if (signal.aborted) return;
+        if (!result.success || !Array.isArray(result.data?.accounts)) {
+          setList({ error: result.success ? "Unable to load trading accounts." : result.message });
+          return;
+        }
+        setList({
+          accounts: result.data.accounts.filter(
+            (a) => a?.id && a.id !== accountId && !a.isArchived && !a.archivedAt,
+          ),
+        });
+      })
+      .catch(() => {
+        if (!signal.aborted) setList({ error: "Unable to load trading accounts." });
+      });
     return () => controller.abort();
   }, [open, accountId, attempt]);
 
   async function select(account: WebTraderAccount) {
-    if (busy.current || !accountId || account.id === accountId || account.suspended ||
-        account.isArchived || account.archivedAt) return;
+    if (
+      busy.current ||
+      !accountId ||
+      account.id === accountId ||
+      account.suspended ||
+      account.isArchived ||
+      account.archivedAt
+    )
+      return;
     busy.current = true;
     setSwitching(account.id);
     setError("");
     try {
-      if (!await getBrowserAccessToken()) throw new Error("Switching requires an active trading session.");
+      if (!(await getBrowserAccessToken()))
+        throw new Error("Switching requires an active trading session.");
       const result = await switchWebTraderAccount(account.id);
       if (!result.success) throw new Error(result.message);
       if (result.data?.accountId !== account.id || !result.data.token) {
@@ -61,9 +74,12 @@ export function useAccountSwitcher(open: boolean, accountId?: string) {
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${previousToken}` },
           body: JSON.stringify({ ...result.data, account, previousAccountId: accountId }),
         });
-        if (!saved.ok) throw new Error(saved.status === 409
-          ? "Your session changed. Reload the terminal before switching accounts."
-          : "Could not save the new session. Reopen the terminal from your dashboard.");
+        if (!saved.ok)
+          throw new Error(
+            saved.status === 409
+              ? "Your session changed. Reload the terminal before switching accounts."
+              : "Could not save the new session. Reopen the terminal from your dashboard.",
+          );
       };
       // Serialize cookie writes with token rotation, without locking the API's own refresh.
       if (navigator.locks) await navigator.locks.request("web-trader-session-refresh", save);

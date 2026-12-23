@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { getBrowserAccessToken } from "../services/api/core/client";
 import TerminalLayout from "./layout/TerminalLayout";
-import type { AccountDetail } from "./topbar/accountDetails";
+import type { AccountDetail } from "./topbar/types/account";
 
 export default function TerminalApp({
   accessToken,

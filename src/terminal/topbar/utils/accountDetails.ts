@@ -1,37 +1,4 @@
-type TraderAccount = {
-  id?: string;
-  nickname?: string;
-  name?: string;
-  email?: string;
-  account_number?: string;
-  balance?: string;
-  equity?: string;
-  margin_used?: string;
-  margin_free?: string;
-  margin_level?: string | null;
-  currency?: { code?: string };
-  account_type?: { name?: string };
-  mode?: { name?: string };
-  platform?: { name?: string };
-  leverage?: { leverage?: number };
-};
-
-export type AccountDetail = {
-  label: string;
-  value: string;
-};
-
-export type AccountUpdate = {
-  account_id: string;
-  currency: string;
-  balance: string;
-  equity: string;
-  margin_used: string;
-  margin_free: string;
-  margin_level: string | null;
-  withdrawal_reserved: string;
-  floating_pnl: string;
-};
+import type { AccountDetail, AccountUpdate, TraderAccount } from "../types/account";
 
 export function formatAmount(amount: unknown, currency: string) {
   if (typeof amount !== "string" || !/^-?\d+(\.\d+)?$/.test(amount)) {
@@ -58,9 +25,7 @@ export function readTraderAccount(cookie?: string): TraderAccount | null {
 
   try {
     const account = JSON.parse(cookie);
-    return account && typeof account === "object" && !Array.isArray(account)
-      ? account
-      : null;
+    return account && typeof account === "object" && !Array.isArray(account) ? account : null;
   } catch {
     return null;
   }
@@ -68,7 +33,11 @@ export function readTraderAccount(cookie?: string): TraderAccount | null {
 
 function maskedName(value: unknown) {
   if (typeof value !== "string" || !value.trim()) return undefined;
-  return value.trim().split(/\s+/).map((word) => Array.from(word)[0] + "*****").join(" ");
+  return value
+    .trim()
+    .split(/\s+/)
+    .map((word) => Array.from(word)[0] + "*****")
+    .join(" ");
 }
 
 function maskedEmail(value: unknown) {
@@ -108,9 +77,7 @@ export function readAccountDetails(account: TraderAccount | null): AccountDetail
     { label: "Platform", value: account.platform?.name },
     {
       label: "Leverage",
-      value: typeof leverage === "number" && leverage > 0
-        ? `1:${leverage}`
-        : undefined,
+      value: typeof leverage === "number" && leverage > 0 ? `1:${leverage}` : undefined,
     },
   ];
 

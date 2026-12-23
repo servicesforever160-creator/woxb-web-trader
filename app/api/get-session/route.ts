@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readTraderAccount } from "@/src/terminal/topbar/accountDetails";
+import { readTraderAccount } from "@/src/terminal/topbar/utils/accountDetails";
 
 const headers = {
   "Cache-Control": "no-store",

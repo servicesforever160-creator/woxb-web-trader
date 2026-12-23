@@ -8,18 +8,19 @@ import "../terminal.css";
 
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 
-import { useBalancePrivacy } from "../topbar/AccountCard";
-import { downloadTradingLog } from "../topbar/downloadTradingLog";
+import { useBalancePrivacy } from "../topbar/hooks/useBalancePrivacy";
+import { downloadTradingLog } from "../topbar/utils/downloadTradingLog";
 import TopBar from "../topbar/TopBar";
-import type { AccountDetail } from "../topbar/accountDetails";
-import { applyAccountUpdate } from "../topbar/accountDetails";
+import type { AccountDetail } from "../topbar/types/account";
+import { applyAccountUpdate } from "../topbar/utils/accountDetails";
 import MarketWatch from "../market-watch/MarketWatch";
 import { useMarketCategory } from "../market-watch/marketCategories";
 import EconomicCalendar from "../calendar/EconomicCalendar";
-import { usePriceAlerts } from "../alerts/usePriceAlerts";
-import PriceAlertsPanel, { AlertNotice } from "../alerts/PriceAlertsPanel";
-import { ChartAlertsContext } from "../alerts/ChartAlerts";
-import { priceUnits } from "../alerts/priceAlerts";
+import { usePriceAlerts } from "../alerts/hooks/usePriceAlerts";
+import PriceAlertsPanel from "../alerts/PriceAlertsPanel";
+import { AlertNotice } from "../alerts/components/AlertNotice";
+import { ChartAlertsContext } from "../alerts/components/ChartAlerts";
+import { priceUnits } from "../alerts/utils/priceAlerts";
 import ChartArea from "@/src/components/trading-view/ChartArea";
 import { useOrderDraft } from "../order-panel/useOrderDraft";
 import OrderPanel from "../order-panel/OrderPanel";
@@ -37,7 +38,7 @@ import { useLivePositions } from "../hooks/useLivePositions";
 import { useMarketSocket } from "../hooks/useMarketSocket";
 import { useMarketSymbols } from "../hooks/useMarketSymbols";
 import { useTheme } from "../hooks/useTheme";
-import { useTopbarInstruments } from "../topbar/useTopbarInstruments";
+import { useTopbarInstruments } from "../topbar/hooks/useTopbarInstruments";
 
 import { useWorkspace } from "./WorkspaceMenu";
 import { defaultChartDisplay, defaultPanelSizes, defaultSidebarWidth, type WorkspaceLayout } from "./workspaceLayouts";
@@ -420,7 +421,7 @@ export default function TerminalGrid({
         </Card>
 
         <div className="bottom-bar">
-          <BottomBar details={details} hidden={privacy.hideBalance !== false} isConnected={isTradeSocketConnected} />
+          <BottomBar details={details} hidden={privacy.hideBalance !== false} />
         </div>
       </div>
     </SettingsContext.Provider>

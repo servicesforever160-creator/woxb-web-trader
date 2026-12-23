@@ -1,6 +1,6 @@
 import { DaySparkline } from "./DaySparkline";
 import { TableRow, TableCell } from "@/src/components/ui/table";
-import { InstrumentIcon } from "../topbar/InstrumentIcon";
+import { InstrumentIcon } from "../topbar/components/InstrumentIcon";
 import { Button } from "@/src/components/ui/button";
 import { ArrowDown, ArrowUp, GripVertical, Star } from "lucide-react";
 import { useDrag, useDrop } from "react-dnd";

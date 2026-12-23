@@ -1,5 +1,5 @@
 import type { MarketSymbols } from "@/src/services/api/market/get-market-symbols.api";
-import { INSTRUMENTS } from "../topbar/instruments.data";
+import { INSTRUMENTS } from "../topbar/constants/instruments.data";
 
 export type MarketSymbol = {
   symbolId: string;

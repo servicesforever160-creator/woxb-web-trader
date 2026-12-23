@@ -26,7 +26,7 @@ import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 import { useChartSettings } from "./useChartSettings";
 import { readPriceScale, selectedChartRange, writePriceScale } from "./utils/chartSettings";
 import { indicatorChartSettings, replaceBuiltinIndicators } from "./chartIndicatorSettings";
-import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
+import { ChartAlertsContext } from "@/src/terminal/alerts/components/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 

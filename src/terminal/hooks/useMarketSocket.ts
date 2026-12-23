@@ -5,7 +5,7 @@ import type { PendingTradeOrder, PriceAlertSocketPayload, SubscribeToTradeEvents
 import type { MarketQuotes, MarketQuoteSide, MarketTick } from "@/src/types/market";
 import { getBaseSymbol } from "../market-watch/symbols.data";
 import type { MarketSymbol } from "../market-watch/symbols.data";
-import type { AccountUpdate } from "../topbar/accountDetails";
+import type { AccountUpdate } from "../topbar/types/account";
 
 type TickListener = (tick: MarketTick) => void;
 

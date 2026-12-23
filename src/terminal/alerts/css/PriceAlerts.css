@@ -1,0 +1,256 @@
+.price-alerts {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-inline: 16px;
+  font: 14px/20px var(--woxb-font);
+  color: var(--terminal-text);
+  background: var(--terminal-card);
+}
+
+.alert-symbol,
+.alert-notice {
+  display: flex;
+  align-items: center;
+}
+
+.alert-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  padding: 3px;
+  border-radius: var(--woxb-radius-card);
+  border: 1px solid var(--border);
+}
+
+.alert-content {
+  overflow: auto;
+  min-height: 0;
+  margin-inline: -16px;
+  padding: 0 16px 16px;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+
+.alert-editor {
+  margin: clamp(10px, 100dvh - 692px, 38px) auto 4px;
+  width: min(220px, 100%);
+  padding: 16px;
+  border-radius: var(--woxb-radius-card);
+}
+
+.terminal.dark .alert-editor {
+  background: #1e2429;
+  box-shadow: 0 2px 9px #0007;
+}
+
+.alert-editor fieldset {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.alert-symbol {
+  gap: 4px;
+  min-height: 26px;
+}
+
+.alert-symbol .instrument-icon {
+  --icon-size: 16px;
+}
+
+.alert-symbol strong,
+.alert-symbol .alert-link {
+  font-weight: 400;
+  margin-right: auto;
+}
+
+.alert-editor .alert-symbol strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.alert-prices,
+.alert-distance,
+.alert-row small,
+.alert-empty {
+  color: var(--terminal-muted-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.alert-prices {
+  margin: 4px 0 14px;
+  overflow-wrap: anywhere;
+}
+
+.alert-editor label {
+  display: block;
+  font-size: 12px;
+  line-height: 20px;
+  margin-bottom: 2px;
+}
+
+.alert-editor .order-number,
+.alert-note,
+.alert-select {
+  border: 1px solid var(--border);
+  border-radius: var(--woxb-radius-card);
+  height: 40px;
+  background: var(--background);
+  width: 100%;
+  color: inherit;
+}
+
+.alert-editor .order-number button {
+  width: min(38px, 25%);
+  flex: none;
+  border-color: var(--border);
+  color: var(--terminal-muted-text);
+}
+
+.alert-editor .order-number input {
+  min-width: 0;
+  font-size: 14px;
+}
+
+.alert-editor .order-number:focus-within,
+.alert-editor :is(.alert-note, .alert-select):focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: var(--woxb-focus);
+}
+
+.alert-distance {
+  margin: 4px 0 8px;
+}
+
+.alert-select {
+  margin-bottom: 8px;
+  padding-inline: 11px;
+}
+
+.alert-select [data-slot="select-value"] {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alert-note {
+  padding-inline: 11px;
+}
+
+.alert-note::placeholder {
+  color: var(--terminal-muted-text);
+  opacity: .7;
+}
+
+.alert-editor label.alert-recurring {
+  display: flex;
+  gap: 12px;
+  margin: 16px 0 24px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.alert-empty {
+  margin: 50px auto 24px;
+  max-width: 215px;
+  text-align: center;
+}
+
+.alert-empty svg {
+  margin: 0 auto 14px;
+}
+
+.alert-empty strong {
+  display: block;
+  color: var(--terminal-text);
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.alert-row {
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.alert-row p {
+  margin-block: 4px;
+}
+
+.alert-row-note,
+.alert-details span {
+  overflow-wrap: anywhere;
+}
+
+.alert-row-note {
+  color: var(--terminal-muted-text);
+}
+
+.alert-notice {
+  position: absolute;
+  z-index: 45;
+  right: 14px;
+  top: calc(var(--top-height) + 12px);
+  width: min(330px, 100% - 28px);
+  gap: 12px;
+  padding: 12px 8px 12px 14px;
+  background: var(--terminal-card);
+  border: 1px solid var(--terminal-border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--woxb-radius-card);
+  box-shadow: 0 4px 20px #0002;
+}
+
+.alert-details {
+  display: grid;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+}
+
+.alert-details span {
+  color: var(--terminal-muted-text);
+}
+
+.chart-alerts {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.chart-alerts [data-alert-price] {
+  position: absolute;
+  width: 100%;
+  border-top: 1px dashed var(--terminal-muted-text);
+}
+
+.chart-alerts .chart-alert-draft {
+  border-color: var(--terminal-text);
+}
+
+.chart-alerts button {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding-inline: 5px;
+  white-space: nowrap;
+  font: 500 11px/1 var(--woxb-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-alerts button:enabled {
+  pointer-events: auto;
+}
+
+.terminal .chart-alert-draft button {
+  cursor: ns-resize;
+  touch-action: none;
+}

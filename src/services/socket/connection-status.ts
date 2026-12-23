@@ -1,9 +1,11 @@
 const SOCKET_CONNECTION_EVENT = "paxivo:socket-connection";
 
-let reconnecting = false;
+type SocketConnectionStatus = "connecting" | "connected" | "reconnecting" | "disconnected";
 
-export function isSocketReconnecting() {
-    return reconnecting;
+let status: SocketConnectionStatus = "disconnected";
+
+export function getSocketConnectionStatus() {
+    return status;
 }
 
 export function subscribeToSocketConnection(onChange: () => void) {
@@ -11,11 +13,9 @@ export function subscribeToSocketConnection(onChange: () => void) {
     return () => window.removeEventListener(SOCKET_CONNECTION_EVENT, onChange);
 }
 
-export function setSocketReconnecting(value: boolean) {
-    if (typeof window === "undefined" || reconnecting === value) return;
+export function setSocketConnectionStatus(value: SocketConnectionStatus) {
+    if (typeof window === "undefined" || status === value) return;
 
-    reconnecting = value;
-    window.dispatchEvent(new CustomEvent(SOCKET_CONNECTION_EVENT, {
-        detail: { reconnecting: value },
-    }));
+    status = value;
+    window.dispatchEvent(new Event(SOCKET_CONNECTION_EVENT));
 }

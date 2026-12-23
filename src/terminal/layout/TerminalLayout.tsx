@@ -1,5 +1,5 @@
 import TerminalGrid from "./TerminalGrid";
-import type { AccountDetail } from "../topbar/accountDetails";
+import type { AccountDetail } from "../topbar/types/account";
 
 export default function TerminalLayout({
   accountId,
