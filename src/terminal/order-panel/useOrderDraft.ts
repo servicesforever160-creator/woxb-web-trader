@@ -91,9 +91,9 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
     setOrder(current => ({ ...current, [level]: field }));
   }
 
-  function estimate(level: TradeProtectionLevel) {
+  function estimate(level: TradeProtectionLevel, previewPrice?: number) {
     if (!side || entry === undefined || entry <= 0) return;
-    const price = priceAt(level, entry);
+    const price = previewPrice ?? priceAt(level, entry);
     if (price === undefined) return;
     return protectionEstimate({ symbol, side, volume: order.volume, entry, price, pipSize, account, quotes });
   }

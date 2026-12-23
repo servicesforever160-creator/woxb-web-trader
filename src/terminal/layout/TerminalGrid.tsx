@@ -1,5 +1,6 @@
-import { Spinner } from "@/src/components/ui/spinner";
+import ChartLoader from "@/src/components/trading-view/components/ChartLoader";
 import { Card } from "@/src/components/ui/card";
+import { addToast } from "@/src/components/ui/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Candle } from "@/src/types/market";
 import { dayPreview, type DayPreview } from "../market-watch/quotePreview";
@@ -39,7 +40,7 @@ import { useTheme } from "../hooks/useTheme";
 import { useTopbarInstruments } from "../topbar/useTopbarInstruments";
 
 import { useWorkspace } from "./WorkspaceMenu";
-import { defaultChartDisplay, defaultPositions, defaultSidebarWidth, type WorkspaceLayout } from "./workspaceLayouts";
+import { defaultChartDisplay, defaultPanelSizes, defaultSidebarWidth, type WorkspaceLayout } from "./workspaceLayouts";
 import "./workspace.css";
 
 export default function TerminalGrid({
@@ -59,10 +60,10 @@ export default function TerminalGrid({
     if (preview) setPreviews(current => ({ ...current, [symbol]: preview }));
   }, []);
   const workspace = useWorkspace();
-  const [marketCollapsed, setMarketCollapsed] = useState(false);
+  const [marketCollapsed, setMarketCollapsed] = useState(defaultPanelSizes.sidebarWidth === 0);
   const portfolioPanel = usePanelRef();
   // Focus hides panels with CSS, so their measured sizes temporarily become zero.
-  const panelSizes = useRef({ sidebarWidth: defaultSidebarWidth, positions: defaultPositions });
+  const panelSizes = useRef({ ...defaultPanelSizes });
   // Drawers should never cover the chart automatically on small screens.
   const [orderHidden, setOrderHidden] = useState(() => window.matchMedia("(max-width: 940px)").matches);
   const [chartView, setChartView] = useState<"normal" | "expanded" | "expanded-order">("normal");
@@ -96,7 +97,7 @@ export default function TerminalGrid({
       // Wait for the horizontal group to measure its desktop width.
       if (!mobile.matches) {
         resizeFrame = requestAnimationFrame(() => {
-          resizeFrame = requestAnimationFrame(() => marketPanel.current?.resize(defaultSidebarWidth));
+          resizeFrame = requestAnimationFrame(() => marketPanel.current?.resize(panelSizes.current.sidebarWidth));
         });
       }
     };
@@ -204,6 +205,14 @@ export default function TerminalGrid({
     isTradeSocketConnected,
   });
 
+  async function closeChartTrade(tradeId: string) {
+    const trade = livePositions.positions.get(tradeId);
+    if (!accountId || !trade || trade.close_time || (trade.account_id && trade.account_id !== accountId) || trades.busy) return;
+
+    const result = await trades.close(tradeId);
+    addToast({ type: result.success ? "success" : "error", title: result.message });
+  }
+
   const workspaceControls = { ...workspace, accountId, captureLayout, applyLayout };
   const currency = details.find(detail => detail.label === "Currency")?.value;
   const displayedBalance = details.find(detail => detail.label === "Balance")?.value;
@@ -266,7 +275,7 @@ export default function TerminalGrid({
                 <Panel
                   panelRef={marketPanel}
                   groupResizeBehavior="preserve-pixel-size"
-                  defaultSize={defaultSidebarWidth}
+                  defaultSize={defaultPanelSizes.sidebarWidth}
                   minSize={defaultSidebarWidth}
                   maxSize="760px"
                   onResize={({ inPixels }) => {
@@ -323,7 +332,7 @@ export default function TerminalGrid({
                 <Panel minSize="12%">
                   <div className="chart-wrapper">
                     <Group orientation="vertical" className="chart-panels">
-                      <Panel defaultSize={100 - defaultPositions + "%"} minSize="40%">
+                      <Panel defaultSize={100 - defaultPanelSizes.positions + "%"} minSize="40%">
                         <Card size="panel" className="chart-panel-content">
                           {activeSymbol ? (
                             <ChartArea
@@ -346,19 +355,20 @@ export default function TerminalGrid({
                               quotes={quotes}
                               account={estimateAccount}
                               onChangeProtection={livePositions.changeProtection}
-                              onClosePosition={trades.close}
-                              tradeBusy={trades.busy}
+                              onCloseTrade={accountId && !trades.busy ? closeChartTrade : undefined}
                               subscribeToTicks={subscribeToTicks}
                             />
+                          ) : market.loading ? (
+                            <ChartLoader message="Loading instruments…" />
                           ) : (
-                            <div className="terminal-tab-placeholder">{market.loading ? <span><Spinner aria-hidden className="mr-2 inline" />Loading instruments…</span> : "Select an instrument to view its chart."}</div>
+                            <div className="terminal-tab-placeholder">Select an instrument to view its chart.</div>
                           )}
                         </Card>
                       </Panel>
 
                       <Separator className="resize-line" />
 
-                      <Panel panelRef={portfolioPanel} defaultSize={defaultPositions + "%"} minSize="90px" collapsible
+                      <Panel panelRef={portfolioPanel} defaultSize={defaultPanelSizes.positions + "%"} minSize="90px" collapsible
                         onResize={size => {
                           if (workspace.focus) return;
                           panelSizes.current.positions = size.asPercentage;

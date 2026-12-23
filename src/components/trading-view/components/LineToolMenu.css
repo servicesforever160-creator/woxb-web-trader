@@ -1,31 +1,36 @@
 .terminal .chart-tool-scroll { scrollbar-width: none; }
-.chart-tool-group { padding-block: 6px; position: relative; }
+.chart-tool-group, .drawing-dock {
+  position: relative;
+  flex: none;
+  padding-block: 8px;
+  gap: 4px;
+}
 .chart-tool-group + .chart-tool-group::before,
 .drawing-dock::before {
   content: "";
   position: absolute;
   inset: 0 8px auto;
   height: 1px;
-  background: var(--terminal-border);
+  background: var(--tool-highlight);
 }
-.chart-tool-group > button { height: 38px; }
-.drawing-dock {
-  position: relative;
-  flex: none;
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding-block: 5px;
-}
+.drawing-dock { display: grid; justify-items: center; }
+.chart-tool-group > button,
+.drawing-control > button,
 .drawing-dock button {
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--terminal-muted-text);
 }
-.drawing-dock button:hover { background: var(--terminal-muted); color: var(--terminal-text); }
+.chart-tool-group > button > svg:first-child { width: 28px; height: 28px; }
+.chart-tool-group > button:where(:not(.line-tools-trigger)):is(:hover, [aria-expanded=true], [aria-pressed=true]),
+.line-tools-trigger:is(:hover, [aria-expanded=true], [aria-pressed=true]) > svg:first-child,
+.drawing-control > button:is(:hover, [aria-expanded=true]),
+.drawing-dock button:hover {
+  background: var(--tool-highlight);
+}
 .drawing-dock button[aria-pressed=true] { background: var(--terminal-primary); color: #101828; }
 .drawing-dock .favorites-toggle[aria-pressed=true] {
   background: var(--terminal-muted);
@@ -33,12 +38,9 @@
 }
 .favorite-tools-area {
   position: absolute;
-  inset: 0 0 0 59px;
+  inset: 0 0 0 var(--chart-palette-width);
   pointer-events: none;
   z-index: 3;
-}
-@container (max-width: 540px) {
-  .favorite-tools-area { left: 47px; }
 }
 .line-editor.favorite-drawing-tools {
   --editor-width: min(var(--favorite-width), 100% - 12px);
@@ -69,36 +71,15 @@
 .favorite-tools-list button[aria-pressed=true] { background: var(--accent); color: var(--gold-ink); }
 .favorite-tools-list button svg { width: 25px; height: 25px; }
 .favorite-tools-list span { padding-inline: 5px; line-height: 16px; }
-.drawing-control { position: relative; width: 100%; height: 38px; display: grid; place-items: center; }
-.drawing-control > button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  color: var(--terminal-text);
-  border-radius: 6px;
-}
-.drawing-control:has(> button[aria-pressed]) {
-  grid-template-columns: minmax(0, 1fr) 10px;
-  padding-left: 5px;
-}
-.drawing-control > button[aria-pressed] { width: 100%; }
+.drawing-control { position: relative; width: 100%; display: grid; place-items: center; }
 .drawing-control > button[aria-pressed] + button[aria-expanded] {
+  position: absolute;
+  right: 0;
   width: 10px;
   border-radius: 4px;
 }
 .drawing-control > button[aria-pressed] + button[aria-expanded] svg { width: 10px; }
-.drawing-control > button:hover, .drawing-control > button[aria-expanded=true] {
-  background: var(--terminal-muted);
-}
 .drawing-control > button[aria-pressed] + button[aria-expanded=true] svg { transform: scaleX(-1); }
-.chart-palette .chart-tool-group > button[data-drawing-toggle] {
-  color: var(--terminal-text);
-  width: 34px;
-  height: 34px;
-  margin-block: 2px;
-  border-radius: 6px;
-}
 .drawing-control > button:is([aria-pressed=true], [data-locked=true]),
 .chart-palette .chart-tool-group > button[data-drawing-toggle][aria-pressed=true],
 .line-tools-menu.magnet-menu > button[aria-current=true] {
@@ -148,7 +129,6 @@
 .magnet-menu [data-slot=switch][data-checked] { background: #2962ff; }
 .magnet-menu [data-slot=switch] [data-slot=switch-thumb] { background: white; width: 16px; height: 16px; }
 .magnet-menu [data-slot=switch][data-checked] [data-slot=switch-thumb] { translate: 18px 0; }
-.chart-palette .chart-tool-group > button[aria-label="Measure"] > svg { scale: 1.1; }
 .terminal.dark .chart-tool-scroll { --terminal-muted-text: #9da5a9; }
 .line-editor {
   --editor-width: min(396px, 100% - 12px);
@@ -382,26 +362,24 @@
   .line-editor > :is(button, label, span) { flex-shrink: 0; }
 }
 
-.line-tools-trigger {
-  position: relative;
-  width: 100%;
-  display: grid;
-  place-items: center;
-  color: var(--terminal-muted-text);
+/* Keep the whole row clickable and anchor the popover beside the rail. */
+.chart-tool-group > .line-tools-trigger { position: relative; width: 100%; }
+.chart-tool-group > .line-tools-trigger > svg:first-child {
+  box-sizing: content-box;
+  padding: 3px;
+  border-radius: 6px;
 }
-.line-tools-trigger:hover { color: var(--terminal-text); }
-.line-tools-trigger:is([aria-expanded=true], [aria-pressed=true]) { color: var(--terminal-primary); }
-.line-tools-trigger > svg:first-child { width: 25px; height: 25px; }
 .line-tools-trigger .line-disclosure {
   position: absolute;
   right: 0;
   width: 10px;
   height: 34px;
-  border-radius: 3px 0 0 3px;
-  color: var(--terminal-muted-text);
 }
-.line-tools-trigger:hover .line-disclosure, .line-tools-trigger[aria-expanded=true] .line-disclosure {
-  background: var(--terminal-muted);
+@media (hover: hover) and (pointer: fine) {
+  .line-tools-trigger:not(:hover, :focus-visible, [aria-expanded=true]) .line-disclosure,
+  .drawing-control:not(:hover, :focus-within) > button[aria-pressed] + button[aria-expanded=false]:not([data-locked=true]) {
+    opacity: 0;
+  }
 }
 .line-tools-trigger[aria-expanded=true] .line-disclosure { transform: scaleX(-1); }
 

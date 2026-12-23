@@ -11,7 +11,7 @@ import { drawMeasurement, measurementRows, type MeasurementFormat } from "./meas
 import { timeCoordinate } from "./priceTimeline";
 import { fibPrices } from "./fibGannDrawings";
 import { defaultDrawingColor, DRAWING_BLUE, isAnnotationTool, isFreehand, isEditorTool, isPositionTool, POSITION_COLORS } from "../constants/chartDrawings";
-import { drawBands, drawLineTool, hitLine, layoutLineTool, nearSegment, type LineLayout } from "./lineDrawings";
+import { drawBands, drawLineTool, hitLine, layoutLineTool, maskDrawingGrid, nearSegment, type LineLayout } from "./lineDrawings";
 import { createCandleIndex } from "./projectionData";
 import { createRegressionCache } from "./regression";
 import type { ChartDrawing, DrawingPoint } from "../types/chartDrawings";
@@ -148,14 +148,23 @@ export function createDrawingLayer(
   const priceHighlights = [axisHighlight("y")];
 
   // Cache the geometry used for painting for subsequent pointer hit tests.
-  // Tint the chart below the candles so the price bars retain their original colors.
+  // The normal background pass runs after the grid and before the candles.
   const background: IPrimitivePaneView = {
-    zOrder: () => "bottom",
+    zOrder: () => "normal",
     renderer: () => ({
-      draw(target) {
+      draw() {},
+      drawBackground(target) {
         target.useMediaCoordinateSpace(({ context, mediaSize }) => {
           layouts.clear();
           for (const drawing of drawings) {
+            if (drawing.tool === "Measure" && drawing.points.length === 2) {
+              const [a, b] = drawing.points.map(point => projectDrawingPoint(chart, series, point));
+              if (a && b) {
+                context.fillStyle = backgroundColor;
+                context.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+              }
+              continue;
+            }
             if (!isEditorTool(drawing.tool)) continue;
             const fixed = drawing.screenAnchor;
             // Pin only the label. A note's first point follows its candle.
@@ -165,8 +174,10 @@ export function createDrawingLayer(
             if (points.some(p => !p)) continue;
             const layout = layoutLineTool(drawing, points.filter(p => p !== null), mediaSize, chart, series, regression, candles, intervalSeconds);
             layouts.set(drawing.id, layout);
-            drawBands(context, layout);
+            maskDrawingGrid(context, drawing, layout, backgroundColor);
           }
+          // Mask every region first so overlapping tools and position progress retain their tints.
+          for (const layout of layouts.values()) drawBands(context, layout);
         });
       },
     }),

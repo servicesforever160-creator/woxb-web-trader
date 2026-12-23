@@ -54,6 +54,7 @@
   .terminal-product { display: none; }
 }
 .pairs-bar {
+  --pair-control-size: calc(var(--pairs-height) - 8px);
   height: var(--pairs-height);
   padding-inline: 20px;
   gap: 12px;
@@ -72,7 +73,7 @@
 .ticker-tab {
   position: relative;
   flex: none;
-  height: min(40px, calc(var(--pairs-height) - 10px));
+  height: var(--pair-control-size);
 }
 .ticker-tab:not(:has([aria-pressed=true])) + .ticker-tab:not(:has([aria-pressed=true]))::before {
   content: "";
@@ -119,8 +120,8 @@
 .ticker-close:hover { color: var(--foreground); background: var(--border); }
 .ticker-card[aria-pressed=true] + .ticker-close { color: var(--gold-ink); }
 .pairs-bar .add-instrument {
-  width: 36px;
-  height: 36px;
+  width: var(--pair-control-size);
+  height: var(--pair-control-size);
   border-radius: var(--woxb-radius-card);
 }
 .pairs-bar .add-instrument svg { width: 20px; height: 20px; }

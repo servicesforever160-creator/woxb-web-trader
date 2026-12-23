@@ -28,6 +28,19 @@ export type TradeLineDrag = {
 };
 
 const BUY_COLOR = "#0789f9";
+const protectionLevels = ["take_profit", "stop_loss"] as const;
+const levelNames = { take_profit: "TP", stop_loss: "SL" };
+const handleWidth = 29;
+const handleStep = handleWidth + 4;
+
+function levelColor(level: TradeProtectionLevel, dark: boolean) {
+  return level === "take_profit" ? (dark ? "#00c4a6" : "#089981") : (dark ? "#ffab29" : "#ff9800");
+}
+
+function hasPrice(value: unknown) {
+  return Number.isFinite(Number(value)) && Number(value) > 0;
+}
+
 const lotsFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 });
 
 function getTradeLines(symbol: string, positions: ReadonlyMap<string, Trade>, dark: boolean) {
@@ -37,17 +50,14 @@ function getTradeLines(symbol: string, positions: ReadonlyMap<string, Trade>, da
   for (const trade of positions.values()) {
     if (typeof trade.symbol !== "string" || getBaseSymbol(trade.symbol) !== baseSymbol) continue;
 
-    const levels = [
-      { value: trade.open_price, color: trade.type === "Buy" ? BUY_COLOR : "#f23645" },
-      { value: trade.stop_loss, color: dark ? "#ffb000" : "#996000", level: "stop_loss" },
-      { value: trade.take_profit, color: dark ? "#00a88e" : "#007565", level: "take_profit" },
-    ] as const;
-
-    for (const item of levels) {
-      const price = Number(item.value);
-      const level = "level" in item ? item.level : undefined;
-      if (Number.isFinite(price) && price > 0) {
-        lines.push({ tradeId: trade.id, trade, price, color: item.color, level, key: trade.id + ":" + (level ?? "entry") });
+    if (hasPrice(trade.open_price)) {
+      lines.push({ tradeId: trade.id, trade, price: Number(trade.open_price),
+        color: trade.type === "Buy" ? BUY_COLOR : "#f23645", key: trade.id + ":entry" });
+    }
+    for (const level of protectionLevels) {
+      if (hasPrice(trade[level])) {
+        lines.push({ tradeId: trade.id, trade, price: Number(trade[level]), level,
+          color: levelColor(level, dark), key: trade.id + ":" + level });
       }
     }
   }
@@ -60,6 +70,7 @@ function getTradeLines(symbol: string, positions: ReadonlyMap<string, Trade>, da
 export function createTradeLineLayer(
   series: ISeriesApi<"Candlestick">, chart: IChartApi, intervalSeconds: number, syncDraft: () => void, theme: Theme,
   colors: { positive: string; negative: string; text: string },
+  editable = true,
 ) {
   const { fontFamily } = chart.options().layout;
   const dark = theme === "dark";
@@ -72,12 +83,33 @@ export function createTradeLineLayer(
   let axes: ISeriesPrimitiveAxisView[] = [];
   let marks: { time: UTCTimestamp; buy: boolean }[] = [];
   let lines: TradeLine[] = [];
+  let showHandles = false;
   let preview: ProtectionLine | null = null;
+  let priceFormat: Intl.NumberFormat;
   let requestUpdate: (() => void) | undefined;
-  let labels: { line: TradeLine; x: number; y: number; width: number; title: string }[] = [];
+  let labels: { line: TradeLine; x: number; y: number; width: number; title: string; add?: TradeProtectionLevel }[] = [];
   const labelHeight = 20;
 
   const displayedLine = (line: TradeLine) => preview?.key === line.key ? preview : line;
+  // A new level exists only as a preview until the position editor confirms it.
+  function extraPreview() {
+    if (!preview || !showHandles) return null;
+    const active = preview;
+    return lines.some(line => !line.level && line.tradeId === active.tradeId && !hasPrice(line.trade[active.level]))
+      ? active : null;
+  }
+
+  function axisView(line: TradeLine): ISeriesPrimitiveAxisView {
+    const coordinate = () => series.priceToCoordinate(displayedLine(line).price) ?? -1;
+    return {
+      coordinate,
+      text: () => priceFormat.format(displayedLine(line).price),
+      textColor: () => line.level && preview?.key !== line.key ? line.color : "#fff",
+      backColor: () => preview?.key === line.key ? "#141414" : line.level ? background : line.color,
+      visible: () => coordinate() >= 0 && coordinate() < chart.paneSize().height,
+    };
+  }
+
   function amountText(line: TradeLine) {
     const { trade, price } = line;
     if (!price || !(Number(trade.open_price) > 0)) return "—";
@@ -92,17 +124,38 @@ export function createTradeLineLayer(
     const { trade, level, color, key } = line;
     const small = compact.has(key);
     const lots = lotsFormat.format(Number(trade.lots));
-    const name = level === "take_profit" ? "TP" : level ? "SL" : trade.type;
+    const name = level ? levelNames[level] : trade.type;
     const volume = level ? lots : (trade.type === "Buy" ? "+" : "−") + lots;
     const mark = level ? undefined : positionMark(trade, quotes, currency);
     const amount = mark ? mark.pnl + (currency && mark.pnl !== "—" ? " " + currency : "") : amountText(line);
     const title = "#" + trade.order_number + " · " + name + " · " + line.price + " · " + volume
       + " lots · " + (level || mark?.estimated ? "Estimated " : "") + amount;
     const inset = Math.min(64, Math.round(paneWidth * 0.05));
-    const width = Math.min(paneWidth - inset, small ? 44 : 156);
+    const handles = !level && !small && showHandles
+      ? protectionLevels.filter(item => !hasPrice(trade[item]) && preview?.key !== trade.id + ":" + item) : [];
+    const space = handles.length * handleStep;
+    const dragging = line === preview;
+    const width = Math.min(paneWidth - inset - space, dragging ? 114 : small ? 44 : level ? 148 : 156);
     const x = Math.floor(alignment === "Left" ? inset : alignment === "Center"
-      ? (paneWidth - width) / 2 : paneWidth - width - inset);
+      ? Math.max(space, (paneWidth - width) / 2) : paneWidth - width - inset);
     if (x < 0 || width <= 0) return;
+    let left = alignment === "Left" ? x + width + 4 : x - space;
+    for (const add of handles) {
+      const text = levelNames[add];
+      labels.push({ line, x: left, y, width: handleWidth, add, title: "Click or drag to set " + text + " · #" + trade.order_number });
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(left + 0.5, y - 9.5, handleWidth - 1, 19, 5);
+      ctx.fillStyle = background;
+      ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle = levelColor(add, dark);
+      ctx.setLineDash([1, 2]);
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillText(text, left + handleWidth / 2, y);
+      ctx.restore();
+      left += handleStep;
+    }
     labels.push({ line, x, y, width, title });
     ctx.save();
     ctx.beginPath();
@@ -110,24 +163,30 @@ export function createTradeLineLayer(
     ctx.fillStyle = background;
     ctx.fill();
     ctx.strokeStyle = color;
+    if (dragging) ctx.setLineDash([1, 2]);
     ctx.stroke();
     ctx.clip();
     ctx.textAlign = "center";
     ctx.fillStyle = color;
-    if (small) {
+    if (dragging && width > 40) {
+      ctx.fillText(name, x + 15, y);
+      ctx.fillText(amount, x + (width + 30) / 2, y, width - 36);
+      ctx.fillStyle = dark ? "#364046" : "#dce1ea";
+      ctx.fillRect(x + 30, y - 6, 1, 12);
+    } else if (small || dragging) {
       ctx.fillText(name, x + width / 2, y, width - 4);
     } else {
-      const split = level ? 41 : 49;
+      const split = width < 110 ? Math.max(1, width - 24) : level ? 41 : 49;
       if (!level) {
         ctx.fillRect(x, y - 10, split, 20);
         ctx.fillStyle = "#fff";
       }
-      ctx.fillText(volume, x + split / 2, y, split - 5);
+      if (split > 5) ctx.fillText(volume, x + split / 2, y, split - 5);
       ctx.fillStyle = !mark ? color
         : mark.pnl.startsWith("+") ? colors.positive
         : mark.pnl.startsWith("-") ? colors.negative
         : colors.text;
-      ctx.fillText(amount, x + (width + split - 24) / 2, y, Math.max(1, width - split - 30));
+      if (width >= 110) ctx.fillText(amount, x + (width + split - 24) / 2, y, width - split - 30);
       ctx.fillStyle = dark ? "#364046" : "#dce1ea";
       ctx.fillRect(x + split, y - 7, 1, 14);
       ctx.fillRect(x + width - 24, y - 8, 1, 16);
@@ -161,27 +220,40 @@ export function createTradeLineLayer(
             context.fill();
           }
 
-          const visible = lines.flatMap((line) => {
+          const extra = extraPreview();
+          const visible = (extra ? [...lines, extra] : lines).flatMap((line) => {
             const displayed = displayedLine(line);
             const y = series.priceToCoordinate(displayed.price);
             return y !== null && y >= 0 && y < mediaSize.height ? [{ line: displayed, y }] : [];
           });
 
+          const active = preview && visible.find(({ line }) => line === preview);
+          if (active) {
+            const entryY = series.priceToCoordinate(Number(active.line.trade.open_price));
+            if (entryY !== null && Number.isFinite(entryY)) {
+              context.save();
+              context.fillStyle = active.line.color;
+              context.globalAlpha = active.line.level === "take_profit" ? 0.2 : 0.3;
+              context.fillRect(0, entryY, mediaSize.width, active.y - entryY);
+              context.restore();
+            }
+          }
+
           for (const { line, y } of visible) {
             context.strokeStyle = line.color;
             context.lineWidth = 1;
-            context.setLineDash([]);
+            context.setLineDash(line === preview ? [1, 2] : []);
             context.beginPath();
             context.moveTo(0, Math.floor(y) + 0.5);
             context.lineTo(mediaSize.width, Math.floor(y) + 0.5);
             context.stroke();
           }
+          context.setLineDash([]);
 
           // Keep one column at the actual prices. The dragged level stays on top.
           for (const { line, y } of visible) {
             if (line !== preview) drawBadge(context, line, Math.round(y), mediaSize.width);
           }
-          const active = preview && visible.find(({ line }) => line === preview);
           if (active) drawBadge(context, active.line, Math.round(active.y), mediaSize.width);
           // Hit-test the same stack front to back, including the × controls.
           labels.reverse();
@@ -199,7 +271,10 @@ export function createTradeLineLayer(
     attached: (params) => { requestUpdate = params.requestUpdate; },
     detached: () => { requestUpdate = undefined; },
     paneViews: () => views,
-    priceAxisViews: () => axes,
+    priceAxisViews: () => {
+      const extra = extraPreview();
+      return extra ? [...axes, axisView(extra)] : axes;
+    },
   });
 
   return {
@@ -207,22 +282,14 @@ export function createTradeLineLayer(
       display: Pick<Preferences, "alignment" | "levels" | "positions">, priceOnly: boolean) {
       market = symbol;
       alignment = display.alignment;
+      showHandles = editable && display.levels && display.positions;
       labels = [];
       lines = getTradeLines(symbol, positions, dark).filter(line => line.level ? display.levels : display.positions);
       for (const key of compact) if (!lines.some(line => line.key === key)) compact.delete(key);
       const format = series.options().priceFormat;
       const digits = symbol.startsWith("XAU/") ? 3 : format.type === "price" ? format.precision : 5;
-      const priceFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-      axes = lines.map(line => {
-        const coordinate = () => series.priceToCoordinate(displayedLine(line).price) ?? -1;
-        return {
-          coordinate,
-          text: () => priceFormat.format(displayedLine(line).price),
-          textColor: () => line.level ? line.color : "#fff",
-          backColor: () => line.level ? background : line.color,
-          visible: () => coordinate() >= 0 && coordinate() < chart.paneSize().height,
-        };
-      });
+      priceFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      axes = lines.map(axisView);
       marks = [];
       if (!marksHidden && display.positions) {
         for (const trade of positions.values()) {
@@ -258,11 +325,13 @@ export function createTradeLineLayer(
       if (!hit) return;
       const key = hit.line.key;
       const small = compact.has(key);
-      if (small) return { key, action: "toggle", title: hit.title + " · Expand label" } as const;
-      if (x < hit.x + hit.width - 24) return { key, title: hit.title };
-      return hit.line.level
-        ? { key, action: "toggle", title: hit.title + " · Collapse label only" } as const
-        : { key, action: "close", tradeId: hit.line.tradeId, title: hit.title + " · Close position" } as const;
+      const onCross = !hit.add && !small && x >= hit.x + hit.width - 24;
+      if (onCross && editable && !hit.line.level && hit.width >= 24) {
+        return { key, closeTradeId: hit.line.tradeId, toggle: false, title: "Close trade #" + hit.line.trade.order_number };
+      }
+      const toggle = !hit.add && (small || onCross);
+      const action = small ? "Expand label" : "Collapse label only";
+      return { key, toggle, title: hit.title + (toggle ? " · " + action : "") };
     },
     toggleBadge(key: string) {
       if (compact.has(key)) compact.delete(key);
@@ -270,11 +339,17 @@ export function createTradeLineLayer(
       requestUpdate?.();
     },
     setPreview(line: ProtectionLine | null) {
+      if (line && preview?.key === line.key && preview.price === line.price) return;
       preview = line;
       requestUpdate?.();
     },
-    findProtection(x: number, y: number) {
+    findProtection(x: number, y: number): ProtectionLine | null {
+      if (!editable) return null;
       const label = labelAt(x, y);
+      if (label?.add) {
+        const { line, add } = label;
+        return { ...line, level: add, key: line.tradeId + ":" + add, color: levelColor(add, dark) };
+      }
       if (label) return label.line.level ? { ...label.line, level: label.line.level } : null;
 
       let nearest: ProtectionLine | null = null;

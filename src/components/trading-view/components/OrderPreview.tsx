@@ -1,8 +1,8 @@
 import { Button } from "@/src/components/ui/button";
-import { useImperativeHandle, useLayoutEffect, useRef, type PointerEvent, type Ref, type RefObject } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type Ref, type RefObject } from "react";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import type { TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
-import { direction, type OrderDraft, type ProtectionField } from "@/src/terminal/order-panel/useOrderDraft";
+import { direction, type OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import "./OrderPreview.css";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 
@@ -22,17 +22,26 @@ type Drag = {
   id: number;
   start: number;
   offset: number;
+  y: number;
+  frame?: number;
   moved: boolean;
-} & ({ level: "entry"; original: string } | { level: TradeProtectionLevel; original: ProtectionField });
+} & ({ level: "entry"; original: string } | { level: TradeProtectionLevel });
+
+function cancelFrame(current: Drag | null) {
+  if (current?.frame !== undefined) cancelAnimationFrame(current.frame);
+}
 
 // Only edits the draft. Live positions have a separate chart layer.
 export default function OrderPreview({ ref, chart, series, order, entry, dragLines }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  const [preview, setPreview] = useState<{ level: TradeProtectionLevel; price: number } | null>(null);
   const { side, precision, volume, pipSize } = order;
   const pending = order.orderType === "pending";
   const entryLabel = [side, order.pendingLabel].filter(Boolean).join(" ");
   const { prefs } = usePreferences();
+  const displayedPrice = (level: TradeProtectionLevel) =>
+    preview?.level === level ? preview.price : order.priceAt(level, entry);
 
   function sync() {
     const container = root.current;
@@ -49,13 +58,17 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
     container.style.setProperty("--entry", origin + "px");
     const rows: { line: HTMLElement; top: number; active: boolean }[] = [];
     for (const level of levels) {
-      const price = order.priceAt(level, entry);
+      const price = displayedPrice(level);
       const y = price === undefined ? null : candles.priceToCoordinate(price);
       const key = names[level];
       const line = container.querySelector<HTMLElement>('[data-level="' + key + '"]');
       if (!line) continue;
       const top = y === null ? origin : clamp(y);
       line.style.top = top + "px";
+      if (preview?.level === level) {
+        line.style.setProperty("--zone-top", Math.min(0, origin - top) + "px");
+        line.style.setProperty("--zone-height", Math.abs(origin - top) + "px");
+      }
       rows.push({ line, top, active: y !== null });
       line.dataset.edge = y !== null && y < 0 ? "above" : y !== null && y > pane.height ? "below" : "";
     }
@@ -64,12 +77,14 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
     container.style.setProperty("--connector-bottom", Math.max(...ends) + "px");
     const crowded = rows.length === 2 && Math.abs(rows[0].top - rows[1].top) < 26;
     const axis = [origin];
+    const spacing = pending || preview ? (window.matchMedia("(pointer: coarse)").matches ? 27 : 20) : 19;
     for (const { line, top, active } of rows) {
-      line.dataset.near = String(!(pending && active) && (crowded || Math.abs(top - origin) < 26));
+      // Stack the dragged badge vertically so it doesn't jump sideways near entry.
+      const stacked = active && (pending || line.dataset.dragging === "true");
+      line.dataset.near = String(!stacked && (crowded || Math.abs(top - origin) < 26));
       if (!active) continue;
       // Keep the axis tags readable even if the order levels nearly coincide.
       const sign = top < origin ? -1 : 1;
-      const spacing = pending ? (window.matchMedia("(pointer: coarse)").matches ? 27 : 20) : 19;
       const candidates = axis.flatMap(y => [clamp(y + sign * spacing), clamp(y - sign * spacing)]);
       const label = [top, ...candidates.sort((a, b) => Math.abs(a - top) - Math.abs(b - top))]
         .find(y => axis.every(other => Math.abs(other - y) >= spacing - 0.01)) ?? top;
@@ -81,13 +96,14 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
   // The chart also calls this after rescaling, panning or resizing without a React render.
   useImperativeHandle(ref, () => sync);
   useLayoutEffect(sync);
+  useLayoutEffect(() => () => cancelFrame(drag.current), []);
 
   function setOpenPrice(price: number) {
     const value = price.toFixed(precision);
     if (Number.isFinite(price) && Number(value) > 0) order.setEntryPrice(value);
   }
 
-  function place(level: TradeProtectionLevel, y?: number) {
+  function place(level: TradeProtectionLevel, y?: number, previewOnly = false) {
     const candles = series.current;
     const pane = chart.current?.paneSize();
     if (!side || !candles || !pane) return;
@@ -100,52 +116,72 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
     const tick = 10 ** -precision;
     const distance = Math.max(tick, (raw - entry) * sign);
     const price = Number((entry + sign * distance).toFixed(precision));
-    if (price <= 0) return;
+    if (!Number.isFinite(price) || price <= 0) return;
+    if (previewOnly) {
+      setPreview({ level, price });
+      return;
+    }
     const unit = order[level].unit;
     const value = unit === "pips" ? Number((Math.abs(price - entry) / pipSize).toFixed(6)) : price;
     order.setLevel(level, { unit, value: String(value) });
   }
 
+  function updateDrag(current: Drag, previewOnly: boolean) {
+    if (current.level === "entry") {
+      const pane = chart.current?.paneSize();
+      if (!pane) return;
+      const price = series.current?.coordinateToPrice(Math.max(0, Math.min(pane.height, current.y)));
+      if (price != null) setOpenPrice(price);
+    } else place(current.level, current.y, previewOnly);
+  }
+
   function move(event: PointerEvent<HTMLButtonElement>) {
     const current = drag.current;
-    if (!current || current.id !== event.pointerId || !root.current) return;
+    if (!current || current.id !== event.pointerId) return;
     current.moved ||= Math.abs(event.clientY - current.start) >= 2;
-    if (current.moved) {
-      const y = event.clientY - root.current.getBoundingClientRect().top - current.offset;
-      if (current.level === "entry") {
-        const price = series.current?.coordinateToPrice(Math.max(0, Math.min(root.current.clientHeight, y)));
-        if (price != null) setOpenPrice(price);
-      } else place(current.level, y);
-    }
+    current.y = event.clientY - current.offset;
+    // Keep TP/SL motion local to the overlay. Only commit the last sample on release.
+    if (!current.moved || current.frame !== undefined) return;
+    current.frame = requestAnimationFrame(() => {
+      current.frame = undefined;
+      if (drag.current === current) updateDrag(current, true);
+    });
   }
 
   function abort() {
     const current = drag.current;
+    if (!current) return;
+    cancelFrame(current);
     drag.current = null;
-    if (current?.level === "entry") order.setEntryPrice(current.original);
-    else if (current) order.setLevel(current.level, current.original);
+    setPreview(null);
+    if (current.level === "entry") order.setEntryPrice(current.original);
   }
 
   function startDrag(event: PointerEvent<HTMLButtonElement>, level: TradeProtectionLevel | "entry") {
     if (!event.isPrimary || event.button !== 0 || !root.current || drag.current) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
     const bounds = event.currentTarget.closest(".preview-level, .preview-entry")?.getBoundingClientRect();
     if (!bounds) return;
-    const pointer = { id: event.pointerId, start: event.clientY,
-      offset: event.clientY - bounds.top, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const y = bounds.top - root.current.getBoundingClientRect().top;
+    const pointer = { id: event.pointerId, start: event.clientY, y,
+      offset: event.clientY - y, moved: false };
     drag.current = level === "entry"
       ? { ...pointer, level, original: order.entryPrice }
-      : { ...pointer, level, original: order[level] };
+      : { ...pointer, level };
   }
 
   function endDrag(event: PointerEvent<HTMLButtonElement>) {
     const current = drag.current;
     if (!current || event.pointerId !== current.id) return;
-    move(event);
-    if (!current.moved && current.level !== "entry" && order.priceAt(current.level, entry) === undefined) {
+    cancelFrame(current);
+    drag.current = null;
+    setPreview(null);
+    if (current.moved || Math.abs(event.clientY - current.start) >= 2) {
+      current.y = event.clientY - current.offset;
+      updateDrag(current, false);
+    } else if (current.level !== "entry" && order.priceAt(current.level, entry) === undefined) {
       place(current.level);
     }
-    drag.current = null;
   }
 
   return (
@@ -183,14 +219,16 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
       </div>
       {levels.map(level => {
         const name = names[level];
-        const price = order.priceAt(level, entry);
+        const dragging = preview?.level === level;
+        const price = displayedPrice(level);
         const active = price !== undefined;
         if (!prefs.levels || (!active && !prefs.autoLevels)) return null;
-        const estimate = order.estimate(level);
+        const estimate = order.estimate(level, price);
         const priceText = price?.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision });
-        const label = estimate?.amount ?? name;
+        const label = estimate?.amount ?? estimate?.pips ?? (dragging ? "—" : name);
         return (
-          <div className="preview-level" key={level} data-level={name} data-set={active}>
+          <div className="preview-level" key={level} data-level={name} data-set={active} data-dragging={dragging}>
+            {dragging && <span className="preview-zone" aria-hidden="true" />}
             {active && <span className="preview-axis">{priceText}</span>}
             <div className="preview-control">
               <Button variant="unstyled" type="button" className="preview-handle" aria-label={active ? "Move " + name : "Set " + name}
@@ -209,12 +247,12 @@ export default function OrderPreview({ ref, chart, series, order, entry, dragLin
                   if (y != null) place(level, y);
                 }}>
                 {active ? <>
-                  <span className="preview-lots">{volume || "—"}</span>
+                  <span className="preview-lots">{dragging ? name : volume || "—"}</span>
                   <span className="preview-amount">{label}</span>
                   <span className="preview-short-label">{name}</span>
                 </> : name}
               </Button>
-              {active && <Button variant="unstyled" type="button" title={"Remove " + name} aria-label={"Remove draft " + name}
+              {active && !dragging && <Button variant="unstyled" type="button" title={"Remove " + name} aria-label={"Remove draft " + name}
                 onClick={() => order.setLevel(level, { ...order[level], value: "" })}>×</Button>}
             </div>
           </div>

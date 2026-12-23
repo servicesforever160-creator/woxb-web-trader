@@ -13,9 +13,11 @@ const poppins = Poppins({
   weight: ["300", "400", "500", "600", "700", "800", "900"],
 });
 
+const appName = process.env.NEXT_PUBLIC_APP_NAME?.trim() || "Woxb";
+
 export const metadata: Metadata = {
-  title: `${process.env.NEXT_PUBLIC_APP_NAME} WebTrader`,
-  description: `${process.env.NEXT_PUBLIC_APP_NAME} trading terminal`,
+  title: `${appName} WebTrader`,
+  description: `${appName} trading terminal`,
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

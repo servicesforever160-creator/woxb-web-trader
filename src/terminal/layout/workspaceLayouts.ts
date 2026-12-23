@@ -17,7 +17,7 @@ export type WorkspaceLayout = {
 };
 
 export const defaultSidebarWidth = 260;
-export const defaultPositions = 31;
+export const defaultPanelSizes = { sidebarWidth: 0, positions: 0 };
 
 export const presets = {
   Default: "Restore the standard terminal layout",
@@ -35,8 +35,8 @@ export function presetLayout(name: keyof typeof presets, width: number): Workspa
     status: true,
     order: name === "Default" && width > 940,
     sidebar: "market-watch",
-    sidebarWidth: name === "Review" || width <= 700 ? 0 : defaultSidebarWidth,
-    positions: name === "Review" ? 50 : defaultPositions,
+    sidebarWidth: name === "Chart" && width > 700 ? defaultSidebarWidth : defaultPanelSizes.sidebarWidth,
+    positions: name === "Review" ? 50 : name === "Chart" ? 31 : defaultPanelSizes.positions,
   };
 }
 

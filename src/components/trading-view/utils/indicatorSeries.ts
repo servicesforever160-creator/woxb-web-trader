@@ -120,9 +120,11 @@ export function createIndicatorSeries(chart: IChartApi, primary: ISeriesApi<"Can
           const state = indicator;
           firstSeries.attachPrimitive({
             paneViews: () => [{
-              zOrder: () => "bottom",
+              // Keep the profile visible where drawings cover the grid.
+              zOrder: () => "normal",
               renderer: () => ({
-                draw(target) {
+                draw() {},
+                drawBackground(target) {
                   const data = state.profile;
                   if (!data) return;
                   target.useMediaCoordinateSpace(({ context, mediaSize }) => {
