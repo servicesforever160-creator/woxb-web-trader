@@ -1,7 +1,7 @@
 import { addToast } from "@/src/components/ui/toast";
 import { errorResponse, successResponse } from "../../api/core";
 import type { BackendResponse } from "../../api/core/response";
-import { getConnectedSocket } from "../socket";
+import { getConnectedTradeSocket } from "../socket";
 
 type TradeAcknowledgement<T> = BackendResponse<T> & { statusCode: number };
 
@@ -11,7 +11,7 @@ export async function tradeSocketRequest<T>(
   event: "trade:open-request" | "trade:close-request",
   payload: object,
 ) {
-  const socket = getConnectedSocket();
+  const socket = getConnectedTradeSocket();
   if (!socket) {
     const message = "The trade connection is unavailable. Try again once connected.";
     addToast({ title: message, type: "error" });

@@ -1,4 +1,5 @@
 export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
+export const TRADE_ENGINE_ORIGIN = process.env.NEXT_PUBLIC_TRADE_ENGINE_URL?.trim().replace(/\/+$/, "");
 
 // Web Trader shares the API prefix with the clients router.
 const WEB_TRADER_PATH = `/web-trader`;
@@ -24,7 +25,7 @@ const ENDPOINTS = {
     ME: "clients/auth/me",
   },
   TRADING_CENTER: {
-    HISTORY: "clients/trading-center/history"
+    HISTORY: "trading-center/history"
   },
   SYMBOLS: {
     MARKETS: "/clients/symbols/markets-symbols",

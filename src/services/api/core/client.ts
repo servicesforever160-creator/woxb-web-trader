@@ -21,14 +21,14 @@ const getDefaultApiBaseUrl = () => {
   return `http://${hostname}:5000/api/v1`;
 };
 
-export const getEnvApiBaseUrl = () => {
+export const getEnvApiBaseUrl = (origin = API_ORIGIN) => {
   const prefix =
     process.env.NEXT_PUBLIC_API_PREFIX ?? "/api";
 
   const apiVersion =
     process.env.NEXT_PUBLIC_API_VERSION ?? "/v1";
 
-  return `${API_ORIGIN}${prefix}${apiVersion}`;
+  return `${origin}${prefix}${apiVersion}`;
 };
 
 const PUBLIC_PATHS = [

@@ -1,4 +1,6 @@
 import { ENDPOINTS, get } from "../core";
+import { getEnvApiBaseUrl } from "../core/client";
+import { TRADE_ENGINE_ORIGIN } from "../core/endpoints";
 import { terminalRequest } from "../core/terminal-request";
 import type { BackendResponse } from "../core/response";
 import type { Candle } from "@/src/types/market";
@@ -13,6 +15,10 @@ export function getMarketHistory(
   signal?: AbortSignal,
 ) {
   return terminalRequest<MarketHistoryResponse>(async (config) => {
+    if (!TRADE_ENGINE_ORIGIN) {
+      throw new Error("The trading engine URL is not configured.");
+    }
+
     const params = new URLSearchParams({
       symbol: symbol.replaceAll("/", ""),
       interval,
@@ -22,7 +28,7 @@ export function getMarketHistory(
 
     const response = await get<BackendResponse<MarketHistoryResponse>>(
       `${ENDPOINTS.TRADING_CENTER.HISTORY}?${params}`,
-      config,
+      { ...config, baseURL: getEnvApiBaseUrl(TRADE_ENGINE_ORIGIN) },
     );
     if (response.status && !Array.isArray(response.data)) {
       throw new Error("The market history response is incomplete.");

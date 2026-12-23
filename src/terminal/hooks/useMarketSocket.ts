@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { disconnectSocket, getSocket } from "@/src/services/socket/socket";
+import {
+  disconnectTradeSocket,
+  getConnectedTradeSocket,
+  getTradeSocket,
+} from "@/src/services/socket/socket";
 import type { Socket } from "socket.io-client";
 import type { PendingTradeOrder, PriceAlertSocketPayload, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes, MarketQuoteSide, MarketTick } from "@/src/types/market";
@@ -35,7 +39,7 @@ function updateSide(previous: MarketQuoteSide | undefined, price: number | undef
 export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
   const [quotes, setQuotes] = useState<MarketQuotes>({});
   const [accountUpdate, setAccountUpdate] = useState<AccountUpdate>();
-  const socketRef = useRef<Socket | null>(null);
+  const tradeSocketRef = useRef<Socket | null>(null);
   const listeners = useRef(new Set<TickListener>());
   const tradeListeners = useRef(new Set<(event: TradeSocketEvent) => void>());
 
@@ -50,14 +54,16 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
     subscribers.add(listener);
     return () => { subscribers.delete(listener); };
   }, []);
-  const isTradeSocketConnected = useCallback(() => socketRef.current?.connected === true, []);
+  const isTradeSocketConnected = useCallback(() => getConnectedTradeSocket() !== null, []);
 
   useEffect(() => {
     const accessToken = sessionStorage.getItem("accessToken");
     if (!accessToken) return;
 
-    const socket = getSocket(accessToken);
-    socketRef.current = socket;
+    const socket = getTradeSocket(accessToken);
+    if (!socket) return;
+
+    tradeSocketRef.current = socket;
     let connectedBefore = socket.connected;
 
     const publish = (event: TradeSocketEvent) => {
@@ -101,13 +107,13 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
       socket.off("trade:alert", onAlert);
       socket.off("account:update", onAccountUpdate);
       socket.off("connect", onConnect);
-      socketRef.current = null;
-      disconnectSocket();
+      tradeSocketRef.current = null;
+      disconnectTradeSocket();
     };
   }, [accountId]);
 
   useEffect(() => {
-    const socket = socketRef.current;
+    const socket = tradeSocketRef.current;
     if (!socket || !symbols.length) return;
 
     const accountSymbols = [...new Set(symbols.map(({ accountSymbol }) => accountSymbol))];
@@ -167,7 +173,7 @@ export function useMarketSocket(symbols: MarketSymbol[], accountId?: string) {
       socket.off("connect", subscribe);
       if (socket.connected) socket.emit("market:unsubscribe", { symbols: accountSymbols });
     };
-  }, [symbols]);
+  }, [accountId, symbols]);
 
   return { quotes, accountUpdate, subscribeToTicks, subscribeToTrades, isTradeSocketConnected };
 }
