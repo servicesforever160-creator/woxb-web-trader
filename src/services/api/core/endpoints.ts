@@ -34,6 +34,8 @@ const ENDPOINTS = {
     OPEN: "/clients/trades/open",
     PENDING: "/clients/trades/pending",
     CLOSE: "/clients/trades/close",
+    PARTIAL_CLOSE: "/clients/trades/partial-close",
+    CLOSE_BY: "/clients/trades/close-by",
     PROTECTION: "/clients/trades/protection",
     HISTORY_BY_ACCOUNT: (accountId: string) =>
       `/clients/trades/history/account/${encodeURIComponent(accountId)}`,

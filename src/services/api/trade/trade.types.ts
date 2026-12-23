@@ -127,6 +127,35 @@ export type OpenTradeResponse = (Trade | PendingTradeOrder | { order_link_id: st
 
 export type CloseTradeResponse = Trade | PendingTradeOrder | { order_link_id: string } | null;
 
+export type PartialCloseTradeRequest = {
+  order_number: string;
+  lots: number;
+};
+
+export type CloseByTradeRequest = {
+  order_number: string;
+  opposite_order_number: string;
+};
+
+type ClosedTradeLots = {
+  trade_id: string;
+  order_number: string;
+  status: "open" | "closed";
+  closed_lots: string;
+  remaining_lots: string;
+};
+
+export type PartialCloseTradeResponse = ClosedTradeLots | {
+  order_number: string;
+  requested_lots: string | number;
+  order_link_id: string;
+};
+
+export type CloseByTradeResponse = {
+  matched_lots: string;
+  trades: ClosedTradeLots[];
+};
+
 export type TradePage = {
   data: Trade[];
   pagination: {

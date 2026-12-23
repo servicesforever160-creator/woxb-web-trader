@@ -1,13 +1,18 @@
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TabNav } from "@/src/components/ui/tabs";
+import { OptionSelect } from "@/src/components/ui/option-select";
+import { addToast } from "@/src/components/ui/toast";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/src/components/ui/button";
 import { X } from "lucide-react";
+import { closeByTrade } from "@/src/services/api/trade/close-by-trade.api";
+import { partialCloseTrade } from "@/src/services/api/trade/partial-close-trade.api";
 import type { ChangeProtection, ProtectionChange, Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import { positionMark } from "../positions/positionMark";
 import ProtectionInput from "./ProtectionInput";
+import NumberStepper from "./NumberStepper";
 import { direction, protectionFormat, type ProtectionField } from "./useOrderDraft";
 import { protectionEstimate, type EstimateAccount } from "./protectionEstimate";
 import "./OrderPanel.css";
@@ -15,9 +20,19 @@ import "./ModifyPosition.css";
 
 export type PositionEdit = { trade: Trade; level: TradeProtectionLevel; price: number };
 
+type PositionAction = "modify" | "partial" | "close";
+
+const actionLabels = {
+  modify: { button: "Modify position", loading: "Modifying" },
+  partial: { button: "Partial close", loading: "Submitting partial close" },
+  close: { button: "Close by", loading: "Closing by" },
+};
+
 type Props = {
   edit: PositionEdit;
   trade: Trade;
+  positions: ReadonlyMap<string, Trade>;
+  accountId: string;
   symbol: string;
   quotes: MarketQuotes;
   account: EstimateAccount;
@@ -31,8 +46,14 @@ function initialField(edit: PositionEdit, level: TradeProtectionLevel): Protecti
   return { unit: "price", value: price > 0 ? String(price) : "" };
 }
 
-export default function ModifyPosition({ edit, trade, symbol, quotes, account, onPreview, onSave, onDismiss }: Props) {
+export default function ModifyPosition({
+  edit, trade, positions, accountId, symbol, quotes, account, onPreview, onSave, onDismiss,
+}: Props) {
   const dialog = useRef<HTMLDivElement>(null);
+  const partialSubmission = useRef<{ orderNumber: string; lots: number; key: string } | null>(null);
+  const [action, setAction] = useState<PositionAction>("modify");
+  const [volume, setVolume] = useState("");
+  const [oppositeOrder, setOppositeOrder] = useState("");
   const [fields, setFields] = useState(() => ({
     stop_loss: initialField(edit, "stop_loss"),
     take_profit: initialField(edit, "take_profit"),
@@ -41,7 +62,19 @@ export default function ModifyPosition({ edit, trade, symbol, quotes, account, o
   const [failure, setFailure] = useState("");
   const { pipSize, precision } = protectionFormat(symbol);
   const entry = Number(trade.open_price);
+  const availableLots = Number(trade.lots);
+  const lots = Number(volume);
+  const validLots = Number.isFinite(lots) && lots > 0 && lots <= availableLots
+    && Number(lots.toFixed(8)) === lots;
   const side = trade.type;
+  const oppositePositions = action === "close"
+    ? Array.from(positions.values()).filter(position =>
+      position.order_number && position.order_number !== trade.order_number
+      && (!position.account_id || position.account_id === accountId)
+      && position.symbol === trade.symbol && position.type !== side
+      && !position.close_time && Number(position.lots) > 0)
+    : [];
+  const opposite = oppositePositions.find(position => position.order_number === oppositeOrder);
   const { price: current, pnl, estimated } = positionMark(trade, quotes, account.currency);
   const formatPrice = (price: number) => price > 0
     ? price.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision }) : "—";
@@ -93,21 +126,58 @@ export default function ModifyPosition({ edit, trade, symbol, quotes, account, o
   const newTarget = !changedElsewhere && !targetError && target !== Number(edit.trade.take_profit) ? target : undefined;
   useEffect(() => {
     onPreview({
-      ...(newStop !== undefined && { stop_loss: String(newStop) }),
-      ...(newTarget !== undefined && { take_profit: String(newTarget) }),
+      ...(action === "modify" && newStop !== undefined && { stop_loss: String(newStop) }),
+      ...(action === "modify" && newTarget !== undefined && { take_profit: String(newTarget) }),
     });
-  }, [newStop, newTarget, onPreview]);
+  }, [action, newStop, newTarget, onPreview]);
 
   const change: ProtectionChange | null = newStop !== undefined
     ? { trade_id: trade.id, stop_loss: newStop, ...(newTarget !== undefined && { take_profit: newTarget }) }
     : newTarget !== undefined ? { trade_id: trade.id, take_profit: newTarget } : null;
-  const canSave = !saving && !stopError && !targetError && change !== null;
+  const canClose = Boolean(trade.order_number) && !trade.close_time
+    && (!trade.account_id || trade.account_id === accountId);
+  const canSave = !saving && (
+    action === "modify" ? !stopError && !targetError && change !== null
+      : canClose && (action === "partial" ? validLots : Boolean(opposite))
+  );
+
+  async function submitClose() {
+    const order_number = trade.order_number;
+    if (action === "close" && opposite) {
+      const result = await closeByTrade({ order_number, opposite_order_number: opposite.order_number });
+      if (!result.success) return result.message;
+
+      addToast({ type: "success", title: result.message });
+    } else if (action === "partial") {
+      const previous = partialSubmission.current;
+      const key = previous?.orderNumber === order_number && previous.lots === lots
+        ? previous.key : crypto.randomUUID();
+      partialSubmission.current = { orderNumber: order_number, lots, key };
+
+      const result = await partialCloseTrade({ order_number, lots }, key);
+      if (!result.success) {
+        const status = "statusCode" in result ? result.statusCode : undefined;
+        if (status && status < 500 && status !== 408 && status !== 409) partialSubmission.current = null;
+        return result.message;
+      }
+
+      partialSubmission.current = null;
+      if (result.data && "order_link_id" in result.data) {
+        addToast({ type: "info", title: "Partial close accepted. Waiting for execution." });
+      } else {
+        addToast({ type: "success", title: result.message });
+      }
+    }
+
+    return null;
+  }
+
   async function confirm() {
-    if (!canSave || !change) return;
+    if (!canSave) return;
     setSaving(true);
     setFailure("");
     try {
-      const error = await onSave(change);
+      const error = action === "modify" && change ? await onSave(change) : await submitClose();
       if (error) setFailure(error);
       else onDismiss();
     } catch {
@@ -133,20 +203,59 @@ export default function ModifyPosition({ edit, trade, symbol, quotes, account, o
           <span className="modify-entry"><b data-side={side}>{side}</b> at {formatPrice(entry)}</span>
           <span>{formatPrice(current)}</span>
         </header>
-        <TabNav label="Position action" className="modify-modes" value="modify" tabs={[
-          { value: "modify", label: "Modify" },
-          { value: "partial", label: "Partial close", disabled: true, title: "Unavailable in WebTrader" },
-          { value: "close", label: "Close by", disabled: true, title: "Unavailable in WebTrader" },
+        <TabNav<PositionAction> label="Position action" className="modify-modes" value={action}
+          onChange={next => { setAction(next); setFailure(""); }} tabs={[
+          { value: "modify", label: "Modify", disabled: saving },
+          { value: "partial", label: "Partial close", disabled: saving || !canClose },
+          { value: "close", label: "Close by", disabled: saving || !canClose },
         ]} />
-        <fieldset disabled={saving}>
-          <ProtectionInput level="take_profit" order={order} />
-          <ProtectionInput level="stop_loss" order={order} />
-        </fieldset>
-        {changedElsewhere && !saving
+        {action === "modify" && (
+          <fieldset disabled={saving}>
+            <ProtectionInput level="take_profit" order={order} />
+            <ProtectionInput level="stop_loss" order={order} />
+          </fieldset>
+        )}
+        {action === "partial" && (
+          <fieldset disabled={saving}>
+            <div>
+              <label className="order-label" htmlFor="partial-close-lots">Lots to close</label>
+              <NumberStepper
+                id="partial-close-lots" label="Lots to close" increment={0.01}
+                max={availableLots} value={volume} aria-invalid={Boolean(volume) && !validLots}
+                onValueChange={value => { setVolume(value); setFailure(""); }}
+              />
+            </div>
+            {volume && !validLots && (
+              <p role="alert">Enter up to {trade.lots} lots with at most 8 decimal places.</p>
+            )}
+          </fieldset>
+        )}
+        {action === "close" && (
+          oppositePositions.length ? (
+            <fieldset disabled={saving}>
+              <div>
+                <div className="order-label">Opposite position</div>
+                <OptionSelect
+                  label="Opposite position" className="w-full" disabled={saving}
+                  options={["", ...oppositePositions.map(position => position.order_number)]}
+                  value={opposite?.order_number ?? ""}
+                  format={orderNumber => {
+                    const position = oppositePositions.find(item => item.order_number === orderNumber);
+                    return position ? `#${orderNumber} · ${position.type} · ${Number(position.lots)} lots` : "Select a position";
+                  }}
+                  onChange={value => { setOppositeOrder(value); setFailure(""); }}
+                />
+              </div>
+              {opposite && <p>{Math.min(availableLots, Number(opposite.lots))} lots will close on each position.</p>}
+            </fieldset>
+          ) : <p>No open opposite positions for {symbol}.</p>
+        )}
+        {action === "modify" && changedElsewhere && !saving
           ? <p role="alert">Position levels changed. Reopen the editor to review them.</p>
           : failure && <p role="alert">{failure}</p>}
-        <Button type="button" className="modify-confirm" disabled={!canSave} loading={saving} loadingText="Modifying" onClick={confirm}>
-          Modify position
+        <Button type="button" className="modify-confirm" disabled={!canSave} loading={saving}
+          loadingText={actionLabels[action].loading} onClick={confirm}>
+          {actionLabels[action].button}
         </Button>
       </DialogContent>
     </Dialog>

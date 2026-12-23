@@ -1648,9 +1648,11 @@ export default function TradingChart({
           setAnnotation(null);
         }} />
       )}
-      {edit && editing && (
+      {edit && editing && accountId && (
         <ModifyPosition
+          key={`${accountId}:${editing.id}`}
           edit={edit} trade={editing} symbol={symbol} quotes={quotes} account={account}
+          positions={positions} accountId={accountId}
           onPreview={setProposed} onSave={onChangeProtection} onDismiss={() => setEdit(null)}
         />
       )}
