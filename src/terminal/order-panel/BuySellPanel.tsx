@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Check } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import type { TradeSide } from "@/src/services/api/trade/trade.types";
 import type { orderPrices } from "./orderPrices";
@@ -10,19 +10,6 @@ type BuySellPanelProps = {
   onSelect: (side: TradeSide) => void;
 };
 
-function QuotePrice({ value }: { value: string }) {
-  const [whole, fraction] = value.split(".");
-  if (!fraction || value.length > 10) return <strong>{value}</strong>;
-  const trailingDigit = fraction.length === 3 || fraction.length === 5;
-  const digits = trailingDigit ? fraction.slice(0, -1) : fraction;
-  return (
-    <strong>
-      {whole}.{digits.slice(0, -2)}<b>{digits.slice(-2)}</b>
-      {trailingDigit && <sup>{fraction.at(-1)}</sup>}
-    </strong>
-  );
-}
-
 export default function BuySellPanel({ prices, currency, selectedSide, onSelect }: BuySellPanelProps) {
   return (
     <div>
@@ -31,13 +18,17 @@ export default function BuySellPanel({ prices, currency, selectedSide, onSelect 
           <Button key={side} variant="unstyled" type="button"
             className={side === "Sell" ? "sell-quote" : "buy-quote"}
             aria-pressed={selectedSide === side} onClick={() => onSelect(side)}>
-            <span className="quote-side">{side === "Sell" ? <ArrowDownRight size={15} /> : <ArrowUpRight size={15} />}{side}</span>
-            <QuotePrice value={side === "Sell" ? prices.sell : prices.buy} />
+            <span className="quote-side">
+              {side === "Sell" ? <ArrowDownRight size={15} /> : <ArrowUpRight size={15} />}
+              {side}
+              {selectedSide === side && <Check className="quote-check" size={14} aria-hidden />}
+            </span>
+            <strong className="woxb-metric-value">{side === "Sell" ? prices.sell : prices.buy}</strong>
           </Button>
         ))}
-        <span className="order-spread" title="Spread">
-          {prices.spread}{prices.spread !== "—" && currency ? " " + currency : ""}
-        </span>
+      </div>
+      <div className="order-spread woxb-metric-label">
+        Spread <span>{prices.spread}{prices.spread !== "—" && currency ? " " + currency : ""}</span>
       </div>
     </div>
   );

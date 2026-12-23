@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TabNav } from "@/src/components/ui/tabs";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/src/components/ui/button";
+import { Button as ClientButton } from "@/src/components/ui/client-button";
 import { X } from "lucide-react";
 import type { ChangeProtection, ProtectionChange, Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
@@ -13,7 +14,7 @@ import { protectionEstimate, type EstimateAccount } from "./protectionEstimate";
 import "./OrderPanel.css";
 import "./ModifyPosition.css";
 
-export type PositionEdit = { trade: Trade; level: TradeProtectionLevel; price: number };
+export type PositionEdit = { trade: Trade; level: TradeProtectionLevel; price?: number };
 
 type Props = {
   edit: PositionEdit;
@@ -27,8 +28,8 @@ type Props = {
 };
 
 function initialField(edit: PositionEdit, level: TradeProtectionLevel): ProtectionField {
-  const price = level === edit.level ? edit.price : Number(edit.trade[level]);
-  return { unit: "price", value: price > 0 ? String(price) : "" };
+  const price = level === edit.level && edit.price !== undefined ? edit.price : Number(edit.trade[level]);
+  return { unit: "price", value: Number.isFinite(price) && price > 0 ? String(price) : "" };
 }
 
 export default function ModifyPosition({ edit, trade, symbol, quotes, account, onPreview, onSave, onDismiss }: Props) {
@@ -125,13 +126,19 @@ export default function ModifyPosition({ edit, trade, symbol, quotes, account, o
         onKeyDown={event => { if (event.key !== "Escape") event.stopPropagation(); }}>
         <DialogTitle className="sr-only">Modify {symbol} position</DialogTitle>
         <header title={"Order #" + trade.order_number}>
-          <div className="order-header"><InstrumentIcon symbol={symbol} tab /><strong className="woxb-panel-title">{symbol}</strong> {Number(trade.lots).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 })} lots</div>
-          <span className={pnl.startsWith("-") ? "loss" : "gain"} title={estimated ? "Estimated from the latest quote" : undefined}>
+          <div className="order-header">
+            <InstrumentIcon symbol={symbol} tab />
+            <strong className="woxb-panel-title">{symbol}</strong>
+            <span>{Number(trade.lots).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 })} lots</span>
+          </div>
+          <span className={`modify-pnl ${pnl.startsWith("-") ? "loss" : pnl.startsWith("+") ? "gain" : ""}`} title={estimated ? "Estimated from the latest quote" : undefined}>
             {pnl} {account.currency}
           </span>
           <Button variant="ghost" size="icon-xs" type="button" aria-label="Close position editor" disabled={saving} onClick={onDismiss}><X size={16} /></Button>
-          <span className="modify-entry"><b data-side={side}>{side}</b> at {formatPrice(entry)}</span>
-          <span>{formatPrice(current)}</span>
+          <div className="modify-prices">
+            <span><b data-side={side}>{side}</b> at {formatPrice(entry)}</span>
+            <span>Current {formatPrice(current)}</span>
+          </div>
         </header>
         <TabNav label="Position action" className="modify-modes" value="modify" tabs={[
           { value: "modify", label: "Modify" },
@@ -145,9 +152,9 @@ export default function ModifyPosition({ edit, trade, symbol, quotes, account, o
         {changedElsewhere && !saving
           ? <p role="alert">Position levels changed. Reopen the editor to review them.</p>
           : failure && <p role="alert">{failure}</p>}
-        <Button type="button" className="modify-confirm" disabled={!canSave} loading={saving} loadingText="Modifying" onClick={confirm}>
+        <ClientButton type="button" className="modify-confirm w-full" disabled={!canSave} loading={saving} loadingText="Modifying" onClick={confirm}>
           Modify position
-        </Button>
+        </ClientButton>
       </DialogContent>
     </Dialog>
   );

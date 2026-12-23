@@ -220,14 +220,42 @@ export function hitLine({ handles, segments, position, ghost, paths, marker, ann
   return null;
 }
 
+function tracePath(ctx: CanvasRenderingContext2D, points: Point[]) {
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+}
+
+export function maskDrawingGrid(ctx: CanvasRenderingContext2D, drawing: ChartDrawing, layout: LineLayout, background: string) {
+  if (layout.ghost) drawGhost(ctx, layout.ghost, drawing.style ?? {}, background);
+  if (!layout.bands.length && drawing.tool !== "Highlighter") return;
+  ctx.save();
+  ctx.fillStyle = background;
+  for (const { points, opacity } of layout.bands) {
+    if (opacity <= 0) continue;
+    tracePath(ctx, points);
+    ctx.fill();
+  }
+  if (drawing.tool === "Highlighter") {
+    ctx.lineJoin = ctx.lineCap = "round";
+    ctx.strokeStyle = background;
+    for (const { points, width, dash } of layout.paths ?? []) {
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash);
+      tracePath(ctx, points);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 export function drawBands(ctx: CanvasRenderingContext2D, layout: LineLayout) {
+  if (!layout.bands.length) return;
   ctx.save();
   for (const { points, color, opacity } of layout.bands) {
     ctx.fillStyle = color;
     ctx.globalAlpha = opacity;
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
+    tracePath(ctx, points);
     ctx.fill();
   }
   ctx.restore();
@@ -256,9 +284,7 @@ export function drawLineTool(ctx: CanvasRenderingContext2D, drawing: ChartDrawin
     ctx.lineWidth = width;
     ctx.strokeStyle = color;
     ctx.setLineDash(dash);
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+    tracePath(ctx, points);
     ctx.stroke();
     ctx.restore();
   }

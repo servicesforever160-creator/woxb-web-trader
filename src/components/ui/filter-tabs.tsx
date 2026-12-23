@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Button } from "@/src/components/ui/button";
 import { cn } from "@/src/lib/utils";
 import { motion } from "framer-motion";
@@ -59,7 +59,7 @@ export const FilterTabs = ({ items, active, setActive, variant = "default", load
 }
 export interface FilterButtonTab<T extends string> {
     value: T;
-    label: string;
+    label: ReactNode;
     disabled?: boolean;
     title?: string;
 }

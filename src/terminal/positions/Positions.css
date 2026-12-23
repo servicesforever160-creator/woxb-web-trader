@@ -1,4 +1,5 @@
 .positions-panel {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -14,17 +15,51 @@
   border-bottom: 1px solid var(--terminal-divider);
   white-space: nowrap;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .positions-tab {
-  height: 30px;
-  padding: 0 13px;
-  border-radius: 8px;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
   font-size: 13px;
+  font-weight: 500;
   color: var(--terminal-muted-text);
 }
-.positions-tab[aria-pressed=true] > span { background: var(--accent); box-shadow: none; }
-.positions-tab[aria-pressed=true] { color: var(--gold-ink); font-weight: 600; }
-.positions-tab:hover, .positions-table tbody tr:hover, .positions-tabs .icon-button[aria-pressed=true] { background: var(--terminal-muted); }
+.positions-tab:is(:hover, [aria-pressed=true]) { color: var(--terminal-text); }
+.positions-tab > [aria-hidden=true] {
+  inset: auto 10px 0;
+  height: 3px;
+  border: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--terminal-primary);
+  box-shadow: none;
+}
+.positions-tab > span:not([aria-hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.positions-tab .positions-count {
+  min-width: 20px;
+  height: 19px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 1;
+  background: var(--terminal-muted);
+  color: var(--terminal-muted-text);
+}
+.positions-tab[aria-pressed=true] .positions-count {
+  background: var(--accent);
+  color: var(--gold-ink);
+}
+@container (max-width: 380px) {
+  .positions-tabs { padding-inline: 5px; gap: 2px; }
+  .positions-tabs .positions-tab { padding-inline: 6px; font-size: 12px; }
+  .positions-tab > [aria-hidden=true] { inset-inline: 5px; }
+  .positions-tab > span:not([aria-hidden]) { gap: 4px; }
+}
+.positions-table tbody tr:hover, .positions-tabs .icon-button[aria-pressed=true] { background: var(--terminal-muted); }
 .positions-tabs .icon-button[aria-label="Show risk score"] { margin-left: auto; border-color: var(--terminal-divider); }
 .positions-table-wrap { min-height: 0; overflow: auto; }
 .positions-table { width: 100%; white-space: nowrap; }

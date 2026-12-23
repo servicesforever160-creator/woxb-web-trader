@@ -6,7 +6,15 @@ export type ThemePreference = Theme | "system";
 const THEME_KEY = "paxivo-theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
+function getLaunchTheme(): Theme | undefined {
+  if (window.location.hash === "#woxb-theme=dark") return "dark";
+  if (window.location.hash === "#woxb-theme=light") return "light";
+}
+
 function getPreference(): ThemePreference {
+  const launchTheme = getLaunchTheme();
+  if (launchTheme) return launchTheme;
+
   const saved = localStorage.getItem(THEME_KEY);
   if (saved === "gold") return "light";
   return saved === "light" || saved === "dark" ? saved : "system";
@@ -26,6 +34,16 @@ export function useTheme() {
   const [preference, setPreference] = useState(getPreference);
   const systemTheme = useSyncExternalStore(subscribeToSystemTheme, getSystemTheme);
   const theme = preference === "system" ? systemTheme : preference;
+
+  // Consume the Client theme once so later manual changes survive a reload.
+  useLayoutEffect(() => {
+    const launchTheme = getLaunchTheme();
+    if (!launchTheme) return;
+    localStorage.setItem(THEME_KEY, launchTheme);
+    const url = new URL(window.location.href);
+    url.hash = "";
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
 
   // The chart reads the inherited dashboard colors in its mount effect.
   useLayoutEffect(() => {

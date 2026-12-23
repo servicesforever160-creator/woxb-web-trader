@@ -71,23 +71,24 @@ export function ghostLayout(
   return { bars, width };
 }
 
-export function drawGhost(ctx: CanvasRenderingContext2D, { bars, width }: GhostLayout, style: LineStyle) {
+export function drawGhost(ctx: CanvasRenderingContext2D, { bars, width }: GhostLayout, style: LineStyle, maskColor?: string) {
   const alpha = (style.ghostOpacity ?? GHOST.ghostOpacity) / 100;
+  if (alpha <= 0) return;
   ctx.save();
   ctx.lineWidth = 0.8;
   for (const { x, open, close, high, low } of bars) {
     const center = Math.round(x) + 0.5;
     const top = Math.min(open, close);
     const height = Math.max(1, Math.abs(close - open));
-    ctx.globalAlpha = alpha * 0.85;
-    ctx.fillStyle = style.ghostWick ?? GHOST.ghostWick;
+    ctx.globalAlpha = maskColor ? 1 : alpha * 0.85;
+    ctx.fillStyle = maskColor ?? style.ghostWick ?? GHOST.ghostWick;
     ctx.fillRect(center - 0.5, high, 1, top - high);
     ctx.fillRect(center - 0.5, top + height, 1, Math.max(0, low - top - height));
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = close <= open ? style.ghostUp ?? GHOST.ghostUp : style.ghostDown ?? GHOST.ghostDown;
+    ctx.globalAlpha = maskColor ? 1 : alpha;
+    ctx.fillStyle = maskColor ?? (close <= open ? style.ghostUp ?? GHOST.ghostUp : style.ghostDown ?? GHOST.ghostDown);
     ctx.fillRect(center - width / 2, top, width, height);
     if (width >= 3) {
-      ctx.strokeStyle = style.ghostBorder ?? GHOST.ghostBorder;
+      ctx.strokeStyle = maskColor ?? style.ghostBorder ?? GHOST.ghostBorder;
       ctx.strokeRect(center - width / 2, top, width, height);
     }
   }

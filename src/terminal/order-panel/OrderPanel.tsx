@@ -1,8 +1,9 @@
 import { TabNav } from "@/src/components/ui/tabs";
+import { Badge } from "@/src/components/ui/badge";
 import { Button } from "@/src/components/ui/button";
 import { OptionSelect } from "@/src/components/ui/option-select";
 import "./OrderPanel.css";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, Clock3, X } from "lucide-react";
 import { InstrumentIcon } from "../topbar/InstrumentIcon";
 import HiddenAmount from "../HiddenAmount";
 import { InfoTooltip } from "@/src/components/ui/info-tooltip";
@@ -219,17 +220,17 @@ export default function OrderPanel({
           <ProtectionInput level="stop_loss" order={order} />
 
           <RiskReward order={order} />
-          <div className="order-actions">
-            {confirmationSide ? (
-              <>
-                <Button key={isPending ? pendingLabel : "market"} variant="secondary" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
-                  Confirm {confirmationSide}{isPending ? " " + (pendingLabel || "Pending") : ""} {volume || "—"} lots
-                </Button>
-                <Button variant="outline" type="button" onClick={() => { clearFeedback(); order.cancel(); }}>
-                  Cancel
-                </Button>
-              </>
-            ) : (
+          {confirmationSide ? (
+            <div className="order-actions">
+              <Button key={isPending ? pendingLabel : "market"} variant="secondary" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
+                Confirm {confirmationSide}{isPending ? " " + (pendingLabel || "Pending") : ""} {volume || "—"} lots
+              </Button>
+              <Button variant="outline" type="button" onClick={() => { clearFeedback(); order.cancel(); }}>
+                Cancel
+              </Button>
+            </div>
+          ) : !isPending && (
+            <div className="order-actions">
               <div className="order-direct">
                 <Button variant="secondary" type="button" className="order-confirm" value="Buy" disabled={busy}
                   onClick={() => { clearFeedback(); order.selectSide("Buy"); }}>
@@ -240,13 +241,18 @@ export default function OrderPanel({
                   Sell {base}
                 </Button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </fieldset>
 
         {!accountId && <p className="mt-2 text-sm">Start an account session to trade.</p>}
         {activeSubmission?.phase === "sending" && <p className="mt-2 text-sm" role="status">Submitting trade...</p>}
-        {pendingCount > 0 && <p className="mt-2 text-sm" role="status">Pending execution ({pendingCount})</p>}
+        {pendingCount > 0 && (
+          <p className="order-pending-status" role="status">
+            <Clock3 size={14} aria-hidden /> Pending execution
+            <Badge variant="secondary">{pendingCount}</Badge>
+          </p>
+        )}
         {activeSubmission?.phase === "uncertain" && (
           <div className="mt-2 grid gap-2 text-sm">
             <OriginalOrderStatus submission={activeSubmission} />

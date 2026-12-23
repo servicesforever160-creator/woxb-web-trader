@@ -1,6 +1,3 @@
-.chart-tool-group .cursor-trigger:is([aria-pressed=true], [aria-expanded=true]) { color: #078bff; }
-.chart-tool-group .cursor-trigger > svg:first-child { width: 28px; height: 28px; }
-.cursor-trigger:not(:hover) .line-disclosure, .cursor-trigger[aria-expanded=true] .line-disclosure { opacity: 0; }
 .line-tools-menu.cursor-menu {
   width: min(258px, 100vw - 8px);
   padding: 6px 0 0;

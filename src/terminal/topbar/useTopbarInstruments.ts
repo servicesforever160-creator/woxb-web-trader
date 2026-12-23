@@ -70,6 +70,24 @@ export function useTopbarInstruments(
     ? selectedSymbol
     : addedSymbols[0] ?? "";
 
+  const activeInstrument = availableInstruments.get(activeSymbol);
+  const pair = activeInstrument?.displaySymbol || activeSymbol;
+  const price = activeInstrument?.price;
+  const tabLabel = price && price !== "—" ? `${pair} ${price}` : pair;
+  const baseTitle = useRef("");
+
+  useEffect(() => {
+    const original = document.title;
+    baseTitle.current = original;
+    return () => {
+      if (document.title.endsWith(` | ${original}`)) document.title = original;
+    };
+  }, []);
+
+  useEffect(() => {
+    document.title = tabLabel ? `${tabLabel} | ${baseTitle.current}` : baseTitle.current;
+  }, [tabLabel]);
+
   const retryShortcuts = () => {
     setShortcutsError("");
     setLoadAttempt((current) => current + 1);

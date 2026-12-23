@@ -1,4 +1,4 @@
-import { Spinner } from "@/src/components/ui/spinner";
+import ChartLoader from "./components/ChartLoader";
 import { SelectionCheckbox } from "@/src/components/ui/data-table/selection-checkbox";
 import { Label } from "@/src/components/ui/label";
 
@@ -17,7 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/pop
 import ChartControls from "./components/ChartControls";
 import TimeframePicker from "./components/TimeframePicker";
 import ChartFooter from "./components/ChartFooter";
-import { Camera, ChevronRight, CirclePlus, Ellipsis, LayoutGrid, Maximize, Minimize, Redo2, Rewind, Undo2, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Camera, ChevronRight, CirclePlus, Ellipsis, LayoutGrid, Maximize, Minimize, Redo2, Rewind, Undo2, Zap } from "lucide-react";
 import TradingChart, { type ChartHandle } from "./components/TradingChart";
 import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
 import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
@@ -48,6 +48,7 @@ type ChartAreaProps = {
   quotes: MarketQuotes;
   positions: ReadonlyMap<string, Trade>;
   onChangeProtection: ChangeProtection;
+  onCloseTrade?: (tradeId: string) => void;
   subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
 };
 
@@ -73,6 +74,7 @@ function StoredChartArea({
   account,
   quotes,
   onChangeProtection,
+  onCloseTrade,
   subscribeToTicks,
 }: ChartAreaProps) {
   const scope = JSON.stringify([accountId, symbol]);
@@ -93,7 +95,7 @@ function StoredChartArea({
   }
 
   if (saved.loading) {
-    return <div className="chart-status" role="status"><span><Spinner aria-hidden className="mr-2 inline" />Loading chart settings…</span></div>;
+    return <ChartLoader symbol={displaySymbol} message="Loading chart settings…" />;
   }
 
   return (
@@ -117,6 +119,7 @@ function StoredChartArea({
       account={account}
       quotes={quotes}
       onChangeProtection={onChangeProtection}
+      onCloseTrade={onCloseTrade}
       subscribeToTicks={subscribeToTicks}
       interval={interval}
       onIntervalChange={next => {
@@ -148,6 +151,7 @@ function ChartSession({
   account,
   quotes,
   onChangeProtection,
+  onCloseTrade,
   interval,
   onIntervalChange,
   settings,
@@ -450,13 +454,7 @@ function ChartSession({
   const panelHidden = orderHidden || expanded;
   const prices = panelHidden ? orderPrices(quotes[symbol]) : null;
 
-  const status = !history
-    ? "Loading market history…"
-    : "error" in history
-      ? history.error
-      : candles.length === 0
-        ? "No market history available."
-        : null;
+  const historyError = history && "error" in history ? history.error : null;
 
   return (
     <div className="chart-container" data-expanded={expanded}>
@@ -530,12 +528,14 @@ function ChartSession({
           <div className="chart-quotes" role="group" aria-label={displaySymbol + " order shortcuts"}>
             <Button variant="unstyled" type="button" className="chart-sell" title="Open sell order panel"
               onClick={() => showOrderPanel("Sell")}>
-              Sell <span>{prices.sell}</span>
+              <span><ArrowDownRight aria-hidden />Sell</span>
+              <strong className="woxb-metric-value">{prices.sell}</strong>
             </Button>
-            <span className="chart-spread" title="Spread">{prices.spread}</span>
+            <span className="chart-spread woxb-metric-label" title="Spread">{prices.spread}</span>
             <Button variant="unstyled" type="button" className="chart-buy" title="Open buy order panel"
               onClick={() => showOrderPanel("Buy")}>
-              Buy <span>{prices.buy}</span>
+              <span>Buy<ArrowUpRight aria-hidden /></span>
+              <strong className="woxb-metric-value">{prices.buy}</strong>
             </Button>
             {!expanded && (
               <Button variant="ghost" size="icon-sm" type="button" className="icon-button" title="Show order panel" aria-label="Show order panel"
@@ -594,6 +594,7 @@ function ChartSession({
           account={account}
           quotes={quotes}
           onChangeProtection={onChangeProtection}
+          onCloseTrade={onCloseTrade}
           onLoadOlder={loadOlder}
         >
           {scripts.chartIndicators.error && (
@@ -602,10 +603,12 @@ function ChartSession({
               Retry applied indicators
             </Button>
           )}
-          {status && (
+          {!history ? (
+            <ChartLoader symbol={displaySymbol} message="Loading market history…" />
+          ) : (historyError || candles.length === 0) && (
             <div className="chart-status" role="status">
-              <span>{!history && <Spinner aria-hidden className="mr-2 inline" />}{status}</span>
-              {history && "error" in history && <Button variant="outline" size="xs" onClick={() => {
+              <span>{historyError ?? "No market history available."}</span>
+              {historyError && <Button variant="outline" size="xs" onClick={() => {
                 setHistory(undefined);
                 setHistoryAttempt(attempt => attempt + 1);
               }}>Retry history</Button>}

@@ -247,11 +247,7 @@ export default function ChartToolbar({ cursor, active, magnet, selectedDrawing, 
                 aria-pressed={active[label]}
                 data-drawing-toggle={label === "Keep drawing" || undefined}
                 onClick={() => onAction(label)}
-                className={`
-                  tool-bar-icons flex w-9 items-center justify-center
-                  [&>svg]:!h-[26px] [&>svg]:!w-[26px] transition disabled:opacity-40
-                  ${active[label] ? "text-[var(--terminal-primary)]" : "text-[var(--terminal-muted-text)] hover:text-[var(--terminal-text)] hover:bg-[var(--terminal-muted)]"}
-                `}
+                className="transition-colors disabled:opacity-40"
               >
                 {icon}
               </Button>
@@ -316,7 +312,7 @@ function ScrollButton({ direction, disabled, onClick }: ScrollButtonProps) {
       title={`Scroll tools ${direction}`}
       aria-label={`Scroll tools ${direction}`}
       onClick={onClick}
-      className="flex h-5 w-full shrink-0 items-center justify-center bg-[var(--terminal-muted)] text-[var(--terminal-muted-text)] hover:text-[var(--terminal-text)] disabled:opacity-40"
+      className="flex h-4 w-full shrink-0 items-center justify-center text-[var(--terminal-muted-text)] hover:bg-[var(--tool-highlight)] hover:text-[var(--terminal-text)] disabled:opacity-0"
     >
       <ChevronIcon direction={direction} />
     </Button>

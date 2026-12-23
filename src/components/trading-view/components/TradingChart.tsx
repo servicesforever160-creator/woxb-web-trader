@@ -4,6 +4,7 @@ import type { PointerEvent, ReactNode, Ref } from "react";
 import { CandlestickSeries, createChart, CrosshairMode, MismatchDirection } from "lightweight-charts";
 import type { CandlestickData, IChartApi, IPaneApi, ISeriesApi, LogicalRange, Time, UTCTimestamp } from "lightweight-charts";
 import type { Trade, ChangeProtection } from "@/src/services/api/trade/trade.types";
+import { isViewMode } from "@/src/services/api/core/client";
 import type { EstimateAccount } from "@/src/terminal/order-panel/protectionEstimate";
 import ModifyPosition, { type PositionEdit } from "@/src/terminal/order-panel/ModifyPosition";
 import type { MarketQuotes } from "@/src/types/market";
@@ -118,6 +119,7 @@ type TradingChartProps = {
   quotes: MarketQuotes;
   positions: ReadonlyMap<string, Trade>;
   onChangeProtection: ChangeProtection;
+  onCloseTrade?: (tradeId: string) => void;
   onLoadOlder: () => void;
   children: ReactNode;
 };
@@ -156,6 +158,7 @@ export default function TradingChart({
   account,
   quotes,
   onChangeProtection,
+  onCloseTrade,
   onLoadOlder,
   children,
 }: TradingChartProps) {
@@ -234,6 +237,8 @@ export default function TradingChart({
   const syncAlerts = useRef<() => void>(null);
   const tradeLinesRef = useRef<ReturnType<typeof createTradeLineLayer> | null>(null);
   const tradeDragRef = useRef<TradeLineDrag | null>(null);
+  const closePressRef = useRef<{ tradeId: string; pointerId: number; x: number; y: number } | null>(null);
+  const lastCloseTime = useRef(-Infinity);
   const [edit, setEdit] = useState<PositionEdit | null>(null);
   const [proposed, setProposed] = useState<Pick<Trade, "stop_loss" | "take_profit"> | null>(null);
   const editing = edit && positions.get(edit.trade.id);
@@ -527,6 +532,38 @@ export default function TradingChart({
       const inPane = x >= 0 && x < width && y >= 0 && y < height;
       const badge = inPane ? layer.badgeAt(x, y) : undefined;
       if (event.type === "pointermove") element.title = badge?.title ?? "";
+      const press = closePressRef.current;
+      if (press) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (press.pointerId !== event.pointerId) {
+          closePressRef.current = null;
+          return true;
+        }
+        // A drag or a different position moving under the pointer cancels the click.
+        const sameTarget = badge?.closeTradeId === press.tradeId && Math.hypot(x - press.x, y - press.y) <= 5;
+        if (event.type === "pointermove" && sameTarget) return true;
+        closePressRef.current = null;
+        if (event.type === "pointerup" && event.button === 0 && sameTarget && !edit && onCloseTrade && positions.has(press.tradeId)) {
+          lastCloseTime.current = event.timeStamp;
+          onCloseTrade(press.tradeId);
+        }
+        return true;
+      }
+      if (badge?.closeTradeId) {
+        const enabled = !!onCloseTrade && !edit && positions.has(badge.closeTradeId);
+        element.style.cursor = enabled ? "pointer" : "default";
+        if (event.type === "pointerdown" && event.isPrimary && event.button === 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          // A double click must not close another position underneath the first.
+          if (enabled && event.timeStamp - lastCloseTime.current > 500) {
+            element.setPointerCapture(event.pointerId);
+            closePressRef.current = { tradeId: badge.closeTradeId, pointerId: event.pointerId, x, y };
+          }
+        }
+        return true;
+      }
       if (badge?.toggle) {
         element.style.cursor = "pointer";
         if (event.type === "pointerdown" && event.button === 0) {
@@ -588,7 +625,7 @@ export default function TradingChart({
     if (event.type === "pointerup" && valid && (!drag.moved || price !== drag.line.price)) {
       const { trade, level } = drag.line;
       setProposed(null);
-      setEdit({ trade, level, price: drag.moved ? price : drag.line.price });
+      setEdit({ trade, level, price: drag.moved ? price : undefined });
     }
     return true;
   }
@@ -606,7 +643,7 @@ export default function TradingChart({
     const x = event.clientX - bounds.left - chart.priceScale("left").width();
     const y = event.clientY - bounds.top;
     const drag = anchorDragRef.current;
-    if (!drag && !tradeDragRef.current) {
+    if (!drag && !tradeDragRef.current && !closePressRef.current) {
       if (event.type === "pointerdown" && event.isPrimary && event.button === 0 && event.shiftKey
         && !erasing && !event.altKey && chartDisplay.toolbar && !inlineDraft) {
         const { width, height } = chart.paneSize();
@@ -1000,7 +1037,7 @@ export default function TradingChart({
     tradeLinesRef.current = createTradeLineLayer(series, chart, intervalSeconds, () => {
       syncDraft.current?.();
       syncAlerts.current?.();
-    }, theme, colors);
+    }, theme, colors, !isViewMode());
     updateChartSeries.current = createChartSeries(chart, series);
 
     let pointerId: number | undefined;
@@ -1131,6 +1168,7 @@ export default function TradingChart({
       seriesRef.current = null;
       renderDrawingsRef.current = null;
       tradeLinesRef.current = null;
+      closePressRef.current = null;
       const drag = tradeDragRef.current;
       tradeDragRef.current = null;
       if (drag && container.hasPointerCapture(drag.pointerId)) container.releasePointerCapture(drag.pointerId);
@@ -1715,6 +1753,7 @@ export default function TradingChart({
             onPointerUpCapture={handleAnchorPointer}
             onPointerCancelCapture={handleAnchorPointer}
             onLostPointerCapture={(event) => {
+              if (closePressRef.current?.pointerId === event.pointerId) closePressRef.current = null;
               if (zoom.active) return zoom.handlePointer(event);
               gestures.cancelHold();
               if (tool === "Measure" && lineStart.current) {

@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { Activity, ArrowLeft, Braces, ChartCandlestick, ChartNoAxesCombined, ChartSpline, ExternalLink, Layers, Plus, Search, Star, ChartColumn, X } from "lucide-react";
+import { Activity, ArrowLeft, Braces, ChartCandlestick, ChartNoAxesCombined, ChartSpline, Check, ExternalLink, Layers, Plus, Search, Star, ChartColumn, X } from "lucide-react";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { starter } from "@/src/terminal/scripts/compileIndicator";
 import { Button } from "@/src/components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
-import { Input } from "@/src/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/src/components/ui/dialog";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/src/components/ui/input-group";
+import { TabNav } from "@/src/components/ui/tabs";
 import type { IndicatorId } from "../constants/indicators";
 import { catalog, normalize, tabs, type Tab } from "../constants/indicatorCatalog";
 import { tradingViewChart, type TradingViewChartProps } from "../utils/tradingViewChart";
@@ -26,6 +27,7 @@ const builtIn = [
   ["Woxb extras", Plus],
 ] as const;
 type Page = (typeof personal | typeof builtIn)[number][0];
+const studyTabs = tabs.map(value => ({ value, label: value }));
 
 const hints: Partial<Record<Tab, string>> = {
   Strategies: "Green and red dots mark upward and downward signals. No orders are placed.",
@@ -118,30 +120,35 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
   function library() {
     return (
       <>
-        <DialogTitle>Indicators, metrics, and strategies</DialogTitle>
-        <div className="indicator-search">
-          <Search aria-hidden />
-          <Input embedded ref={input} type="search" aria-label="Search indicators" placeholder="Search"
+        <DialogHeader className="gap-1 pr-14 pl-4 sm:pl-5">
+          <p className="woxb-metric-label font-medium tracking-widest uppercase">Chart tools</p>
+          <DialogTitle className="woxb-panel-title text-base leading-6 font-semibold">Indicators, metrics, and strategies</DialogTitle>
+        </DialogHeader>
+        <InputGroup className="indicator-search mx-4 h-10 w-auto bg-background sm:mx-5">
+          <InputGroupAddon className="pl-3"><Search aria-hidden /></InputGroupAddon>
+          <InputGroupInput ref={input} type="search" aria-label="Search indicators" placeholder="Search indicators and scripts"
+            className="h-full min-w-0 pr-3 text-[13px] outline-none placeholder:text-muted-foreground"
             value={search} onChange={e => setSearch(e.currentTarget.value)} />
-          {search && <Button variant="unstyled" aria-label="Clear search" onClick={() => { setSearch(""); input.current?.focus(); }}><X /></Button>}
-        </div>
+          {search && <InputGroupAddon align="inline-end">
+            <InputGroupButton size="icon-sm" aria-label="Clear search" onClick={() => { setSearch(""); input.current?.focus(); }}><X /></InputGroupButton>
+          </InputGroupAddon>}
+        </InputGroup>
         <div className="indicator-catalog">
           <nav aria-label="Indicator library">
-            <h3>Personal</h3>
+            <h3 className="woxb-metric-label">Personal</h3>
             {navigation(personal)}
-            <h3>Built-in</h3>
+            <h3 className="woxb-metric-label">Built-in</h3>
             {navigation(builtIn)}
-            <h3>Official chart</h3>
+            <h3 className="woxb-metric-label">Official chart</h3>
             <Button variant="unstyled" type="button" onClick={() => setOfficial(true)}>
               <ChartSpline />TradingView chart
             </Button>
           </nav>
           <div className="indicator-results">
             {page === "Technicals" && !searching ? (
-              <div className="indicator-tabs" role="group" aria-label="Technical studies">
-                {tabs.map(name => <Button key={name} variant="unstyled" aria-pressed={tab === name}
-                  onClick={() => setTab(name)}>{name}</Button>)}
-              </div>
+              <TabNav label="Technical studies" tabs={studyTabs} value={tab} onChange={setTab}
+                className="indicator-tabs gap-1 rounded-none border-0 bg-transparent p-0 shadow-none"
+                buttonClassName="indicator-tab flex-none" />
             ) : <div className="indicator-section" role="status">{searching ? `${filtered.length + files.length} results` : page}
               {page === "My scripts" && !searching && <Button variant="ghost" size="sm" onClick={() => edit()}><Plus />Create new script</Button>}
             </div>}
@@ -174,6 +181,7 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
                     onClick={() => toggle(id)}>
                     {label}
                     {(searching || page !== "Technicals") && <small>{group}</small>}
+                    {active && <Check aria-hidden className="indicator-check" />}
                   </Button>
                 </li>;
               })}
@@ -195,7 +203,7 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
         <span className="chart-fx" aria-hidden="true">ƒ<sub>x</sub></span>
         <span className="chart-indicator-label">{label}</span>
       </DialogTrigger>
-      <DialogContent className={official ? "tv-panel" : "indicator-picker"} initialFocus={input} overlayClassName="indicator-backdrop">
+      <DialogContent className={official ? "tv-panel" : "indicator-picker shadow-xl"} initialFocus={input}>
         {official ? <TradingViewPanel chart={chart} back={() => setOfficial(false)} /> : library()}
       </DialogContent>
     </Dialog>

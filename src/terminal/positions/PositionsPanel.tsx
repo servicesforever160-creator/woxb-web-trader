@@ -388,7 +388,7 @@ export default function PositionsPanel(props: PositionsPanelProps) {
   const [activeTab, setActiveTab] = useState<PositionTabId | "pending">("positions");
   const [showRisk, setShowRisk] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const count = props.live.ready && !props.live.error ? " (" + props.live.positions.size + ")" : "";
+  const openCount = props.live.ready && !props.live.error ? props.live.positions.size : null;
   // A pending-order broadcast can precede its acknowledgement. Count the server
   // order once and keep the in-flight request separate from cancellable rows.
   const executionCount = useMemo(() => props.submissions.filter(submission =>
@@ -396,8 +396,8 @@ export default function PositionsPanel(props: PositionsPanelProps) {
   ).length, [props.submissions]);
   const pendingCount = props.pendingTrades.orders.length + executionCount;
   const tabs = [
-    { value: "positions", label: "Open" + count },
-    { value: "pending", label: pendingCount ? `Pending (${pendingCount})` : "Pending" },
+    { value: "positions", label: <>Open {openCount !== null && <Badge className="positions-count">{openCount}</Badge>}</> },
+    { value: "pending", label: <>Pending {pendingCount > 0 && <Badge className="positions-count">{pendingCount}</Badge>}</> },
     { value: "history", label: "Closed" },
   ] as const;
 
@@ -405,7 +405,7 @@ export default function PositionsPanel(props: PositionsPanelProps) {
     <section className="positions-panel" aria-label="Trading activity">
       <nav className="positions-tabs" aria-label="Trading activity tabs">
         <TabNav label="Trade views" tabs={tabs} value={activeTab} onChange={setActiveTab}
-          className="shrink-0 bg-transparent p-0" buttonClassName="flex-none" />
+          className="h-full shrink-0 gap-1 border-0 bg-transparent p-0 shadow-none" buttonClassName="positions-tab flex-none" />
         {EXTRA_POSITION_TABS.filter(({ id }) => id === activeTab).map(({ id, label }) => <span key={id}>{label}</span>)}
         {activeTab === "positions" && !props.hideBalance && props.floating && (
           <span className="positions-total">Floating P/L <FloatingProfit value={props.floating} currency={props.currency} /></span>
