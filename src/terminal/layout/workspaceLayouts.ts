@@ -1,9 +1,11 @@
+import type { WebTraderSavedLayout, WebTraderWorkspace } from "@/src/services/api/settings/settings.types";
 import type { TerminalTab } from "../settings-bar/SettingsBar";
 
 export const defaultChartDisplay = { grid: true, toolbar: true, countdown: false };
 export type ChartDisplay = typeof defaultChartDisplay;
 
 export type WorkspaceLayout = {
+  preset?: WebTraderWorkspace["layout"];
   chartDisplay?: ChartDisplay;
   density: "regular" | "compact";
   dock: "left" | "right";
@@ -27,6 +29,7 @@ export const presets = {
 
 export function presetLayout(name: keyof typeof presets, width: number): WorkspaceLayout {
   return {
+    preset: name === "Chart" ? "chart" : name === "Review" ? "review" : "default",
     chartDisplay: defaultChartDisplay,
     density: "regular",
     dock: "right",
@@ -42,8 +45,67 @@ export function presetLayout(name: keyof typeof presets, width: number): Workspa
 
 export type SavedLayout = { name: string; layout: WorkspaceLayout };
 
-function isLayout(layout: WorkspaceLayout) {
+const workspacePresets = {
+  default: "Default",
+  chart: "Chart",
+  review: "Review",
+} as const;
+
+export function toWorkspacePreference(layout: WorkspaceLayout): WebTraderWorkspace {
+  const display = layout.chartDisplay ?? defaultChartDisplay;
+
+  return {
+    layout: layout.preset ?? (layout.focus ? "chart" : layout.positions === 50 ? "review" : "default"),
+    focusMode: layout.focus,
+    compactMode: layout.density === "compact",
+    instrumentTabs: layout.tabs,
+    statusBar: layout.status,
+    gridLines: display.grid,
+    drawingToolbar: display.toolbar,
+    candleCountdown: display.countdown,
+    orderPanelSide: layout.dock,
+  };
+}
+
+export function fromWorkspacePreference(
+  workspace: WebTraderWorkspace,
+  width: number,
+  local?: WorkspaceLayout,
+): WorkspaceLayout {
+  const defaults = presetLayout(workspacePresets[workspace.layout] ?? "Default", width);
+
+  return {
+    ...defaults,
+    ...local,
+    preset: defaults.preset,
+    density: workspace.compactMode ? "compact" : "regular",
+    dock: workspace.orderPanelSide,
+    focus: workspace.focusMode,
+    tabs: workspace.instrumentTabs,
+    status: workspace.statusBar,
+    chartDisplay: {
+      grid: workspace.gridLines,
+      toolbar: workspace.drawingToolbar,
+      countdown: workspace.candleCountdown,
+    },
+  };
+}
+
+export function toSavedLayoutPreference({ name, layout }: SavedLayout): WebTraderSavedLayout {
+  return { name, workspace: toWorkspacePreference(layout) };
+}
+
+export function fromSavedLayoutPreference(
+  { name, workspace }: WebTraderSavedLayout,
+  width: number,
+  local?: WorkspaceLayout,
+): SavedLayout {
+  return { name, layout: fromWorkspacePreference(workspace, width, local) };
+}
+
+export function isLayout(layout: WorkspaceLayout) {
   return layout
+    && (layout.preset === undefined || Object.hasOwn(workspacePresets, layout.preset))
     && ["regular", "compact"].includes(layout.density)
     && ["left", "right"].includes(layout.dock)
     && ["market-watch", "calendar", "alarm", "scripts", "settings"].includes(layout.sidebar)

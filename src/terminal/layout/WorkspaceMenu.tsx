@@ -7,75 +7,90 @@ import { ArrowLeft, ArrowUpRight, Bookmark, ChevronDown, Focus, Grid3X3, LayoutD
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import { useState } from "react";
-import { defaultChartDisplay, presetLayout, presets, readLayouts, type SavedLayout, type WorkspaceLayout } from "./workspaceLayouts";
+import { useSavedWorkspaceLayouts } from "./useSavedWorkspaceLayouts";
+import { defaultChartDisplay, presetLayout, presets, type WorkspaceLayout } from "./workspaceLayouts";
 
-export function useWorkspace() {
+export function useWorkspace(accountId?: string) {
   const [density, setDensity] = useChartPreference("woxb.density", "regular");
   const [dock, setDock] = useChartPreference("woxb.orderDock", "right");
   const [focus, setFocus] = useState(false);
   const [tabs, setTabs] = useState(true);
   const [status, setStatus] = useState(true);
   const [chartDisplay, setChartDisplay] = useState(defaultChartDisplay);
-  return { density, setDensity, dock, setDock, focus, setFocus, tabs, setTabs, status, setStatus, chartDisplay, setChartDisplay };
+  const savedLayouts = useSavedWorkspaceLayouts(accountId);
+  return { density, setDensity, dock, setDock, focus, setFocus, tabs, setTabs, status, setStatus, chartDisplay, setChartDisplay, savedLayouts };
 }
 
 export type Workspace = ReturnType<typeof useWorkspace> & {
   accountId?: string;
+  activeLayoutReady: boolean;
   captureLayout: () => WorkspaceLayout;
   applyLayout: (layout: WorkspaceLayout) => void;
 };
 
 function SavedLayouts({ workspace, apply }: { workspace: Workspace; apply: Workspace["applyLayout"] }) {
-  const key = "woxb.layouts.v1:" + (workspace.accountId ?? "guest");
-  const [layouts, setLayouts] = useState(() => readLayouts(key));
+  const { layouts, loadError, loading, saving, canWrite, retry, persist } = workspace.savedLayouts;
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState("");
   const [error, setError] = useState("");
   const trimmed = name.trim();
   const duplicate = layouts.some(item => item.name.toLowerCase() === trimmed.toLowerCase());
 
-  function persist(next: SavedLayout[]) {
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setLayouts(next);
-      setError("");
-      setName("");
-      setDeleting("");
-    } catch {
-      setError("Could not update layouts in this browser.");
-    }
+  async function update(name: string, layout?: WorkspaceLayout) {
+    if (!canWrite) return;
+
+    setError("");
+    const message = await persist(name, layout);
+    setError(message);
+    if (message) return;
+
+    setName("");
+    setDeleting("");
   }
 
   return (
     <div className="space-y-3 px-1 pb-1">
       <form onSubmit={event => {
         event.preventDefault();
-        if (!trimmed || duplicate) return;
-        persist([{ name: trimmed, layout: workspace.captureLayout() }, ...layouts]);
+        if (!canWrite || !trimmed || duplicate) return;
+        void update(trimmed, workspace.captureLayout());
       }}>
         <Label inline htmlFor="layout-name" className="block text-xs mb-1.5">Save current layout</Label>
         <div className="flex items-center gap-2">
           <Input embedded id="layout-name" className="h-9 w-0 flex-1 rounded-lg border border-border px-2 text-[13px] focus-visible:outline-primary"
             placeholder="Layout name" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
-          <Button type="submit" className="px-3" disabled={!trimmed || duplicate}><Save />Save</Button>
+          <Button type="submit" className="px-3" disabled={!canWrite || !trimmed || duplicate}><Save />Save</Button>
         </div>
         {duplicate && <p role="alert" className="mt-1 text-xs text-destructive">Choose a different name.</p>}
         {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
       </form>
-      <p className="text-xs leading-4 text-muted-foreground">Layouts are saved for this account in this browser.</p>
+      {loading && <p className="text-xs text-muted-foreground" role="status">Loading saved layouts…</p>}
+      {saving && <p className="text-xs text-muted-foreground" role="status">Updating saved layouts…</p>}
+      {loadError && (
+        <div className="flex items-center gap-2">
+          <p className="text-xs text-destructive" role="alert">{loadError}</p>
+          <Button type="button" variant="outline" size="sm" onClick={retry}>Retry</Button>
+        </div>
+      )}
+      <p className="text-xs leading-4 text-muted-foreground">
+        {workspace.accountId
+          ? "Layouts sync with your account. Panel sizes and visibility are stored in this browser."
+          : "Layouts are saved in this browser."}
+      </p>
       <div className="divide-y border-t">
         {layouts.map(({ name, layout }) => (
           <div className="flex items-center gap-1 py-1.5" key={name}>
             {deleting === name ? <>
               <span className="truncate flex-1 text-xs" title={name}>Delete {name}?</span>
               <Button variant="ghost" size="sm" onClick={() => setDeleting("")}>Cancel</Button>
-              <Button variant="destructive" size="sm" onClick={() => persist(layouts.filter(item => item.name !== name))}>Delete</Button>
+              <Button variant="destructive" size="sm" disabled={!canWrite} onClick={() => void update(name)}>Delete</Button>
             </> : <>
               <Button variant="ghost" className="min-w-0 flex-1 justify-start text-[13px]" title={name}
                 aria-label={`Load ${name}`} onClick={() => apply(layout)}>
                 <span className="truncate">{name}</span><ArrowUpRight className="ml-auto text-muted-foreground" />
               </Button>
-              <Button size="icon-sm" variant="ghost" aria-label={`Delete ${name}`} onClick={() => setDeleting(name)}>
+              <Button size="icon-sm" variant="ghost" disabled={!canWrite}
+                aria-label={`Delete ${name}`} onClick={() => setDeleting(name)}>
                 <Trash2 className="text-muted-foreground" />
               </Button>
             </>}
