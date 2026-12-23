@@ -26,7 +26,7 @@ import { applyMarketTick, mergeLiveCandles } from "./utils/liveCandles";
 import { useChartSettings } from "./useChartSettings";
 import { readPriceScale, selectedChartRange, writePriceScale } from "./utils/chartSettings";
 import { indicatorChartSettings, replaceBuiltinIndicators } from "./chartIndicatorSettings";
-import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
+import { ChartAlertsContext } from "@/src/terminal/alerts/components/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 
@@ -172,7 +172,9 @@ function ChartSession({
   const { prefs, update } = usePreferences();
   const { showOhlc: showPrices, showRangeToolbar: showRanges, priceScale, priceSource } = saved.preferences;
   const display = useMemo(() => readPriceScale(priceScale), [priceScale]);
-  const countdown = priceScale.labels.countdownToBarClose;
+  const countdown = workspace.activeLayoutReady
+    ? workspace.chartDisplay.countdown
+    : priceScale.labels.countdownToBarClose;
   const chartDisplay = { ...workspace.chartDisplay, countdown };
   const [initialViewport] = useState(() => saved.initialViewport);
   const previousSource = useRef(prefs.source);
@@ -558,7 +560,10 @@ function ChartSession({
           timeframe={TIMEFRAMES[interval].label}
           showPrices={showPrices}
           chartDisplay={chartDisplay}
-          onCountdown={setCountdown}
+          onCountdown={(checked) => {
+            setCountdown(checked);
+            workspace.setChartDisplay((current) => ({ ...current, countdown: checked }));
+          }}
           priceSource={priceSource}
           scaleOptions={display}
           scaleRatio={priceScale.lockPriceToBarRatio}

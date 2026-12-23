@@ -123,7 +123,7 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
-  animation = "exness",
+  animation = "material",
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<

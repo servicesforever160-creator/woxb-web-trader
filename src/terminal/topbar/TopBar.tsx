@@ -2,7 +2,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/
 import { ThemeToggleCircular } from "@/src/components/animations/transitions/theme-toggle-circular";
 import { Button } from "@/src/components/ui/button";
 import { Spinner } from "@/src/components/ui/spinner";
-import "./TopBar.css";
+import "./css/TopBar.css";
 import type { DayPreview } from "../market-watch/quotePreview";
 import type { MarketQuotes } from "@/src/types/market";
 import { Button as ClientButton } from "@/src/components/ui/client-button";
@@ -12,54 +12,27 @@ import { Separator } from "@/src/components/ui/separator";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, Blend, Globe, Grip, LayoutDashboard, Moon, Plus, Sun, UsersRound, X } from "lucide-react";
-import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
-import { PairSearchModal } from "./PairSearchModal";
-import { InstrumentIcon } from "./InstrumentIcon";
+import { ArrowDownToLine, Moon, Plus, Sun, X } from "lucide-react";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/src/components/ui/popover";
+import { PairSearchModal } from "./components/PairSearchModal";
+import { InstrumentIcon } from "./components/InstrumentIcon";
 import { NotificaitonsDropDown } from "@/src/components/dashboard/notificaiton/notification";
-import { ProfileMenu } from "./ProfileMenu";
-import type { useTopbarInstruments } from "./useTopbarInstruments";
-import type { Instrument } from "./instruments.data";
-import type { AccountDetail } from "./accountDetails";
+import { ProfileMenu } from "./components/ProfileMenu";
+import type { useTopbarInstruments } from "./hooks/useTopbarInstruments";
+import type { Instrument } from "./types/instrument";
+import type { AccountDetail } from "./types/account";
 import type { Theme, ThemePreference } from "../hooks/useTheme";
-import AccountCard, { type BalancePrivacy } from "./AccountCard";
-
-const themeOptions = [
-  { value: "light", label: "Pearl", Icon: Sun },
-  { value: "dark", label: "Dark", Icon: Moon },
-  { value: "system", label: "System theme", Icon: Blend },
-] as const;
-
-const dashboardOrigin = process.env.NEXT_PUBLIC_DASHBOARD_URL?.trim().replace(/\/+$/, "")
-  || (process.env.NODE_ENV === "development" ? "http://localhost:3060" : "https://my.woxb.com");
-const appLinks = [
-  { label: "Personal Area", href: `${dashboardOrigin}/dashboard`, Icon: LayoutDashboard },
-  { label: "Public website", href: "https://woxb.com/", Icon: Globe },
-  { label: "Partnership", href: `${dashboardOrigin}/become-an-IB`, Icon: UsersRound },
-];
-
-function AppsMenu() {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<HeaderBtn />} title="Woxb apps" aria-label="Woxb apps">
-        <Grip aria-hidden="true" />
-      </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} animation="fade-scale" className="apps-menu p-0">
-        <PopoverTitle className="sr-only">Woxb apps</PopoverTitle>
-        <nav aria-label="Woxb links">
-          {appLinks.map(({ label, href, Icon }) => (
-            <a key={href} href={href} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
-              <Icon size={16} aria-hidden="true" />
-              {label}
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          ))}
-        </nav>
-      </PopoverContent>
-    </Popover>
-  );
-}
+import type { TerminalTab } from "../settings-bar/SettingsBar";
+import AccountCard from "./components/AccountCard";
+import { AppsMenu } from "./components/AppsMenu";
+import { themeOptions } from "./constants/topbarMenus";
+import type { BalancePrivacy } from "./hooks/useBalancePrivacy";
 
 type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
   accountId?: string;
@@ -76,10 +49,31 @@ type TopBarProps = ReturnType<typeof useTopbarInstruments> & {
 };
 
 export default function TopBar({
-  accountId, accountDetails, privacy, previews, quotes, floating, onDownloadLog, instruments, availableInstruments, activeSymbol,
-  setActiveSymbol, closeInstrument, addedSymbols, theme, themePreference, onThemeChange,
-  isInstrumentModalOpen, setIsInstrumentModalOpen,
-  shortcutsLoading, shortcutsError, retryShortcuts, canEditShortcuts, savingShortcuts, marketLoading,
+  accountId,
+  accountDetails,
+  privacy,
+  previews,
+  quotes,
+  floating,
+  onDownloadLog,
+  instruments,
+  availableInstruments,
+  activeSymbol,
+  setActiveSymbol,
+  closeInstrument,
+  addedSymbols,
+  theme,
+  themePreference,
+  onThemeChange,
+  onShowTab,
+  isInstrumentModalOpen,
+  setIsInstrumentModalOpen,
+  shortcutsLoading,
+  shortcutsError,
+  retryShortcuts,
+  canEditShortcuts,
+  savingShortcuts,
+  marketLoading,
 }: TopBarProps) {
   const depositHref = accountId && !isViewMode()
     ? `${dashboardOrigin}/deposit?accountId=${encodeURIComponent(accountId)}`
@@ -108,7 +102,13 @@ export default function TopBar({
     <header className="top-bar-panel">
       <div className="terminal-header">
         <Link className="terminal-logo" href="/" aria-label="Woxb home">
-          <Image src={`/assets/logos-${theme}/woxb-mark.png`} alt="" width={62} height={62} loading="eager" />
+          <Image
+            src={`/assets/logos-${theme}/woxb-mark.png`}
+            alt=""
+            width={62}
+            height={62}
+            loading="eager"
+          />
           <span className="terminal-brand">{process.env.NEXT_PUBLIC_APP_NAME}</span>
           <span className="terminal-product">Web Trader</span>
         </Link>
@@ -132,9 +132,14 @@ export default function TopBar({
             <span className="deposit-label">Deposit</span>
           </ClientButton>
           <Separator orientation="vertical" className="topbar-divider" aria-hidden="true" />
-          <NotificaitonsDropDown  className="size-9 rounded-xl border-border/80 bg-card p-0 hover:border-primary/30 hover:bg-primary/[0.06] hover:shadow-none dark:border-border/80 dark:bg-card [&>svg]:size-4"  />
+          <NotificaitonsDropDown className="size-9 rounded-xl border-border/80 bg-card p-0 hover:border-primary/30 hover:bg-primary/[0.06] hover:shadow-none dark:border-border/80 dark:bg-card [&>svg]:size-4" />
           <Popover>
-            <PopoverTrigger render={<HeaderBtn />} className="theme-trigger" title="Display theme" aria-label="Display theme">
+            <PopoverTrigger
+              render={<HeaderBtn />}
+              className="theme-trigger"
+              title="Display theme"
+              aria-label="Display theme"
+            >
               {theme === "dark" ? <Moon /> : <Sun />}
             </PopoverTrigger>
             <PopoverContent align="end" sideOffset={6} className="theme-picker p-0">
@@ -158,12 +163,19 @@ export default function TopBar({
       </div>
       <nav className="pairs-bar" aria-label="Instrument tabs">
         {loadingPairs && !shortcutsError && (
-          <Spinner className="mx-2 shrink-0 text-muted-foreground" aria-label="Loading instrument shortcuts" />
+          <Spinner
+            className="mx-2 shrink-0 text-muted-foreground"
+            aria-label="Loading instrument shortcuts"
+          />
         )}
         {shortcutsError && (
           <div className="flex min-w-0 items-center gap-2 text-xs">
-            <span className="truncate" role="alert">{shortcutsError}</span>
-            <Button variant="outline" size="sm" type="button" onClick={retryShortcuts}>Retry</Button>
+            <span className="truncate" role="alert">
+              {shortcutsError}
+            </span>
+            <Button variant="outline" size="sm" type="button" onClick={retryShortcuts}>
+              Retry
+            </Button>
           </div>
         )}
         <TooltipProvider delay={300}>
@@ -175,12 +187,13 @@ export default function TopBar({
               }
             }}
           >
-            {instruments.map(ticker => {
+            {instruments.map((ticker) => {
               const name = ticker.displaySymbol ?? ticker.symbol;
               const preview = previews[ticker.symbol];
               const bid = quotes[ticker.symbol]?.bid?.price;
               const price = bid !== undefined ? ticker.price : undefined;
-              const change = preview?.day === today && bid !== undefined ? (bid / preview.open - 1) * 100 : undefined;
+              const change =
+                preview?.day === today && bid !== undefined ? (bid / preview.open - 1) * 100 : undefined;
               const current = ticker.symbol === activeSymbol;
               return (
                 <div key={ticker.symbol} ref={current ? selected : undefined} className="ticker-tab">
@@ -198,11 +211,19 @@ export default function TopBar({
                     </TooltipTrigger>
                     <TooltipContent side="bottom" className="tabular-nums">
                       {price ? `Bid ${price}` : "Bid unavailable"}
-                      {change !== undefined && ` \u00b7 ${change > 0 ? "+" : ""}${change.toFixed(2)}% since 00:00 UTC`}
+                      {change !== undefined &&
+                        ` \u00b7 ${change > 0 ? "+" : ""}${change.toFixed(2)}% since 00:00 UTC`}
                     </TooltipContent>
                   </Tooltip>
-                  <Button variant="unstyled" type="button" className="ticker-close" aria-label={`Close ${name} tab`}
-                    title={`Close ${name} tab`} disabled={savingShortcuts} onClick={() => closeInstrument(ticker.symbol)}>
+                  <Button
+                    variant="unstyled"
+                    type="button"
+                    className="ticker-close"
+                    aria-label={`Close ${name} tab`}
+                    title={`Close ${name} tab`}
+                    disabled={savingShortcuts}
+                    onClick={() => closeInstrument(ticker.symbol)}
+                  >
                     <X size={13} aria-hidden="true" />
                   </Button>
                 </div>
@@ -210,8 +231,17 @@ export default function TopBar({
             })}
           </div>
         </TooltipProvider>
-        <Button variant="outline" size="icon-sm" type="button" className="add-instrument" aria-label="Add instrument" title="Add instrument"
-          aria-haspopup="dialog" disabled={loadingPairs || !canEditShortcuts} onClick={() => setIsInstrumentModalOpen(true)}>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          type="button"
+          className="add-instrument"
+          aria-label="Add instrument"
+          title="Add instrument"
+          aria-haspopup="dialog"
+          disabled={loadingPairs || !canEditShortcuts}
+          onClick={() => setIsInstrumentModalOpen(true)}
+        >
           <Plus aria-hidden="true" />
         </Button>
       </nav>

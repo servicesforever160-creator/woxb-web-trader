@@ -4,7 +4,7 @@ import { Button } from "@/src/components/ui/button";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { RotateCcw } from "lucide-react";
 import { useContext, useRef, useState, type ReactElement } from "react";
-import { ChartAlertsContext } from "@/src/terminal/alerts/ChartAlerts";
+import { ChartAlertsContext } from "@/src/terminal/alerts/components/ChartAlerts";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 import { chartDate, zoneLabel } from "@/src/terminal/settings/preferences";
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";

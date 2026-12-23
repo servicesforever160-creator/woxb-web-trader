@@ -20,6 +20,9 @@ const ENDPOINTS = {
     TRUST_DEVICE: "/clients/auth/device-trust",
     EXCHANGE_VIEW_CODE: "/clients/auth/exchange-view-code",
   },
+  PROFILE: {
+    ME: "clients/auth/me",
+  },
   TRADING_CENTER: {
     HISTORY: "clients/trading-center/history"
   },

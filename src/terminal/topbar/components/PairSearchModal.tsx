@@ -6,7 +6,7 @@ import { Check, Plus, Search } from "lucide-react";
 import { Button as ClientButton } from "@/src/components/ui/client-button";
 import { useMemo, useRef, useState } from "react";
 import { InstrumentIcon } from "./InstrumentIcon";
-import type { Instrument } from "./instruments.data";
+import type { Instrument } from "../types/instrument";
 
 type PairSearchModalProps = {
   onClose: () => void;
@@ -16,30 +16,47 @@ type PairSearchModalProps = {
   disabled?: boolean;
 };
 
-export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, disabled }: PairSearchModalProps) {
+export function PairSearchModal({
+  onClose,
+  onAdd,
+  addedSymbols,
+  instruments,
+  disabled,
+}: PairSearchModalProps) {
   const [query, setQuery] = useState("");
 
   const search = useRef<HTMLInputElement>(null);
 
   const filteredPairs = useMemo(() => {
     const term = query.trim().replaceAll("/", "").toLowerCase();
-    return !term ? instruments : instruments.filter(({ symbol, displaySymbol, name }) =>
-      `${displaySymbol ?? symbol} ${name}`.replaceAll("/", "").toLowerCase().includes(term),
-    );
+    return !term
+      ? instruments
+      : instruments.filter(({ symbol, displaySymbol, name }) =>
+          `${displaySymbol ?? symbol} ${name}`.replaceAll("/", "").toLowerCase().includes(term),
+        );
   }, [query, instruments]);
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent
         className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4 overflow-hidden p-0 pt-4 shadow-xl sm:max-w-[680px]"
         initialFocus={search}
       >
         <DialogHeader className="shrink-0 gap-1 px-4 sm:px-5">
           <p className="woxb-metric-label font-medium tracking-widest uppercase">Market watch</p>
-          <DialogTitle className="woxb-panel-title text-base leading-6 font-semibold">Add currency pair</DialogTitle>
+          <DialogTitle className="woxb-panel-title text-base leading-6 font-semibold">
+            Add currency pair
+          </DialogTitle>
         </DialogHeader>
         <InputGroup className="mx-4 h-10 w-auto shrink-0 bg-background sm:mx-5">
-          <InputGroupAddon className="pl-3"><Search aria-hidden /></InputGroupAddon>
+          <InputGroupAddon className="pl-3">
+            <Search aria-hidden />
+          </InputGroupAddon>
           <InputGroupInput
             ref={search}
             type="search"
@@ -57,7 +74,9 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, dis
                 <TableHead>Pair</TableHead>
                 <TableHead className="w-[21%]">Last price</TableHead>
                 <TableHead className="w-[19%]">24h change</TableHead>
-                <TableHead className="w-32"><span className="sr-only">Add pair</span></TableHead>
+                <TableHead className="w-32">
+                  <span className="sr-only">Add pair</span>
+                </TableHead>
               </TableRow>
             </thead>
             <tbody>
@@ -71,12 +90,16 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, dis
                         <InstrumentIcon symbol={pair.symbol} />
                         <div className="min-w-0">
                           <div className="woxb-metric-value truncate text-foreground">{label}</div>
-                          <div className="woxb-metric-label truncate" title={pair.name}>{pair.name}</div>
+                          <div className="woxb-metric-label truncate" title={pair.name}>
+                            {pair.name}
+                          </div>
                         </div>
                       </div>
                     </TableCell>
                     <TableCell>{pair.price}</TableCell>
-                    <TableCell className={pair.change ? `pair-change ${pair.trend}` : "text-muted-foreground"}>
+                    <TableCell
+                      className={pair.change ? `pair-change ${pair.trend}` : "text-muted-foreground"}
+                    >
                       {pair.change ? `${pair.trend === "up" ? "+" : "-"}${pair.change}` : "—"}
                     </TableCell>
                     <TableCell>
@@ -89,7 +112,15 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, dis
                         onClick={() => onAdd(pair)}
                       >
                         <span className="flex items-center gap-1.5">
-                          {isAdded ? <><Check /> Added</> : <><Plus /> Add</>}
+                          {isAdded ? (
+                            <>
+                              <Check /> Added
+                            </>
+                          ) : (
+                            <>
+                              <Plus /> Add
+                            </>
+                          )}
                         </span>
                       </ClientButton>
                     </TableCell>
@@ -99,7 +130,10 @@ export function PairSearchModal({ onClose, onAdd, addedSymbols, instruments, dis
             </tbody>
           </Table>
           {!filteredPairs.length && (
-            <p role="status" className="px-5 py-8 text-center text-sm wrap-anywhere text-muted-foreground">
+            <p
+              role="status"
+              className="px-5 py-8 text-center text-sm wrap-anywhere text-muted-foreground"
+            >
               No currency pair matches “{query}”.
             </p>
           )}

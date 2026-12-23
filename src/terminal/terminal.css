@@ -95,7 +95,8 @@
 .bottom-bar-panel dt, .bottom-bar-panel dd { display: inline; }
 .bottom-bar-panel dt { color: var(--terminal-muted-text); margin-right: 9px; }
 .bottom-bar-panel .connection { margin-left: auto; color: var(--terminal-muted-text); }
-.bottom-bar-panel .connection[data-connected="true"] { color: var(--terminal-positive); }
+.bottom-bar-panel .connection[data-status="connected"] { color: var(--terminal-positive); }
+.bottom-bar-panel .connection[data-status="offline"] { color: var(--terminal-negative); }
 @media (max-width: 940px) {
   .terminal { --header-height: 46px; --pairs-height: 40px; --rail-width: 40px; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
   .terminal .order-panel { position: absolute; inset: var(--top-height) 0 39px auto; grid-area: auto; width: min(280px, 85vw); z-index: 20; background: var(--terminal-card); }

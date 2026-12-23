@@ -3,8 +3,8 @@ import { animate, useReducedMotion } from "framer-motion";
 import { Area, AreaChart, YAxis } from "recharts";
 import { ChartContainer } from "@/src/components/ui/chart";
 import type { ChartConfig } from "@/src/components/ui/chart";
-import type { SubscribeToMarketTicks } from "../hooks/useMarketSocket";
-import { fetchMarketHistory } from "../utils/fetchMarketHistory";
+import type { SubscribeToMarketTicks } from "../../hooks/useMarketSocket";
+import { fetchMarketHistory } from "../../utils/fetchMarketHistory";
 
 const POINT_LIMIT = 24;
 const FIVE_MINUTES = 300;
@@ -33,11 +33,12 @@ export default function TickerAreaChart({ symbol, subscribeToTicks }: TickerArea
 
     const unsubscribe = subscribeToTicks(({ symbol: tickSymbol, timestamp, price }) => {
       if (
-        tickSymbol !== symbol
-        || typeof timestamp !== "number"
-        || !Number.isFinite(timestamp)
-        || timestamp < latestTick
-      ) return;
+        tickSymbol !== symbol ||
+        typeof timestamp !== "number" ||
+        !Number.isFinite(timestamp) ||
+        timestamp < latestTick
+      )
+        return;
 
       latestTick = timestamp;
       const time = Math.floor(timestamp / FIVE_MINUTES) * FIVE_MINUTES;
@@ -58,13 +59,17 @@ export default function TickerAreaChart({ symbol, subscribeToTicks }: TickerArea
         if (controller.signal.aborted) return;
 
         setPoints((current) => {
-          const byTime = new Map(candles.map(({ date, close }) => {
-            const time = Date.parse(date) / 1000;
-            return [time, { time, close }];
-          }));
+          const byTime = new Map(
+            candles.map(({ date, close }) => {
+              const time = Date.parse(date) / 1000;
+              return [time, { time, close }];
+            }),
+          );
           for (const point of current) byTime.set(point.time, point);
 
-          return [...byTime.values()].sort((first, second) => first.time - second.time).slice(-POINT_LIMIT);
+          return [...byTime.values()]
+            .sort((first, second) => first.time - second.time)
+            .slice(-POINT_LIMIT);
         });
         setHistorySettled(true);
       },
@@ -102,10 +107,13 @@ export default function TickerAreaChart({ symbol, subscribeToTicks }: TickerArea
   const center = minimum + (maximum - minimum) / 2;
   const flatPadding = minimum === maximum ? Math.abs(center) * 0.001 || 1 : 0;
   const morph = reduceMotion ? 1 : progress;
-  const chartPoints = morph === 1 ? points : points.map((point) => ({
-    ...point,
-    close: center + (point.close - center) * morph,
-  }));
+  const chartPoints =
+    morph === 1
+      ? points
+      : points.map((point) => ({
+          ...point,
+          close: center + (point.close - center) * morph,
+        }));
 
   return (
     <ChartContainer

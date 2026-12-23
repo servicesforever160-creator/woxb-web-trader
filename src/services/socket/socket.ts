@@ -1,7 +1,7 @@
 import { io, Socket } from "socket.io-client";
 import { signout } from "../api/auth/auth.api";
 import { getBrowserAccessToken } from "../api/core/client";
-import { setSocketReconnecting } from "./connection-status";
+import { setSocketConnectionStatus } from "./connection-status";
 
 let socket: Socket | null = null;
 
@@ -21,6 +21,7 @@ const resetReconnect = () => {
 };
 
 export const createSocket = (accessToken: string) => {
+    setSocketConnectionStatus("connecting");
     const newSocket = io(process.env.NEXT_PUBLIC_API_URL!, {
         path: "/web-socket/",
         auth: {
@@ -31,7 +32,7 @@ export const createSocket = (accessToken: string) => {
 
     newSocket.on("connect", () => {
         resetReconnect();
-        setSocketReconnecting(false);
+        setSocketConnectionStatus("connected");
 
         if (reconnectTimeout) {
             clearTimeout(reconnectTimeout);
@@ -44,7 +45,9 @@ export const createSocket = (accessToken: string) => {
     newSocket.on("disconnect", (reason) => {
         console.log("Socket disconnected:", reason);
 
-        if (reason !== "io client disconnect") {
+        if (reason === "io client disconnect") {
+            setSocketConnectionStatus("disconnected");
+        } else {
             scheduleReconnect(newSocket);
         }
     });
@@ -85,7 +88,7 @@ export const createSocket = (accessToken: string) => {
 const scheduleReconnect = (socketInstance: Socket) => {
     if (signingOut || socketInstance.connected) return;
 
-    setSocketReconnecting(true);
+    setSocketConnectionStatus("reconnecting");
 
     // if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
     //     console.log(
@@ -125,6 +128,7 @@ export const getSocket = (accessToken: string): Socket => {
             resetReconnect();
             socket.auth = { token: accessToken };
             socket.disconnect();
+            setSocketConnectionStatus("connecting");
             socket.connect();
         } else if (!socket.connected && !reconnectTimeout) {
             socket.connect();
@@ -147,7 +151,7 @@ export function updateSocketAccessToken(accessToken: string) {
 
 export const disconnectSocket = () => {
     resetReconnect();
-    setSocketReconnecting(false);
+    setSocketConnectionStatus("disconnected");
 
     if (socket) {
         socket.disconnect();

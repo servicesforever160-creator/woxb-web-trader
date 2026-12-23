@@ -15,7 +15,7 @@ import { useVolume24h } from "./useVolume24h";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
 import { protectionFormat, type OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import OrderPreview from "./OrderPreview";
-import { AlertLines } from "@/src/terminal/alerts/ChartAlerts";
+import { AlertLines } from "@/src/terminal/alerts/components/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
 import { chartDate } from "@/src/terminal/settings/preferences";

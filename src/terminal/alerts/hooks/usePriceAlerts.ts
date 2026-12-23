@@ -4,30 +4,21 @@ import { deletePriceAlert } from "@/src/services/api/price-alerts/delete-price-a
 import { getPriceAlertHistory } from "@/src/services/api/price-alerts/get-price-alert-history.api";
 import { getPriceAlerts } from "@/src/services/api/price-alerts/get-price-alerts.api";
 import { updatePriceAlert } from "@/src/services/api/price-alerts/update-price-alert.api";
-import type { PriceAlert, PriceAlertFields, PriceAlertHistory } from "@/src/services/api/price-alerts/price-alerts.types";
+import type { PriceAlert, PriceAlertHistory } from "@/src/services/api/price-alerts/price-alerts.types";
 import type { PriceAlertSocketPayload, SubscribeToTradeEvents } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
-import { getQuoteSymbol } from "../market-watch/symbols.data";
-import type { MarketSymbol } from "../market-watch/symbols.data";
-import { isAlertPrice, quoteAlertPrice } from "./priceAlerts";
+import { getQuoteSymbol, type MarketSymbol } from "../../market-watch/symbols.data";
+import { HISTORY_LIMIT, REFRESH_INTERVAL } from "../constants/priceAlerts";
+import type { AlertDraft } from "../types/priceAlerts";
+import { isAlertPrice, quoteAlertPrice } from "../utils/priceAlerts";
 
-export const alertExpirations = ["1", "7", "30", "never"] as const;
-
-export type AlertDraft = {
-  id?: string;
-  symbolId: string;
-  symbol: string;
-  label: string;
-  side: PriceAlertFields["price_side"];
-  price?: string;
-  expiry: typeof alertExpirations[number] | "unchanged";
-  note: string;
-  recurring: boolean;
-};
-
-const HISTORY_LIMIT = 20;
-const REFRESH_INTERVAL = 30_000;
 const EMPTY_ALERTS: PriceAlert[] = [];
+
+type HistoryLoad = {
+  page: number;
+  data?: PriceAlertHistory;
+  error?: string;
+};
 
 export function usePriceAlerts(
   accountId: string | undefined,
@@ -40,7 +31,7 @@ export function usePriceAlerts(
   const [activeError, setActiveError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
-  const [historyLoad, setHistoryLoad] = useState<{ page: number; data?: PriceAlertHistory; error?: string }>();
+  const [historyLoad, setHistoryLoad] = useState<HistoryLoad>();
   const [revision, setRevision] = useState(0);
   const [draft, setDraft] = useState<AlertDraft | null>(null);
   const [notice, setNotice] = useState<PriceAlertSocketPayload[]>([]);
@@ -58,10 +49,13 @@ export function usePriceAlerts(
     sessionRef.current = session;
     const unsubscribe = subscribeToTrades((event) => {
       if (event.type === "reconnect") refresh();
+
       if (event.type === "price-alert") {
         refresh();
-        setNotice((current) => current.some(({ trigger_id }) => trigger_id === event.alert.trigger_id)
-          ? current : [event.alert, ...current]);
+        setNotice((current) => {
+          const alreadyShown = current.some(({ trigger_id }) => trigger_id === event.alert.trigger_id);
+          return alreadyShown ? current : [event.alert, ...current];
+        });
       }
     });
 
@@ -93,6 +87,7 @@ export function usePriceAlerts(
     const controller = new AbortController();
     void getPriceAlerts(controller.signal).then((result) => {
       if (controller.signal.aborted) return;
+
       if (result.success) {
         setActive(result.data);
         setActiveError("");
@@ -110,6 +105,7 @@ export function usePriceAlerts(
     const controller = new AbortController();
     void getPriceAlertHistory(historyPage, HISTORY_LIMIT, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
+
       if (result.success) {
         setHistoryLoad({ page: historyPage, data: result.data });
       } else {
@@ -126,6 +122,7 @@ export function usePriceAlerts(
 
   useEffect(() => {
     if (!notice.length) return;
+
     const timer = window.setTimeout(() => setNotice([]), 9000);
     return () => window.clearTimeout(timer);
   }, [notice]);
@@ -134,9 +131,11 @@ export function usePriceAlerts(
 
   function identifySymbol(value: string, symbolId?: string) {
     const quoteSymbol = getQuoteSymbol(value);
-    const instrument = marketSymbols.find((item) => item.symbolId === symbolId)
+    const instrument =
+      marketSymbols.find((item) => item.symbolId === symbolId)
       ?? marketSymbols.find((item) => item.accountSymbol === value)
       ?? marketSymbols.find((item) => item.symbol === quoteSymbol);
+
     return {
       symbol: quoteSymbol,
       label: instrument?.displaySymbol ?? quoteSymbol,
@@ -146,6 +145,7 @@ export function usePriceAlerts(
 
   function begin(price = quotes[symbol]?.bid?.price) {
     if (!currentInstrument) return;
+
     setWriteError("");
     setHistoryOpen(false);
     setDraft({
@@ -197,6 +197,7 @@ export function usePriceAlerts(
     try {
       const result = await action(signal);
       if (signal.aborted) return false;
+
       if (!result.success) setWriteError(result.message);
       refresh();
       return result.success;
@@ -209,20 +210,28 @@ export function usePriceAlerts(
   async function save() {
     if (!draft || !draft.price || !isAlertPrice(draft.price)) return;
 
-    const expiry = draft.expiry;
+    const { expiry, id } = draft;
+    let expiresAt: string | null | undefined;
+
+    if (expiry === "never") {
+      expiresAt = null;
+    } else if (expiry !== "unchanged" && (id || expiry !== "7")) {
+      expiresAt = new Date(Date.now() + Number(expiry) * 86_400_000).toISOString();
+    }
+
     const fields = {
       target_price: draft.price,
       price_side: draft.side,
       recurring: draft.recurring,
       note: draft.note.trim() || null,
-      expires_at: expiry === "unchanged" || (!draft.id && expiry === "7") ? undefined
-        : expiry === "never" ? null : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString(),
+      expires_at: expiresAt,
     };
 
-    const id = draft.id;
-    const success = await write((signal) => id
-      ? updatePriceAlert(id, fields, signal)
-      : createPriceAlert({ ...fields, symbol_id: draft.symbolId }, signal));
+    const success = await write((signal) => {
+      if (id) return updatePriceAlert(id, fields, signal);
+
+      return createPriceAlert({ ...fields, symbol_id: draft.symbolId }, signal);
+    });
 
     if (success) setDraft((current) => current === draft ? null : current);
   }

@@ -4,7 +4,7 @@ import { Button } from "@/src/components/ui/button";
 import { OptionSelect } from "@/src/components/ui/option-select";
 import "./OrderPanel.css";
 import { ChevronDown, Clock3, X } from "lucide-react";
-import { InstrumentIcon } from "../topbar/InstrumentIcon";
+import { InstrumentIcon } from "../topbar/components/InstrumentIcon";
 import HiddenAmount from "../HiddenAmount";
 import { InfoTooltip } from "@/src/components/ui/info-tooltip";
 import { BidMoves, RiskField, RiskReward, VolumeSlider } from "./OrderInsights";

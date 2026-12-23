@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 
 import TerminalApp from "../src/terminal/TerminalApp";
-import { readAccountDetails, readTraderAccount } from "../src/terminal/topbar/accountDetails";
+import { readAccountDetails, readTraderAccount } from "../src/terminal/topbar/utils/accountDetails";
 
 export default async function Home() {
   const cookieStore = await cookies();

@@ -27,13 +27,15 @@ async function accessBalancePreference(hidden?: boolean) {
 
   try {
     return await new Promise<boolean>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, hidden === undefined ? "readonly" : "readwrite");
+      const transaction = database.transaction(
+        STORE_NAME,
+        hidden === undefined ? "readonly" : "readwrite",
+      );
       const store = transaction.objectStore(STORE_NAME);
-      const request = hidden === undefined
-        ? store.get(HIDE_BALANCE_KEY)
-        : store.put(hidden, HIDE_BALANCE_KEY);
+      const request =
+        hidden === undefined ? store.get(HIDE_BALANCE_KEY) : store.put(hidden, HIDE_BALANCE_KEY);
 
-      transaction.oncomplete = () => resolve(hidden ?? (request.result === true));
+      transaction.oncomplete = () => resolve(hidden ?? request.result === true);
       transaction.onabort = () => reject(transaction.error);
     });
   } finally {

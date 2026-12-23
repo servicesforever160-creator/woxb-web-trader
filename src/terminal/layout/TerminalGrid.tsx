@@ -1,25 +1,26 @@
 import ChartLoader from "@/src/components/trading-view/components/ChartLoader";
 import { Card } from "@/src/components/ui/card";
 import { addToast } from "@/src/components/ui/toast";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Candle } from "@/src/types/market";
 import { dayPreview, type DayPreview } from "../market-watch/quotePreview";
 import "../terminal.css";
 
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 
-import { useBalancePrivacy } from "../topbar/AccountCard";
-import { downloadTradingLog } from "../topbar/downloadTradingLog";
+import { useBalancePrivacy } from "../topbar/hooks/useBalancePrivacy";
+import { downloadTradingLog } from "../topbar/utils/downloadTradingLog";
 import TopBar from "../topbar/TopBar";
-import type { AccountDetail } from "../topbar/accountDetails";
-import { applyAccountUpdate } from "../topbar/accountDetails";
+import type { AccountDetail } from "../topbar/types/account";
+import { applyAccountUpdate } from "../topbar/utils/accountDetails";
 import MarketWatch from "../market-watch/MarketWatch";
 import { useMarketCategory } from "../market-watch/marketCategories";
 import EconomicCalendar from "../calendar/EconomicCalendar";
-import { usePriceAlerts } from "../alerts/usePriceAlerts";
-import PriceAlertsPanel, { AlertNotice } from "../alerts/PriceAlertsPanel";
-import { ChartAlertsContext } from "../alerts/ChartAlerts";
-import { priceUnits } from "../alerts/priceAlerts";
+import { usePriceAlerts } from "../alerts/hooks/usePriceAlerts";
+import PriceAlertsPanel from "../alerts/PriceAlertsPanel";
+import { AlertNotice } from "../alerts/components/AlertNotice";
+import { ChartAlertsContext } from "../alerts/components/ChartAlerts";
+import { priceUnits } from "../alerts/utils/priceAlerts";
 import ChartArea from "@/src/components/trading-view/ChartArea";
 import { useOrderDraft } from "../order-panel/useOrderDraft";
 import OrderPanel from "../order-panel/OrderPanel";
@@ -37,9 +38,10 @@ import { useLivePositions } from "../hooks/useLivePositions";
 import { useMarketSocket } from "../hooks/useMarketSocket";
 import { useMarketSymbols } from "../hooks/useMarketSymbols";
 import { useTheme } from "../hooks/useTheme";
-import { useTopbarInstruments } from "../topbar/useTopbarInstruments";
+import { useTopbarInstruments } from "../topbar/hooks/useTopbarInstruments";
 
 import { useWorkspace } from "./WorkspaceMenu";
+import { useActiveWorkspaceLayout } from "./useActiveWorkspaceLayout";
 import { defaultChartDisplay, defaultPanelSizes, defaultSidebarWidth, type WorkspaceLayout } from "./workspaceLayouts";
 import "./workspace.css";
 
@@ -59,13 +61,14 @@ export default function TerminalGrid({
     const preview = dayPreview(candles);
     if (preview) setPreviews(current => ({ ...current, [symbol]: preview }));
   }, []);
-  const workspace = useWorkspace();
+  const workspace = useWorkspace(accountId);
   const [marketCollapsed, setMarketCollapsed] = useState(defaultPanelSizes.sidebarWidth === 0);
   const portfolioPanel = usePanelRef();
-  // Focus hides panels with CSS, so their measured sizes temporarily become zero.
-  const panelSizes = useRef({ ...defaultPanelSizes });
+  const [panelSizes, setPanelSizes] = useState(defaultPanelSizes);
+  const [preset, setPreset] = useState<WorkspaceLayout["preset"]>("default");
   // Drawers should never cover the chart automatically on small screens.
-  const [orderHidden, setOrderHidden] = useState(() => window.matchMedia("(max-width: 940px)").matches);
+  const [preferredOrder, setPreferredOrder] = useState(() => !window.matchMedia("(max-width: 940px)").matches);
+  const [orderHidden, setOrderHidden] = useState(!preferredOrder);
   const [chartView, setChartView] = useState<"normal" | "expanded" | "expanded-order">("normal");
   const expanded = chartView !== "normal";
   const floatingOrder = chartView === "expanded-order";
@@ -82,6 +85,8 @@ export default function TerminalGrid({
   const [mobileMarket, setMobileMarket] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 700px)").matches);
   const marketVisible = isMobile ? mobileMarket : !marketCollapsed;
+  const restoreDesktopWidth = useEffectEvent(() => marketPanel.current?.resize(panelSizes.sidebarWidth));
+
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 940px)");
     const adapt = () => {
@@ -97,7 +102,7 @@ export default function TerminalGrid({
       // Wait for the horizontal group to measure its desktop width.
       if (!mobile.matches) {
         resizeFrame = requestAnimationFrame(() => {
-          resizeFrame = requestAnimationFrame(() => marketPanel.current?.resize(panelSizes.current.sidebarWidth));
+          resizeFrame = requestAnimationFrame(() => restoreDesktopWidth());
         });
       }
     };
@@ -108,7 +113,7 @@ export default function TerminalGrid({
       narrow.removeEventListener("change", adapt);
       mobile.removeEventListener("change", restoreMarket);
     };
-  }, [marketPanel]);
+  }, []);
 
   const privacy = useBalancePrivacy();
   const { theme, preference, selectTheme, toggleTheme } = useTheme();
@@ -130,7 +135,7 @@ export default function TerminalGrid({
     if (tab === "alarm") alerts.setHistoryOpen(false);
     setActiveTab(tab);
     setMobileMarket(isMobile);
-    if (window.matchMedia("(max-width: 940px)").matches) setOrderHidden(true);
+    if (window.matchMedia("(max-width: 940px)").matches) setOrderVisible(false);
     if (!isMobile && panel && (tab !== activeTab || panel.isCollapsed())) {
       panel.resize(defaultSidebarWidth);
     } else {
@@ -146,6 +151,7 @@ export default function TerminalGrid({
 
   function captureLayout(): WorkspaceLayout {
     return {
+      preset,
       density: workspace.density === "compact" ? "compact" : "regular",
       dock: workspace.dock === "left" ? "left" : "right",
       focus: workspace.focus,
@@ -154,12 +160,18 @@ export default function TerminalGrid({
       chartDisplay: workspace.chartDisplay,
       order: !orderHidden,
       sidebar: activeTab,
-      sidebarWidth: isMobile ? (mobileMarket ? defaultSidebarWidth : 0) : panelSizes.current.sidebarWidth,
-      positions: panelSizes.current.positions,
+      sidebarWidth: isMobile ? (mobileMarket ? defaultSidebarWidth : 0) : panelSizes.sidebarWidth,
+      positions: panelSizes.positions,
     };
   }
 
+  function setOrderVisible(visible: boolean) {
+    setPreferredOrder(visible);
+    setOrderHidden(!visible);
+  }
+
   function applyLayout(layout: WorkspaceLayout) {
+    setPreset(layout.preset);
     workspace.setDensity(layout.density);
     workspace.setDock(layout.dock);
     workspace.setFocus(layout.focus);
@@ -167,9 +179,9 @@ export default function TerminalGrid({
     workspace.setStatus(layout.status);
     workspace.setChartDisplay(layout.chartDisplay ?? defaultChartDisplay);
     setActiveTab(layout.sidebar);
-    panelSizes.current = { sidebarWidth: layout.sidebarWidth, positions: layout.positions };
+    setPanelSizes({ sidebarWidth: layout.sidebarWidth, positions: layout.positions });
     setMarketCollapsed(layout.sidebarWidth === 0);
-    setOrderHidden(!layout.order);
+    setOrderVisible(layout.order);
     setMobileMarket(isMobile && !layout.order && layout.sidebarWidth > 0);
 
     if (!isMobile) {
@@ -180,6 +192,14 @@ export default function TerminalGrid({
     else portfolioPanel.current?.collapse();
   }
 
+  const activeLayoutReady = useActiveWorkspaceLayout({
+    accountId,
+    layout: { ...captureLayout(), order: preferredOrder, sidebarWidth: panelSizes.sidebarWidth },
+    settings: workspace.savedLayouts.initialSettings,
+    settingsError: workspace.savedLayouts.loadError,
+    apply: applyLayout,
+  });
+
   function showOrderPanel(side?: TradeSide) {
     if (side && !trades.activeSubmission) order.selectSide(side);
     if (expanded) {
@@ -187,7 +207,7 @@ export default function TerminalGrid({
       return;
     }
     setMobileMarket(false);
-    setOrderHidden(false);
+    setOrderVisible(true);
   }
 
   function togglePortfolio() {
@@ -213,7 +233,7 @@ export default function TerminalGrid({
     addToast({ type: result.success ? "success" : "error", title: result.message });
   }
 
-  const workspaceControls = { ...workspace, accountId, captureLayout, applyLayout };
+  const workspaceControls = { ...workspace, accountId, activeLayoutReady, captureLayout, applyLayout };
   const currency = details.find(detail => detail.label === "Currency")?.value;
   const estimateAccount = {
     currency,
@@ -278,8 +298,11 @@ export default function TerminalGrid({
                   minSize={defaultSidebarWidth}
                   maxSize="760px"
                   onResize={({ inPixels }) => {
+                    // Focus and mobile CSS can hide the panel without changing its desktop size.
                     if (workspace.focus || isMobile) return;
-                    panelSizes.current.sidebarWidth = Math.round(inPixels);
+                    const sidebarWidth = Math.round(inPixels);
+                    setPanelSizes((current) => current.sidebarWidth === sidebarWidth
+                      ? current : { ...current, sidebarWidth });
                     setMarketCollapsed(inPixels === 0);
                     terminal.current?.style.setProperty("--market-width", inPixels + "px");
                   }}
@@ -316,7 +339,7 @@ export default function TerminalGrid({
                       marketVisible && <SettingsPanel onClose={hideMarket}>
                         <TerminalShortcuts
                           onFavorites={() => { setCategory("Favorites"); showTab("market-watch"); }}
-                          onToggleOrder={() => { setMobileMarket(false); setOrderHidden(!orderHidden); }}
+                          onToggleOrder={() => { setMobileMarket(false); setOrderVisible(orderHidden); }}
                           onTogglePortfolio={togglePortfolio}
                           orderHidden={orderHidden}
                           onToggleTheme={toggleTheme}
@@ -370,7 +393,9 @@ export default function TerminalGrid({
                       <Panel panelRef={portfolioPanel} defaultSize={defaultPanelSizes.positions + "%"} minSize="90px" collapsible
                         onResize={size => {
                           if (workspace.focus) return;
-                          panelSizes.current.positions = size.asPercentage;
+                          const positions = Number(size.asPercentage.toFixed(2));
+                          setPanelSizes((current) => current.positions === positions
+                            ? current : { ...current, positions });
                         }}
                       >
                         <Card size="panel" className="positions-panel-content">
@@ -408,7 +433,7 @@ export default function TerminalGrid({
             hideBalance={privacy.hideBalance !== false}
             busy={trades.busy}
             supportsPendingOrders={accountMode === "DEMO" || accountMode === "REAL"}
-            onHide={() => floatingOrder ? setChartView("expanded") : setOrderHidden(true)}
+            onHide={() => floatingOrder ? setChartView("expanded") : setOrderVisible(false)}
             onOpen={trades.open}
             activeSubmission={trades.activeSubmission}
             uncertainSubmissions={trades.submissions.filter(submission => submission.phase === "uncertain")}
@@ -419,7 +444,7 @@ export default function TerminalGrid({
         </Card>
 
         <div className="bottom-bar">
-          <BottomBar details={details} hidden={privacy.hideBalance !== false} isConnected={isTradeSocketConnected} />
+          <BottomBar details={details} hidden={privacy.hideBalance !== false} />
         </div>
       </div>
     </SettingsContext.Provider>
