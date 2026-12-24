@@ -162,7 +162,8 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
     if (page !== 1 || closed.size === 0) return saved;
 
     const merged = new Map(saved.map((trade) => [trade.id, trade]));
-    for (const [id, trade] of closed) merged.set(id, trade);
+    // Close events may omit protection levels or the risk score stored in history.
+    for (const [id, trade] of closed) merged.set(id, { ...merged.get(id), ...trade });
 
     return [...merged.values()].sort((first, second) =>
       (second.close_time ?? "").localeCompare(first.close_time ?? ""),
@@ -188,7 +189,7 @@ function TradeTable({ tab, accountId, live, busy, onClose, currency, quotes, sho
 
   return (
     <div className="positions-table-wrap">
-      <Table className="positions-table" data-risk={showRisk}>
+      <Table className="positions-table" data-history={isHistory} data-risk={showRisk}>
         <thead>
           <TableRow>{columns.map((column) => <TableHead key={column} data-column={column}>{headings[column] ?? column}</TableHead>)}</TableRow>
         </thead>
@@ -396,7 +397,9 @@ function PendingTrades({
 
 export default function PositionsPanel(props: PositionsPanelProps) {
   const [activeTab, setActiveTab] = useState<PositionTabId | "pending">("positions");
-  const [showRisk, setShowRisk] = useState(false);
+  const [riskVisible, setRiskVisible] = useState({ positions: false, history: true });
+  const riskTab = activeTab === "positions" || activeTab === "history" ? activeTab : null;
+  const showRisk = riskTab ? riskVisible[riskTab] : false;
   const [menuOpen, setMenuOpen] = useState(false);
   const openCount = props.live.ready && !props.live.error ? props.live.positions.size : null;
   // A pending-order broadcast can precede its acknowledgement. Count the server
@@ -420,8 +423,9 @@ export default function PositionsPanel(props: PositionsPanelProps) {
         {activeTab === "positions" && !props.hideBalance && props.floating && (
           <span className="positions-total">Floating P/L <FloatingProfit value={props.floating} currency={props.currency} /></span>
         )}
-        <Button variant="ghost" size="icon-sm" className="icon-button" disabled={activeTab !== "positions"} title="Show risk score"
-          aria-pressed={showRisk} aria-label="Show risk score" onClick={() => setShowRisk(!showRisk)}>
+        <Button variant="ghost" size="icon-sm" className="icon-button" disabled={!riskTab} title={showRisk ? "Hide risk score" : "Show risk score"}
+          aria-pressed={showRisk} aria-label="Show risk score"
+          onClick={() => riskTab && setRiskVisible(current => ({ ...current, [riskTab]: !current[riskTab] }))}>
           <Layers size={16} />
         </Button>
         <Popover open={menuOpen} onOpenChange={setMenuOpen}>

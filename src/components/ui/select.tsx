@@ -169,7 +169,7 @@ function SelectContent({
               overflow-hidden rounded-xl
               bg-popover text-popover-foreground
               outline-none
-              ring-1 ring-foreground/10
+              ring-1 ring-border
               shadow-lg
 
               [transform-origin:var(--transform-origin,top)]

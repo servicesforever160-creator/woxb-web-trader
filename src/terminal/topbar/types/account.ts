@@ -19,6 +19,7 @@ export type TraderAccount = {
 export type AccountDetail = {
   label: string;
   value: string;
+  amount?: number;
 };
 
 export type AccountUpdate = {

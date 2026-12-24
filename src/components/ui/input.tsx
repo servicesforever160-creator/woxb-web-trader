@@ -129,8 +129,7 @@ function StandaloneInput({
         overflow-hidden
         rounded-xl
 
-        border border-primary/20
-        bg-background/95
+        bg-popover
         p-1.5
 
         shadow-[
@@ -138,11 +137,6 @@ function StandaloneInput({
           0_3px_10px_rgba(212,168,83,0.06),
           inset_0_1px_0_rgba(255,255,255,0.16)
         ]
-
-        backdrop-blur-2xl
-
-        dark:border-primary/25
-        dark:bg-[#11110f]/95
 
         dark:shadow-[
           0_20px_50px_rgba(0,0,0,0.50),

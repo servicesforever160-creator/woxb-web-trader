@@ -4,7 +4,7 @@
   padding: 0;
   overflow: hidden;
   font-weight: 400;
-  --marker-accent: #2962ff;
+  --marker-accent: var(--terminal-primary);
 }
 .chart-marker-menu:popover-open {
   display: grid;
@@ -31,7 +31,7 @@
 .marker-categories button[aria-current=true], .marker-tabs button[aria-pressed=true] {
   box-shadow: inset 0 -4px var(--marker-accent);
 }
-.marker-tabs button[aria-pressed=true] { color: var(--marker-accent); }
+.marker-tabs button[aria-pressed=true] { color: var(--gold-ink); }
 .marker-list {
   position: relative;
   overflow-y: auto;

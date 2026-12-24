@@ -85,7 +85,7 @@ export default function ChartContextMenu(props: Props) {
       <ContextMenu.Portal>
         <ContextMenu.Positioner className="z-50" side={side} align="start" collisionBoundary={boundary}
           collisionPadding={3} collisionAvoidance={{ side: "shift", align: "shift" }}>
-          <ContextMenu.Popup className="chart-context-menu" aria-label="Chart actions"
+          <ContextMenu.Popup className="chart-context-menu scale-popup" aria-label="Chart actions"
             onKeyDown={event => {
               event.stopPropagation();
               if (event.altKey && !event.shiftKey && event.key.toLowerCase() === "r") {

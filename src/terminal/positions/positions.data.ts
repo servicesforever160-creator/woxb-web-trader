@@ -14,7 +14,7 @@ type TradeTabId = Exclude<PositionTabId, "accountHistory">;
 export const TRADE_COLUMNS: Record<TradeTabId, string[]> = {
   positions: ["Symbol", "Type", "Lots", "Open Price", "Market Price", "TP", "SL", "P/L", "Risk Score", "Action"],
   orders: ["Order", "Symbol", "Type", "Lots", "Open Price", "Opened", "Status"],
-  history: ["Symbol", "Type", "Lots", "Open Price", "Close Price", "Closed", "P/L"],
+  history: ["Symbol", "Type", "Lots", "Open Price", "Close Price", "TP", "SL", "Risk Score", "Closed", "P/L"],
 };
 
 const orderLotsFormat = new Intl.NumberFormat("en", {
@@ -61,10 +61,14 @@ export function getTradeCells(tab: TradeTabId, trade: Trade, mark?: ReturnType<t
   const tradeDetails = [
     trade.symbol, trade.type, formatTradeDecimal(trade.lots), formatTradeDecimal(trade.open_price),
   ];
+  const protection = [formatTradeDecimal(trade.take_profit), formatTradeDecimal(trade.stop_loss)];
+  const riskScore = formatTradeDecimal(trade.risk_score, riskScoreFormat);
   if (tab === "history") {
     return [
       ...tradeDetails,
       formatTradeDecimal(trade.close_price),
+      ...protection,
+      riskScore,
       formatTradeTime(trade.close_time),
       formatTradeDecimal(trade.pnl, pnlFormat),
     ];
@@ -74,9 +78,8 @@ export function getTradeCells(tab: TradeTabId, trade: Trade, mark?: ReturnType<t
   return [
     ...tradeDetails,
     formatTradeDecimal(current.price > 0 ? current.price : trade.current_price),
-    formatTradeDecimal(trade.take_profit),
-    formatTradeDecimal(trade.stop_loss),
+    ...protection,
     current.pnl,
-    formatTradeDecimal(trade.risk_score, riskScoreFormat),
+    riskScore,
   ];
 }

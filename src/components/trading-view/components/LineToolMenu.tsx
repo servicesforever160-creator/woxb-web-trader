@@ -152,6 +152,9 @@ export default function LineToolMenu({ active, initial, selectedDrawing, onOpenC
         id={menuId}
         className="line-tools-menu"
         popover="auto"
+        data-popover-animation="exness"
+        data-side="right"
+        data-starting-style={open ? undefined : ""}
         role="group"
         aria-label={name}
         data-projection={projection}

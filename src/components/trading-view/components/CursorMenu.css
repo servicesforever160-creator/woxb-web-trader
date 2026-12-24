@@ -2,7 +2,6 @@
   width: min(258px, 100vw - 8px);
   padding: 6px 0 0;
   font: 400 14px/20px var(--woxb-font);
-  color: #141d22;
   box-shadow: 0 2px 7px #0002;
 }
 .cursor-menu > button, .cursor-menu label {
@@ -16,8 +15,12 @@
   text-align: left;
 }
 .cursor-menu svg { width: 24px; height: 24px; flex-shrink: 0; }
-.cursor-menu > button:is([aria-current=true], :hover, :focus-visible) {
+.cursor-menu > button:enabled:is(:hover, :focus-visible) {
   background: var(--line-highlight);
+}
+.cursor-menu > button[aria-current=true] {
+  background: var(--accent);
+  color: var(--gold-ink);
 }
 .cursor-menu button:focus-visible { outline: 1px solid var(--primary); outline-offset: -1px; }
 .cursor-menu [data-mode="Eraser"] {
@@ -32,7 +35,7 @@
 }
 .cursor-menu label {
   min-height: 45px;
-  padding-inline: 12px 10px;
+  padding-inline: 12px;
   justify-content: space-between;
   border-top: 1px solid var(--terminal-border);
 }

@@ -49,8 +49,9 @@
   position: absolute;
   top: calc(100% + 5px);
   inset-inline: 0;
-  background: var(--terminal-card);
-  border: 1px solid var(--rail-divider);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--terminal-border);
   border-radius: var(--woxb-radius-card);
   box-shadow: 0 4px 16px #0002;
   padding-block: 5px;
@@ -61,11 +62,11 @@
   color: var(--terminal-muted-text);
   padding: 9px 12px 3px;
   font-size: 12px;
-  border-top: 1px solid var(--rail-divider);
+  border-top: 1px solid var(--terminal-divider);
   text-transform: uppercase;
 }
 .script-menu > button { width: 100%; padding: 7px 12px; }
-.script-menu > button:hover { background: var(--script-surface); }
+.script-menu > button:hover { background: var(--terminal-muted); }
 .script-menu > button svg { width: 15px; height: 15px; }
 .script-menu > button span + svg { margin-left: auto; }
 .script-menu form, .script-confirm { padding: 12px; overflow-wrap: anywhere; }
