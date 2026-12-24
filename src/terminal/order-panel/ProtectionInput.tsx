@@ -7,6 +7,7 @@ import { direction, type OrderDraft } from "./useOrderDraft";
 
 type ProtectionFields = Pick<OrderDraft, "side" | "entry" | "reference" | "pipSize" | "precision" |
   "take_profit" | "stop_loss" | "setLevel" | "errorFor" | "priceAt" | "estimate"> & {
+    previewSide?: OrderDraft["previewSide"];
     orderType?: OrderDraft["orderType"];
     oneClick?: boolean;
     riskMode?: boolean;
@@ -15,7 +16,8 @@ type ProtectionFields = Pick<OrderDraft, "side" | "entry" | "reference" | "pipSi
 export default function ProtectionInput({ level, order }: { level: TradeProtectionLevel; order: ProtectionFields }) {
   const label = level === "take_profit" ? "Take Profit" : "Stop Loss";
   const required = order.riskMode && level === "stop_loss";
-  const { side, reference, pipSize, precision } = order;
+  const { reference, pipSize, precision } = order;
+  const side = order.previewSide ?? order.side;
   const field = order[level];
   const isPrice = field.unit === "price";
   const error = side && order.errorFor(level, side);

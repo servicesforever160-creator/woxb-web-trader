@@ -1,5 +1,6 @@
 import type { Candle, MarketTick } from "@/src/types/market";
-import type { LiveCandle } from "../types/chart";
+import type { UTCTimestamp } from "lightweight-charts";
+import type { ChartCandle, LiveCandle } from "../types/chart";
 
 export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, intervalSeconds: number, retain = 100): LiveCandle[] {
   const { price, timestamp } = tick;
@@ -17,26 +18,9 @@ export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, interva
 
   const candleDate = date.toISOString();
   const latest = candles.at(-1);
-  console.log("[Market chart] Tick bucket", {
-    symbol: tick.symbol,
-    timestamp,
-    candleDate,
-    latestLiveDate: latest?.date,
-  });
-
-  if (latest && candleDate < latest.date) {
-    console.log("[Market chart] Skipped tick older than the latest live candle");
-    return candles;
-  }
+  if (latest && candleDate < latest.date) return candles;
 
   if (latest?.date === candleDate) {
-    console.log("[Market chart] Updating live candle", {
-      candleDate,
-      previousClose: latest.close,
-      price,
-      updatesClose: timestamp >= latest.lastTick,
-    });
-
     return [...candles.slice(0, -1), {
       ...latest,
       high: Math.max(latest.high, price),
@@ -46,8 +30,6 @@ export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, interva
       lastTick: Math.max(timestamp, latest.lastTick),
     }];
   }
-
-  console.log("[Market chart] Opening live candle", { candleDate, price });
 
   // Hiding the indicator must not discard the history already on screen.
   const capacity = Math.max(100, retain, candles.length);
@@ -74,15 +56,8 @@ export function mergeLiveCandles(history: Candle[], live: LiveCandle[]): MarketC
     const latest = candles.at(-1);
     const time = Date.parse(candle.date);
     const latestTime = latest ? Date.parse(latest.date) : -Infinity;
-    const mergeCheck = {
-      liveDate: candle.date,
-      liveClose: candle.close,
-      latestDate: latest?.date,
-      latestClose: latest?.close,
-    };
 
     if (latest && time === latestTime) {
-      console.log("[Market chart] Merged live candle into latest candle", mergeCheck);
       candles[candles.length - 1] = {
         ...latest,
         high: Math.max(latest.high, candle.high),
@@ -91,12 +66,32 @@ export function mergeLiveCandles(history: Candle[], live: LiveCandle[]): MarketC
         tickCount: candle.tickCount,
       };
     } else if (time > latestTime) {
-      console.log("[Market chart] Appended live candle", mergeCheck);
       candles.push(candle);
-    } else {
-      console.log("[Market chart] Skipped live candle during history merge", mergeCheck);
     }
   }
 
   return candles;
+}
+
+// History and completed live candles keep their identity between ticks.
+const converted = new WeakMap<Candle, ChartCandle>();
+
+export function toChartCandles(candles: MarketCandle[]) {
+  const bars: ChartCandle[] = [];
+  let ordered = true;
+  for (const candle of candles) {
+    let bar = converted.get(candle);
+    if (!bar) {
+      const time = Math.floor(Date.parse(candle.date) / 1000) as UTCTimestamp;
+      const { open, high, low, close, volume } = candle;
+      if (![time, open, high, low, close].every(Number.isFinite)) continue;
+      bar = { time, open, high, low, close, volume };
+      converted.set(candle, bar);
+    }
+    if (bars.length && bars[bars.length - 1].time >= bar.time) ordered = false;
+    bars.push(bar);
+  }
+  if (ordered) return bars;
+  const unique = new Map(bars.map(bar => [bar.time, bar]));
+  return [...unique.values()].sort((a, b) => a.time - b.time);
 }

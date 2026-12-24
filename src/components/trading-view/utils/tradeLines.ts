@@ -1,5 +1,5 @@
 import type { AutoscaleInfo, ISeriesPrimitiveAxisView, IChartApi, UTCTimestamp, IPrimitivePaneView, ISeriesApi } from "lightweight-charts";
-import type { Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
+import type { PendingTradeOrder, Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import { getBaseSymbol } from "@/src/terminal/market-watch/symbols.data";
 import type { MarketQuotes } from "@/src/types/market";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
@@ -19,8 +19,16 @@ type TradeLine = {
 
 type ProtectionLine = TradeLine & { level: TradeProtectionLevel };
 
+type PendingLine = Pick<TradeLine, "price" | "color" | "level" | "key"> & {
+  order: PendingTradeOrder;
+  lots: string;
+  label: string;
+};
+type ChartLine = TradeLine | PendingLine;
+type DraggableLine = ProtectionLine | PendingLine;
+
 export type TradeLineDrag = {
-  line: ProtectionLine;
+  line: DraggableLine;
   pointerId: number;
   startY: number;
   offsetY: number;
@@ -42,6 +50,24 @@ function hasPrice(value: unknown) {
 }
 
 const lotsFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 5 });
+
+function getPendingLines(symbol: string, orders: readonly PendingTradeOrder[], dark: boolean) {
+  const lines: PendingLine[] = [];
+  const baseSymbol = getBaseSymbol(symbol);
+  for (const order of orders) {
+    if (order.status !== "pending" || getBaseSymbol(order.symbol) !== baseSymbol || !hasPrice(order.entry_price)) continue;
+    const key = "pending:" + order.id;
+    const lots = lotsFormat.format(Number(order.lots));
+    const label = order.type + (order.pending_type === "limit" ? " Limit" : " Stop");
+    lines.push({ key, order, lots, label, price: Number(order.entry_price), color: order.type === "Buy" ? BUY_COLOR : "#f23645" });
+    for (const level of protectionLevels) {
+      if (!hasPrice(order[level])) continue;
+      lines.push({ key: key + ":" + level, order, lots, level, label: label + " " + levelNames[level],
+        price: Number(order[level]), color: levelColor(level, dark) });
+    }
+  }
+  return lines;
+}
 
 function getTradeLines(symbol: string, positions: ReadonlyMap<string, Trade>, dark: boolean) {
   const lines: TradeLine[] = [];
@@ -82,24 +108,27 @@ export function createTradeLineLayer(
   let currency: string | undefined;
   let axes: ISeriesPrimitiveAxisView[] = [];
   let marks: { time: UTCTimestamp; buy: boolean }[] = [];
-  let lines: TradeLine[] = [];
+  let lines: ChartLine[] = [];
+  let reserveDraft = false;
   let showHandles = false;
-  let preview: ProtectionLine | null = null;
+  let preview: DraggableLine | null = null;
   let priceFormat: Intl.NumberFormat;
   let requestUpdate: (() => void) | undefined;
-  let labels: { line: TradeLine; x: number; y: number; width: number; title: string; add?: TradeProtectionLevel }[] = [];
+  let labels: { line: ChartLine; x: number; y: number; width: number; title: string; add?: TradeProtectionLevel }[] = [];
   const labelHeight = 20;
 
-  const displayedLine = (line: TradeLine) => preview?.key === line.key ? preview : line;
-  // A new level exists only as a preview until the position editor confirms it.
+  const displayedLine = (line: ChartLine) => preview?.key === line.key ? preview : line;
+  // A new level exists only as a preview until the editor confirms it.
   function extraPreview() {
-    if (!preview || !showHandles) return null;
+    if (!preview?.level) return null;
     const active = preview;
-    return lines.some(line => !line.level && line.tradeId === active.tradeId && !hasPrice(line.trade[active.level]))
-      ? active : null;
+    if (lines.some(line => line.key === active.key)) return null;
+    return lines.some(line => !line.level && ("order" in active
+      ? "order" in line && line.order.id === active.order.id
+      : showHandles && "trade" in line && line.tradeId === active.tradeId)) ? active : null;
   }
 
-  function axisView(line: TradeLine): ISeriesPrimitiveAxisView {
+  function axisView(line: ChartLine): ISeriesPrimitiveAxisView {
     const coordinate = () => series.priceToCoordinate(displayedLine(line).price) ?? -1;
     return {
       coordinate,
@@ -118,6 +147,26 @@ export function createTradeLineLayer(
       price, quotes, account: { currency }, pipSize: market.endsWith("/JPY") || /^(BTC|XAU)\//.test(market) ? 0.01 : 0.0001,
     });
     return estimate.amount ?? estimate.pips;
+  }
+
+  function drawHandles(ctx: CanvasRenderingContext2D, line: ChartLine, handles: TradeProtectionLevel[], left: number, y: number) {
+    for (const add of handles) {
+      const text = levelNames[add];
+      const name = "trade" in line ? "#" + line.trade.order_number : line.label;
+      labels.push({ line, x: left, y, width: handleWidth, add, title: "Click or drag to set " + text + " · " + name });
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(left + 0.5, y - 9.5, handleWidth - 1, 19, 5);
+      ctx.fillStyle = background;
+      ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle = levelColor(add, dark);
+      ctx.setLineDash([1, 2]);
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillText(text, left + handleWidth / 2, y);
+      ctx.restore();
+      left += handleStep;
+    }
   }
 
   function drawBadge(ctx: CanvasRenderingContext2D, line: TradeLine, y: number, paneWidth: number) {
@@ -139,23 +188,7 @@ export function createTradeLineLayer(
     const x = Math.floor(alignment === "Left" ? inset : alignment === "Center"
       ? Math.max(space, (paneWidth - width) / 2) : paneWidth - width - inset);
     if (x < 0 || width <= 0) return;
-    let left = alignment === "Left" ? x + width + 4 : x - space;
-    for (const add of handles) {
-      const text = levelNames[add];
-      labels.push({ line, x: left, y, width: handleWidth, add, title: "Click or drag to set " + text + " · #" + trade.order_number });
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(left + 0.5, y - 9.5, handleWidth - 1, 19, 5);
-      ctx.fillStyle = background;
-      ctx.fill();
-      ctx.strokeStyle = ctx.fillStyle = levelColor(add, dark);
-      ctx.setLineDash([1, 2]);
-      ctx.stroke();
-      ctx.textAlign = "center";
-      ctx.fillText(text, left + handleWidth / 2, y);
-      ctx.restore();
-      left += handleStep;
-    }
+    drawHandles(ctx, line, handles, alignment === "Left" ? x + width + 4 : x - space, y);
     labels.push({ line, x, y, width, title });
     ctx.save();
     ctx.beginPath();
@@ -197,6 +230,62 @@ export function createTradeLineLayer(
     ctx.restore();
   }
 
+  function drawPendingBadge(ctx: CanvasRenderingContext2D, line: PendingLine, x: number, y: number, width: number) {
+    const cancel = editable && !line.level && width >= 64;
+    const body = cancel ? width - 24 : width;
+    const split = Math.min(49, Math.round(body / 3));
+    const title = line.label + " · " + line.lots + " lots · " + priceFormat.format(line.price);
+    labels.push({ line, x, y, width, title: editable ? "Click or drag to modify " + title : title });
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x + 0.5, y - 9.5, width - 1, 19, 3);
+    ctx.fillStyle = background;
+    ctx.fill();
+    ctx.strokeStyle = ctx.fillStyle = line.color;
+    if (line === preview) ctx.setLineDash([1, 2]);
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillText(line.lots, x + split / 2, y, split - 6);
+    ctx.fillText(line.label, x + (body + split) / 2, y, body - split - 8);
+    ctx.fillStyle = dark ? "#364046" : "#dce1ea";
+    ctx.fillRect(x + split, y - 7, 1, 14);
+    if (cancel) {
+      ctx.fillRect(x + body, y - 8, 1, 16);
+      ctx.fillStyle = line.color;
+      ctx.font = "15px " + fontFamily;
+      ctx.fillText("×", x + width - 12, y);
+    }
+    ctx.restore();
+  }
+
+  function drawPendingBadges(ctx: CanvasRenderingContext2D, visible: { line: ChartLine; y: number }[], paneWidth: number) {
+    const inset = Math.min(64, Math.round(paneWidth * 0.05));
+    for (const { line, y } of visible) {
+      if ("trade" in line) continue;
+      const handles = editable && !line.level && paneWidth >= 180
+        ? protectionLevels.filter(level => !hasPrice(line.order[level]) && preview?.key !== line.key + ":" + level) : [];
+      const space = handles.length * handleStep;
+      const width = Math.min(editable && !line.level ? 172 : 148, paneWidth - 2 * inset - space);
+      if (width < 24) continue;
+      const total = width + space;
+      const start = alignment === "Left" ? inset : alignment === "Center"
+        ? (paneWidth - total) / 2 : paneWidth - total - inset;
+      const fits = (x: number) => x >= 0 && x + total <= paneWidth && !labels.some(box =>
+        Math.abs(box.y - y) < labelHeight + 2 && x < box.x + box.width + 3 && x + total + 3 > box.x);
+      const gap = 172 + 2 * handleStep + 10;
+      const draftSpace = reserveDraft && (start >= gap || start + total + gap <= paneWidth) ? gap : 0;
+      // Shift along the price line so overlapping levels keep their true vertical coordinates.
+      for (let offset = draftSpace; offset < paneWidth; offset += total + 12) {
+        const x = fits(start - offset) ? start - offset : start + offset;
+        if (!fits(x)) continue;
+        const left = Math.round(x);
+        drawHandles(ctx, line, handles, alignment === "Left" ? left + width + 4 : left, Math.round(y));
+        drawPendingBadge(ctx, line, alignment === "Left" ? left : left + space, Math.round(y), width);
+        break;
+      }
+    }
+  }
+
   const view: IPrimitivePaneView = {
     zOrder: () => "top",
     renderer: () => ({
@@ -228,8 +317,8 @@ export function createTradeLineLayer(
           });
 
           const active = preview && visible.find(({ line }) => line === preview);
-          if (active) {
-            const entryY = series.priceToCoordinate(Number(active.line.trade.open_price));
+          if (active && preview?.level) {
+            const entryY = series.priceToCoordinate(Number("trade" in preview ? preview.trade.open_price : preview.order.entry_price));
             if (entryY !== null && Number.isFinite(entryY)) {
               context.save();
               context.fillStyle = active.line.color;
@@ -242,7 +331,7 @@ export function createTradeLineLayer(
           for (const { line, y } of visible) {
             context.strokeStyle = line.color;
             context.lineWidth = 1;
-            context.setLineDash(line === preview ? [1, 2] : []);
+            context.setLineDash(line === preview ? [1, 2] : "trade" in line ? [] : [5, 4]);
             context.beginPath();
             context.moveTo(0, Math.floor(y) + 0.5);
             context.lineTo(mediaSize.width, Math.floor(y) + 0.5);
@@ -252,9 +341,10 @@ export function createTradeLineLayer(
 
           // Keep one column at the actual prices. The dragged level stays on top.
           for (const { line, y } of visible) {
-            if (line !== preview) drawBadge(context, line, Math.round(y), mediaSize.width);
+            if ("trade" in line && line !== preview) drawBadge(context, line, Math.round(y), mediaSize.width);
           }
-          if (active) drawBadge(context, active.line, Math.round(active.y), mediaSize.width);
+          if (active && preview && "trade" in preview) drawBadge(context, preview, Math.round(active.y), mediaSize.width);
+          if (visible.some(({ line }) => !("trade" in line))) drawPendingBadges(context, visible, mediaSize.width);
           // Hit-test the same stack front to back, including the × controls.
           labels.reverse();
         });
@@ -278,13 +368,15 @@ export function createTradeLineLayer(
   });
 
   return {
-    setPositions(symbol: string, positions: ReadonlyMap<string, Trade>, marksHidden: boolean,
-      display: Pick<Preferences, "alignment" | "levels" | "positions">, priceOnly: boolean) {
+    setPositions(symbol: string, positions: ReadonlyMap<string, Trade>, pendingOrders: readonly PendingTradeOrder[], marksHidden: boolean,
+      display: Pick<Preferences, "alignment" | "levels" | "positions"> & { reserveDraft: boolean }, priceOnly: boolean) {
       market = symbol;
       alignment = display.alignment;
+      reserveDraft = display.reserveDraft;
       showHandles = editable && display.levels && display.positions;
       labels = [];
       lines = getTradeLines(symbol, positions, dark).filter(line => line.level ? display.levels : display.positions);
+      if (display.levels) lines.push(...getPendingLines(symbol, pendingOrders, dark));
       for (const key of compact) if (!lines.some(line => line.key === key)) compact.delete(key);
       const format = series.options().priceFormat;
       const digits = symbol.startsWith("XAU/") ? 3 : format.type === "price" ? format.precision : 5;
@@ -326,6 +418,12 @@ export function createTradeLineLayer(
       const key = hit.line.key;
       const small = compact.has(key);
       const onCross = !hit.add && !small && x >= hit.x + hit.width - 24;
+      if ("order" in hit.line) {
+        if (editable && onCross && !hit.line.level && hit.width >= 64) {
+          return { key, tradeId: hit.line.order.id, toggle: false, action: "cancel", title: "Cancel " + hit.line.label } as const;
+        }
+        return { key, toggle: false, title: hit.title };
+      }
       if (editable && !hit.add && !small && !hit.line.level && hit.width >= 24) {
         return {
           key, tradeId: hit.line.tradeId, toggle: false,
@@ -342,28 +440,33 @@ export function createTradeLineLayer(
       else compact.add(key);
       requestUpdate?.();
     },
-    setPreview(line: ProtectionLine | null) {
+    setPreview(line: DraggableLine | null) {
       if (line && preview?.key === line.key && preview.price === line.price) return;
       preview = line;
       requestUpdate?.();
     },
-    findProtection(x: number, y: number): ProtectionLine | null {
+    findDraggable(x: number, y: number): DraggableLine | null {
       if (!editable) return null;
       const label = labelAt(x, y);
       if (label?.add) {
         const { line, add } = label;
+        if ("order" in line) {
+          return { ...line, level: add, key: line.key + ":" + add, label: line.label + " " + levelNames[add], color: levelColor(add, dark) };
+        }
         return { ...line, level: add, key: line.tradeId + ":" + add, color: levelColor(add, dark) };
       }
+      if (label && "order" in label.line) return label.line;
       if (label) return label.line.level ? { ...label.line, level: label.line.level } : null;
 
-      let nearest: ProtectionLine | null = null;
+      let nearest: DraggableLine | null = null;
       let distance = 6;
-      for (const { line, y: center } of labels) {
+      for (const { line, y: center, add } of labels) {
         const difference = Math.abs(y - center);
-        if (line.level && difference < distance) {
-          nearest = { ...line, level: line.level };
-          distance = difference;
-        }
+        if (add || difference >= distance) continue;
+        if ("order" in line) nearest = line;
+        else if (line.level) nearest = { ...line, level: line.level };
+        else continue;
+        distance = difference;
       }
       return nearest;
     },

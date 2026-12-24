@@ -1,10 +1,11 @@
 import { useState } from "react";
-import type { PendingTradeKind, TradeProtectionLevel, TradeSide } from "@/src/services/api/trade/trade.types";
+import type { PendingTradeKind, PendingTradeOrder, TradeProtectionLevel, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
 import type { Preferences } from "../settings/preferences";
 import { orderCosts, protectionEstimate, sizeByRisk, type EstimateAccount, type RiskInput } from "./protectionEstimate";
 
 export type ProtectionField = { unit: "price" | "pips"; value: string };
+export type PendingEdit = { order: PendingTradeOrder; level: "entry_price" | TradeProtectionLevel; price?: number };
 export const defaultVolume = "0.10";
 
 function emptyOrder(symbol: string, volume = defaultVolume, riskMode = false) {
@@ -16,6 +17,7 @@ function emptyOrder(symbol: string, volume = defaultVolume, riskMode = false) {
     side: undefined as TradeSide | undefined,
     orderType: "market" as "market" | "pending",
     entryPrice: "",
+    entryEdited: false,
     stop_loss: blank,
     take_profit: blank,
   };
@@ -24,21 +26,54 @@ function emptyOrder(symbol: string, volume = defaultVolume, riskMode = false) {
 export const direction = (side: TradeSide, level: TradeProtectionLevel) =>
   (side === "Buy") === (level === "take_profit") ? 1 : -1;
 
+function sideForLevel(level: TradeProtectionLevel, price: number, entry: number): TradeSide {
+  return (price > entry) === (level === "take_profit") ? "Buy" : "Sell";
+}
+
 export function protectionFormat(symbol: string) {
   const pipSize = symbol.endsWith("/JPY") || /^(BTC|XAU)\//.test(symbol) ? 0.01 : 0.0001;
   return { pipSize, precision: symbol.startsWith("BTC/") ? 2 : pipSize === 0.01 ? 3 : 5 };
 }
 
 export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: EstimateAccount,
-  acceptedKey: string | undefined, form: Preferences["form"]) {
+  acceptedKey: string | undefined, form: Preferences["form"], edit?: PendingEdit) {
   const oneClick = form === "One-click form";
   const riskMode = form === "Risk calculator form";
   const quote = quotes[symbol];
   // Keep calculated sizing and manual volume independent when switching forms.
-  const [manual, setManual] = useState(() => emptyOrder(symbol));
+  const [manual, setManual] = useState(() => {
+    if (!edit) return emptyOrder(symbol);
+    const initial = emptyOrder(symbol, edit.order.lots);
+    const value = (level: PendingEdit["level"]) => {
+      const price = edit.level === level && edit.price !== undefined ? edit.price : Number(edit.order[level]);
+      return price > 0 ? String(price) : "";
+    };
+    initial.orderType = "pending";
+    initial.side = edit.order.type;
+    initial.entryPrice = value("entry_price");
+    initial.entryEdited = true;
+    initial.take_profit = { unit: "price", value: value("take_profit") };
+    initial.stop_loss = { unit: "price", value: value("stop_loss") };
+    return initial;
+  });
   const [calculator, setCalculator] = useState(() => emptyOrder(symbol, "", true));
   const order = riskMode ? calculator : manual;
   const setOrder = riskMode ? setCalculator : setManual;
+  const { pipSize: marketPip, precision } = protectionFormat(symbol);
+  const oneClickLimit = oneClick && order.orderType === "pending";
+  const marketPrice = quote?.bid?.price ?? quote?.ask?.price;
+  // In one-click mode the submit button determines the side, even after a regular preview.
+  const side = oneClick ? undefined : order.side;
+
+  function initialPrice(selected?: TradeSide) {
+    if (riskMode && (order.entryPrice || !selected)) return order.entryPrice;
+    if (!riskMode && order.entryEdited) return order.entryPrice;
+    // Keep the entry used to place TP/SL when the user then picks a side.
+    if (order.entryPrice && (order.take_profit.value || order.stop_loss.value)) return order.entryPrice;
+    const price = selected === "Sell" ? quote?.ask?.price : selected === "Buy" ? quote?.bid?.price : marketPrice;
+    return price && Number.isFinite(price) && price > 0 ? price.toFixed(precision) : "";
+  }
+
   // A later execution event belongs to the submitted order, never the new draft.
   const [lastAcceptedKey, setLastAcceptedKey] = useState(acceptedKey);
   if (symbol !== order.symbol || acceptedKey !== lastAcceptedKey) {
@@ -47,21 +82,21 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
     if (oneClick && symbol === order.symbol) next.orderType = order.orderType;
     setManual(next);
     setCalculator(emptyOrder(symbol, "", true));
+  } else if (!riskMode && order.orderType === "pending" && !order.entryEdited && !order.entryPrice) {
+    // A quote may arrive after the tab opens. Never refill a field the user cleared.
+    const entryPrice = initialPrice(side);
+    if (entryPrice) setManual({ ...order, entryPrice });
   }
 
-  const { pipSize: marketPip, precision } = protectionFormat(symbol);
   const pendingPip = symbol === "BTC/USD" ? 0.1 : marketPip;
   const pipSize = order.orderType === "pending" ? pendingPip : marketPip;
-  // In one-click mode the submit button determines the side, even after a regular preview.
-  const side = oneClick ? undefined : order.side;
   const pendingPrice = Number(order.entryPrice);
   const trigger = Number.isFinite(pendingPrice) && pendingPrice > 0 ? pendingPrice : undefined;
   const quoteFor = (selected: TradeSide | undefined) => selected === "Buy" ? quote?.ask?.price : quote?.bid?.price;
   const entry = order.orderType === "pending" ? trigger : quoteFor(side);
-  const reference = order.orderType === "pending" ? trigger : entry ?? quote?.bid?.price ?? quote?.ask?.price;
+  const reference = order.orderType === "pending" ? trigger : entry ?? marketPrice;
   const round = (price: number) => Number(price.toFixed(precision));
-  const oneClickLimit = oneClick && order.orderType === "pending";
-  const pendingQuote = oneClickLimit ? quote?.bid?.price ?? quote?.ask?.price : side ? quoteFor(side) : undefined;
+  const pendingQuote = oneClickLimit ? marketPrice : side ? quoteFor(side) : undefined;
   const hasQuote = pendingQuote !== undefined && Number.isFinite(pendingQuote) && pendingQuote > 0;
   const distance = trigger && hasQuote ? trigger - pendingQuote : undefined;
   const pendingType: PendingTradeKind | undefined = oneClickLimit ? "limit" : !distance ? undefined
@@ -84,12 +119,23 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
     return trigger !== undefined && (selected === "Buy" ? trigger < price : trigger > price);
   }
 
-  // Seed the draft once on user selection. Ticks update the distance, never the edited price.
-  function initialPrice(selected?: TradeSide) {
-    if (order.entryPrice || !selected) return order.entryPrice;
-    const price = selected === "Buy" ? quote?.bid?.price : quote?.ask?.price;
-    return price && Number.isFinite(price) && price > 0 ? price.toFixed(precision) : "";
+  // The preview needs a direction for TP/SL. Only the clicked button chooses the order side.
+  function pendingPreviewSide(): TradeSide | undefined {
+    if (side || riskMode || !trigger) return side;
+    const buy = canSubmitSide("Buy");
+    const sell = canSubmitSide("Sell");
+    if (oneClickLimit && !buy) return sell ? "Sell" : undefined;
+    if (oneClickLimit && !sell) return "Buy";
+    // A regular pending order can also be a stop. Keep its entered levels stable across ticks.
+    for (const level of ["take_profit", "stop_loss"] as const) {
+      const field = order[level];
+      const price = Number(field.value);
+      if (field.unit !== "price" || !Number.isFinite(price) || price <= 0 || price === trigger) continue;
+      return sideForLevel(level, price, trigger);
+    }
+    return sell && !buy ? "Sell" : "Buy";
   }
+  const previewSide = order.orderType === "pending" ? pendingPreviewSide() : side;
 
   function setOrderType(orderType: "market" | "pending") {
     if (orderType === order.orderType) return;
@@ -98,11 +144,13 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
       if (pipSize === nextPip || field.unit !== "pips" || !field.value) return field;
       return { ...field, value: String(Number((Number(field.value) * pipSize / nextPip).toFixed(8))) };
     }
-    setOrder({ ...order, side, orderType, entryPrice: orderType === "pending" ? initialPrice(side) : order.entryPrice,
+    const entryPrice = orderType === "pending" ? initialPrice(side)
+      : !riskMode && !order.entryEdited ? "" : order.entryPrice;
+    setOrder({ ...order, side, orderType, entryPrice, entryEdited: order.entryEdited && !!entryPrice,
       stop_loss: convert(order.stop_loss), take_profit: convert(order.take_profit) });
   }
 
-  function priceAt(level: TradeProtectionLevel, base: number, selected = side) {
+  function priceAt(level: TradeProtectionLevel, base: number, selected = previewSide) {
     const field = order[level];
     const value = Number(field.value);
     if (!selected || !Number.isFinite(value) || value <= 0) return;
@@ -114,10 +162,12 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
   }
 
   function estimate(level: TradeProtectionLevel, previewPrice?: number) {
-    if (!side || entry === undefined || entry <= 0) return;
+    if (!previewSide || entry === undefined || entry <= 0) return;
     const price = previewPrice ?? priceAt(level, entry);
     if (price === undefined) return;
-    return protectionEstimate({ symbol, side, volume, entry, price, pipSize, account, quotes }, riskMode);
+    const estimateSide = !side && !oneClick && previewPrice !== undefined
+      ? sideForLevel(level, price, entry) : previewSide;
+    return protectionEstimate({ symbol, side: estimateSide, volume, entry, price, pipSize, account, quotes }, riskMode);
   }
 
   function errorFor(level: TradeProtectionLevel, selected: TradeSide) {
@@ -153,7 +203,7 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
   const volume = riskMode ? sizing?.volume ?? "" : order.volume;
 
   return {
-    ...order, side, volume, oneClick, riskMode, canSubmitSide, entry, reference, pipSize, precision, priceAt, setLevel, errorFor, estimate,
+    ...order, side, previewSide, volume, oneClick, riskMode, canSubmitSide, entry, reference, pipSize, precision, priceAt, setLevel, errorFor, estimate,
     currency: account.currency, riskError: sizing?.error,
     setRisk: (risk: RiskInput) => setOrder(current => ({ ...current, risk })),
     pendingType, pendingLabel, setOrderType, entryHint, entryError, entryStepBase: hasQuote ? round(pendingQuote) : undefined,
@@ -161,9 +211,17 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
     costs: (leverage?: string) => orderCosts(account, symbol, volume,
       oneClick && order.orderType === "market" ? quote?.ask?.price ?? quote?.bid?.price : entry, quote, leverage),
     setVolume: (volume: string) => setOrder(current => ({ ...current, volume })),
-    setEntryPrice: (entryPrice: string) => setOrder(current => ({ ...current, entryPrice })),
-    selectSide: (next: TradeSide) => setOrder(current => ({ ...current, side: next,
-      entryPrice: current.orderType === "pending" ? initialPrice(next) : current.entryPrice })),
+    setEntryPrice: (entryPrice: string) => setOrder(current => ({ ...current, entryPrice, entryEdited: true })),
+    selectSide: (next: TradeSide) => setOrder(current => {
+      const switching = current.side !== undefined && current.side !== next;
+      return {
+        ...current, side: next,
+        entryPrice: current.orderType === "pending" && (current.side !== next || !current.entryPrice)
+          ? initialPrice(next) : current.entryPrice,
+        take_profit: switching ? { ...current.take_profit, value: "" } : current.take_profit,
+        stop_loss: switching ? { ...current.stop_loss, value: "" } : current.stop_loss,
+      };
+    }),
     cancel: () => setOrder(emptyOrder(symbol, order.volume, riskMode)),
   };
 }

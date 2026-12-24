@@ -39,9 +39,35 @@
   min-width: 0;
   overflow: hidden;
 }
-.order-types { padding: 3px; }
-.order-types button { height: 32px; }
+.order-types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 38px;
+  margin-top: -6px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--terminal-divider);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.order-types button {
+  height: 100%;
+  border-radius: var(--woxb-radius-inner) var(--woxb-radius-inner) 0 0;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--terminal-muted-text);
+}
+.order-types button:is(:hover, [aria-pressed=true]) { color: var(--terminal-text); }
 .order-types button:disabled { opacity: .5; }
+.order-types button > [aria-hidden=true] {
+  inset: auto 18% 0;
+  height: 3px;
+  border: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--terminal-primary);
+  box-shadow: none;
+}
 .order-bar-panel .order-number {
   height: 38px;
   border-radius: var(--woxb-radius-control);
@@ -137,6 +163,7 @@
 .buy-quote .quote-check { margin-inline-end: auto; }
 .order-quotes .buy-quote { text-align: right; }
 .order-quotes button:hover:enabled { border-color: var(--side); }
+.order-quotes button[type=submit]:disabled { opacity: .48; }
 .order-quotes button[aria-pressed=true] {
   background: color-mix(in srgb, var(--side) 10%, var(--terminal-card));
   border-color: var(--side);
@@ -162,11 +189,7 @@
   height: 1px;
   background: var(--terminal-divider);
 }
-/* Hide only the inactive actions. Keep submission and retry messages visible. */
-.order-bar-panel[data-untouched="true"]:not(:has(.order-protection input[type=number]:not(:placeholder-shown)))
-  .order-actions { display: none; }
 .order-actions { display: grid; gap: 8px; margin-top: 4px; }
-.order-direct { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .order-actions button {
   min-height: 38px;
   height: auto;
@@ -235,39 +258,8 @@
 [data-compact-order=true] .order-form-picker { margin-bottom: 8px; }
 [data-compact-order=true] .order-form-picker [data-slot=select-trigger] { height: 40px; }
 [data-compact-order=true] .order-form-picker p { font-size: 11px; line-height: 16px; }
+[data-compact-order=true] .order-types { margin-top: 0; }
 [data-compact-order=true] .order-number { height: 40px; }
-[data-compact-order=true] .order-quote-block { position: relative; }
-[data-compact-order=true] .order-quotes { gap: 4px; }
-[data-compact-order=true] .order-quotes button {
-  min-height: 68px;
-  padding: 8px clamp(6px, 4cqw, 12px) 14px;
-  border-radius: var(--woxb-radius-inner);
-  background: color-mix(in srgb, var(--side) 90%, black);
-  color: white;
-}
-[data-compact-order=true] .order-quotes button:hover:enabled { filter: brightness(.92); }
-[data-compact-order=true] .order-quotes button:active:enabled { filter: brightness(.84); }
-[data-compact-order=true] .order-quotes button:disabled { opacity: .48; }
-[data-compact-order=true] .order-quotes strong {
-  font-size: clamp(11px, 5cqw, 13px);
-  line-height: 22px;
-  margin: 0;
-  color: inherit;
-}
-[data-compact-order=true] .order-quotes b { font-size: 1.6em; font-weight: 600; }
-[data-compact-order=true] .order-quotes sup { top: -.55em; font-size: .95em; }
-[data-compact-order=true] .order-spread {
-  position: absolute;
-  inset: auto auto 0 50%;
-  transform: translateX(-50%);
-  padding: 1px 5px;
-  background: var(--terminal-card);
-  border-radius: 4px 4px 0 0;
-  font-size: 10px;
-  white-space: nowrap;
-  cursor: help;
-}
-[data-compact-order=true] .order-spread::before, [data-compact-order=true] .order-spread::after { display: none; }
 .quick-order-info { margin-top: -8px; font-size: 12px; line-height: 18px; }
 .bid-moves { display: flex; align-items: center; gap: 7px; font-size: 11px; margin-bottom: 6px; }
 .bid-moves span:first-child { color: var(--terminal-sell); }
@@ -290,11 +282,6 @@
 .quick-order-more summary span { margin-left: auto; font-size: 11px; color: var(--terminal-text); overflow-wrap: anywhere; }
 .quick-order-more .order-protection { margin: 8px 0 12px; }
 [data-risk=true] .order-form-picker { margin-bottom: 12px; }
-[data-risk=true] .order-quotes button[aria-pressed=false] {
-  border-color: var(--side);
-  background: var(--terminal-card);
-  color: color-mix(in srgb, var(--side) 85%, var(--terminal-text));
-}
 [data-risk=true] .bid-moves { margin: -8px 0 -4px; }
 [data-risk=true] .order-actions button { min-height: 40px; }
 [data-risk=true] .quick-order-info { margin-top: -4px; }

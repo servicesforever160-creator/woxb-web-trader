@@ -14,6 +14,7 @@
   user-select: none;
 }
 .order-preview[data-side=Sell] { --side: #f23645; }
+.order-preview:not([data-side]) { --side: color-mix(in srgb, var(--terminal-primary) 55%, var(--terminal-text)); }
 .order-preview[data-align=Left] :is(.preview-volume, .preview-control) { left: var(--distance); right: auto; }
 .order-preview[data-align=Center] { --inset: max(10px, min((var(--pane) - 156px) / 2, var(--pane) - 410px)); }
 .order-preview[data-align=Center] { --join: max(5px, var(--inset) - 14px); }
@@ -34,6 +35,7 @@
   border-top: 1px solid currentColor;
 }
 .preview-entry::before, .preview-level[data-dragging=true]::before { border-top-style: dotted; }
+.order-preview:not([data-side]) .preview-entry::before { border-top: 1px dashed var(--terminal-primary); }
 .preview-zone {
   position: absolute;
   z-index: -1;
@@ -174,18 +176,23 @@
   .preview-control, .preview-volume { height: 26px; top: -13px; }
   .preview-volume strong { line-height: 24px; }
 }
-.order-preview[data-pending=true] {
+.order-preview[data-wide=false] .preview-entry .preview-axis {
+  background: var(--side);
+  border-color: var(--side);
+  color: white;
+}
+.order-preview[data-wide=true] {
   --lots: var(--level-width);
   --level-width: 148px;
   font-size: 11px;
 }
-.order-preview[data-pending=true]::before,
-.order-preview[data-pending=true] :is(.preview-entry, .preview-level)::after { display: none; }
+.order-preview[data-wide=true]::before,
+.order-preview[data-wide=true] :is(.preview-entry, .preview-level)::after { display: none; }
 .preview-level[data-dragging=true] .preview-control,
-.order-preview[data-pending=true] .preview-level[data-set=true] .preview-control {
+.order-preview[data-wide=true] .preview-level[data-set=true] .preview-control {
   transform: translateY(var(--label-offset, 0px));
 }
-.order-preview[data-pending=true] .preview-volume button + button { border-left: 1px solid var(--terminal-divider); }
+.order-preview[data-wide=true] .preview-volume button + button { border-left: 1px solid var(--terminal-divider); }
 .order-preview[data-pending=true][data-drag-lines=true] .preview-volume .preview-handle::after {
   content: "";
   position: absolute;
@@ -195,5 +202,5 @@
   height: 8px;
 }
 @container (width < 360px) {
-  .order-preview[data-pending=true] { --level-width: 118px; }
+  .order-preview[data-wide=true] { --level-width: 118px; }
 }

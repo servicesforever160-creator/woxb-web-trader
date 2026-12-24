@@ -184,7 +184,7 @@ export default function LineToolMenu({ active, initial, selectedDrawing, onOpenC
             ))}
           </div>
         )}
-        {groups.map(({ title, tools }) => (
+        {open && groups.map(({ title, tools }) => (
           <div key={title} className="line-tool-group" role="group" aria-label={title}>
             <div className="line-tool-heading">{title}</div>
             {tools.map(tool => {
