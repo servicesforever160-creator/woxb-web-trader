@@ -84,6 +84,19 @@
 .positions-total { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--terminal-muted-text); }
 .positions-total + .icon-button[aria-label] { margin-left: 6px; }
 .positions-table td { height: 44px; }
+@container (max-width: 900px) {
+  .positions-table[data-history=true] :is(th, td) { padding-inline: 5px; }
+  .positions-table[data-history=true] td[data-column="Closed"] {
+    white-space: normal;
+    width: 96px;
+    line-height: 16px;
+    text-wrap: balance;
+  }
+}
+@container (max-width: 760px) {
+  .positions-table[data-history=true] :is(th, td) { padding-inline: 4px; font-size: 12px; }
+  .positions-table[data-history=true] th { font-size: 11px; }
+}
 .positions-table .pnl-badge {
   border-radius: 7px;
   padding: 4px 7px;
