@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getOpenTrades } from "@/src/services/api/trade/get-open-trades.api";
 import { prepareOpenTrade } from "@/src/services/api/trade/open-trade.api";
-import type { OpenTradeRequest, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import type { ChangePendingOrder, OpenTradeRequest, SubscribeToTradeEvents, Trade, TradeSocketEvent } from "@/src/services/api/trade/trade.types";
+import { isViewMode } from "@/src/services/api/core/client";
 import { closeTrade } from "@/src/services/socket/trade/close-trade.socket";
 import { openTrade } from "@/src/services/socket/trade/open-trade.socket";
 import { TRADE_PAGE_SIZE } from "./useLivePositions";
@@ -254,6 +255,47 @@ export function useTradeActions({
     if (current && canSubmit()) void sendOpen(current);
   }
 
+  const changePending: ChangePendingOrder = async (order, prices) => {
+    const current = pendingTrades.orders.find(item => item.id === order.id);
+    if (isViewMode() || !accountId || order.account_id !== accountId || current?.status !== "pending"
+      || current.updated_at !== order.updated_at) return "Reopen the pending order to review its latest prices.";
+    if (busyRef.current) return "A trade request is already in progress.";
+    const signal = listening.current;
+    if (!signal || !isTradeSocketConnected()) return "Waiting for the trade connection.";
+
+    // An edit targets the existing order. Keep new-order drafts and execution tracking separate.
+    const request = prepareOpenTrade({
+      account_id: accountId, symbol: current.symbol, type: current.type, lots: Number(current.lots),
+      order_type: "pending", pending_order_id: current.id, pending_type: current.pending_type,
+      comment: current.comment ?? undefined, ...prices,
+    });
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const result = await openTrade(request);
+      if (signal.aborted) return "The account changed. Check the pending orders.";
+      if (!result.success && !result.outcomeUnknown) return result.message;
+      const updated = result.success ? result.data : null;
+      if (!updated || typeof updated !== "object" || !("entry_price" in updated)
+        || updated.id !== current.id || updated.account_id !== accountId || typeof updated.symbol !== "string"
+        || updated.order_type !== "pending" || updated.pending_type !== current.pending_type || updated.type !== current.type
+        || getBaseSymbol(updated.symbol) !== getBaseSymbol(current.symbol) || Number(updated.lots) !== Number(current.lots)) {
+        pendingTrades.refresh();
+        return "Update unconfirmed. Check your pending orders before making another change.";
+      }
+      pendingTrades.reconcile(updated);
+      if (updated.status !== "pending") return "This order is no longer pending.";
+      if (Number(updated.entry_price) !== prices.entry_price || (Number(updated.take_profit) || 0) !== (prices.take_profit ?? 0)
+        || (Number(updated.stop_loss) || 0) !== (prices.stop_loss ?? 0)) {
+        return "The server returned different prices. Review your pending orders.";
+      }
+      return null;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
   async function close(tradeId: string, orderType: "market" | "pending" = "market") {
     if (busyRef.current) return { success: false, message: "A trade request is already in progress." };
 
@@ -281,5 +323,5 @@ export function useTradeActions({
 
   const activeSubmission = getActiveSubmission(submissions);
   const pendingCount = submissions.filter(item => item.phase === "pending").length;
-  return { busy, open, close, retryOpen, openFeedback, activeSubmission, submissions, pendingCount, acceptedKey, pendingTrades };
+  return { busy, open, close, changePending, retryOpen, openFeedback, activeSubmission, submissions, pendingCount, acceptedKey, pendingTrades };
 }

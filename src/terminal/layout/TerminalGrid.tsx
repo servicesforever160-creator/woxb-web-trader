@@ -225,7 +225,16 @@ export default function TerminalGrid({
     isTradeSocketConnected,
   });
 
-  async function closeChartTrade(tradeId: string) {
+  async function closeChartTrade(tradeId: string, orderType: "market" | "pending" = "market") {
+    if (orderType === "pending") {
+      const pending = trades.pendingTrades.orders.find(item => item.id === tradeId);
+      if (!accountId || pending?.account_id !== accountId || pending.status !== "pending" || trades.busy) return;
+      const result = await trades.close(tradeId, "pending");
+      if (!result.success && (!("outcomeUnknown" in result) || result.outcomeUnknown)) {
+        addToast({ type: "error", title: result.message });
+      }
+      return;
+    }
     const trade = livePositions.positions.get(tradeId);
     if (!accountId || !trade || trade.close_time || (trade.account_id && trade.account_id !== accountId) || trades.busy) return;
 
@@ -243,6 +252,10 @@ export default function TerminalGrid({
     { ...estimateAccount, contractSize: Number(activeInstrument?.contractSize),
       equity: privacy.hideBalance === false ? details.find(detail => detail.label === "Equity")?.amount : undefined },
     trades.acceptedKey, settings.prefs.form);
+  // Pending drafts can be adjusted on the chart before choosing Buy or Sell.
+  const showOrderPreview = order.orderType === "pending"
+    ? order.entry !== undefined && (!order.riskMode || !!order.side)
+    : !!order.side;
 
   return (
     <SettingsContext.Provider value={settings}>
@@ -366,14 +379,15 @@ export default function TerminalGrid({
                               accountId={accountId}
                               symbol={activeSymbol}
                               displaySymbol={displaySymbol}
-                              order={accountId && order.side && !trades.activeSubmission
-                                && (order.orderType === "market" || order.entry !== undefined) ? order : undefined}
+                              order={accountId && showOrderPreview && !trades.activeSubmission ? order : undefined}
                               orderHidden={orderHidden}
                               expanded={expanded}
                               setExpanded={value => setChartView(value ? "expanded" : "normal")}
                               onShowOrder={showOrderPanel}
                               theme={theme}
                               positions={livePositions.positions}
+                              pendingOrders={trades.pendingTrades.orders}
+                              onChangePending={trades.changePending}
                               quotes={quotes}
                               account={estimateAccount}
                               onChangeProtection={livePositions.changeProtection}

@@ -9,6 +9,23 @@ import { createPriceStyleLayer } from "./priceStyleLayer";
 import { priceChartType } from "./pricePatterns";
 import type { AppliedIndicator } from "@/src/terminal/scripts/ScriptWorkspace";
 
+function sameBar(a: ChartCandle, b: ChartCandle) {
+  return a === b || (a.time === b.time && a.open === b.open && a.high === b.high
+    && a.low === b.low && a.close === b.close && a.volume === b.volume);
+}
+
+function canUpdateLast(previous: ChartCandle[], next: ChartCandle[]) {
+  if (!previous.length) return false;
+  const append = next.length === previous.length + 1;
+  if (!append && (next.length !== previous.length || previous.at(-1)?.time !== next.at(-1)?.time)) return false;
+
+  // A history correction or prepend must still replace the full series.
+  for (let i = 0; i < next.length - 1; i++) {
+    if (!sameBar(previous[i], next[i])) return false;
+  }
+  return true;
+}
+
 export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candlestick">) {
   const priceFormat = primary.options().priceFormat;
   const bars = chart.addSeries(BarSeries, {
@@ -29,6 +46,7 @@ export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candles
   const updateStyle = createPriceStyleLayer(chart, primary);
   const updateIndicators = createIndicatorSeries(chart, primary);
   let previousSettings: ChartSettings | undefined;
+  let previousCandles: ChartCandle[] = [];
   let previousDisplay: ScaleOptions | undefined;
   let previousColor = "";
   let basePrice: number | undefined;
@@ -40,6 +58,16 @@ export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candles
     const showLine = type === "line" || type === "markers" || type === "step";
     const custom = !showLine && !showBars && type !== "area" && type !== "baseline" && type !== "candles";
     const latest = candles.at(-1);
+    const priceBased = priceChartType(type);
+    const incremental = latest && !priceBased && previousSettings?.type === type && canUpdateLast(previousCandles, candles);
+    const changed = !incremental || !sameBar(previousCandles[previousCandles.length - 1], latest);
+    if (incremental) {
+      if (changed) primary.update(latest);
+    } else {
+      primary.setData(candles);
+    }
+    previousCandles = candles;
+
     const up = type === "pointFigure" ? Number(latest?.customValues?.pnfStep) > 0
       : latest?.customValues?.kagiUp ?? (latest && latest.close >= latest.open);
     const priceLineColor = custom && latest
@@ -57,7 +85,6 @@ export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candles
         wickDownColor: "transparent",
       };
       // Hidden series would leave empty time slots between consecutive price-based bars.
-      const priceBased = priceChartType(type);
       if (priceBased && previousSettings?.type !== type) {
         for (const item of [bars, line, area, baseline]) item.setData([]);
       }
@@ -80,19 +107,19 @@ export function createChartSeries(chart: IChartApi, primary: ISeriesApi<"Candles
       previousDisplay = display;
     }
 
-    if (showBars) bars.setData(candles);
-    if (showLine || type === "area" || type === "baseline") {
-      const values = candles.map(({ time, close }) => ({ time, value: close }));
-      if (showLine) line.setData(values);
-      else if (type === "area") area.setData(values);
-      else {
-        if (basePrice === undefined && candles.length) {
-          const recent = candles.slice(-100);
-          basePrice = (Math.max(...recent.map(c => c.high)) + Math.min(...recent.map(c => c.low))) / 2;
-          baseline.applyOptions({ baseValue: { type: "price", price: basePrice } });
-        }
-        baseline.setData(values);
+    if (showBars && changed) {
+      if (incremental) bars.update(latest);
+      else bars.setData(candles);
+    }
+    if (changed && (showLine || type === "area" || type === "baseline")) {
+      if (type === "baseline" && basePrice === undefined && candles.length) {
+        const recent = candles.slice(-100);
+        basePrice = (Math.max(...recent.map(c => c.high)) + Math.min(...recent.map(c => c.low))) / 2;
+        baseline.applyOptions({ baseValue: { type: "price", price: basePrice } });
       }
+      const curve = showLine ? line : type === "area" ? area : baseline;
+      if (incremental) curve.update({ time: latest.time, value: latest.close });
+      else curve.setData(candles.map(({ time, close }) => ({ time, value: close })));
     }
     updateStyle(candles, custom ? type : undefined);
 

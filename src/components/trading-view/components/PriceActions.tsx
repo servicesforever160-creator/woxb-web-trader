@@ -1,10 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
 import { Bell, Minus, Plus, PanelRightOpen } from "lucide-react";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { Button } from "@/src/components/ui/button";
 import type { ChartTarget } from "./ChartContextMenu";
 
-export default function PriceActions({ getTarget, onAlert, onLine, onOrder, left }: {
+export default function PriceActions({ trigger, getTarget, onAlert, onLine, onOrder, left }: {
+  trigger: Ref<HTMLButtonElement>;
   getTarget: () => ChartTarget | null;
   onAlert?: (price: number) => void;
   onLine: (target: ChartTarget) => void;
@@ -13,7 +14,7 @@ export default function PriceActions({ getTarget, onAlert, onLine, onOrder, left
 }) {
   const [target, setTarget] = useState<ChartTarget | null>(null);
   return <Menu.Root modal={false} onOpenChange={open => { if (open) setTarget(getTarget()); }}>
-    <Menu.Trigger render={<Button variant="unstyled" />} className="axis-plus" aria-label="Price actions" title="Price actions">
+    <Menu.Trigger ref={trigger} render={<Button variant="unstyled" />} className="axis-plus" aria-label="Price actions" title="Price actions">
       <Plus size={15} />
     </Menu.Trigger>
     <Menu.Portal>

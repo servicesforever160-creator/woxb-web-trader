@@ -1,5 +1,6 @@
 import type { Candle, MarketTick } from "@/src/types/market";
-import type { LiveCandle } from "../types/chart";
+import type { UTCTimestamp } from "lightweight-charts";
+import type { ChartCandle, LiveCandle } from "../types/chart";
 
 export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, intervalSeconds: number, retain = 100): LiveCandle[] {
   const { price, timestamp } = tick;
@@ -15,10 +16,7 @@ export function applyMarketTick(candles: LiveCandle[], tick: MarketTick, interva
 
   const candleDate = date.toISOString();
   const latest = candles.at(-1);
-
-  if (latest && candleDate < latest.date) {
-    return candles;
-  }
+  if (latest && candleDate < latest.date) return candles;
 
   if (latest?.date === candleDate) {
     return [...candles.slice(0, -1), {
@@ -71,4 +69,27 @@ export function mergeLiveCandles(history: Candle[], live: LiveCandle[]): MarketC
   }
 
   return candles;
+}
+
+// History and completed live candles keep their identity between ticks.
+const converted = new WeakMap<Candle, ChartCandle>();
+
+export function toChartCandles(candles: MarketCandle[]) {
+  const bars: ChartCandle[] = [];
+  let ordered = true;
+  for (const candle of candles) {
+    let bar = converted.get(candle);
+    if (!bar) {
+      const time = Math.floor(Date.parse(candle.date) / 1000) as UTCTimestamp;
+      const { open, high, low, close, volume } = candle;
+      if (![time, open, high, low, close].every(Number.isFinite)) continue;
+      bar = { time, open, high, low, close, volume };
+      converted.set(candle, bar);
+    }
+    if (bars.length && bars[bars.length - 1].time >= bar.time) ordered = false;
+    bars.push(bar);
+  }
+  if (ordered) return bars;
+  const unique = new Map(bars.map(bar => [bar.time, bar]));
+  return [...unique.values()].sort((a, b) => a.time - b.time);
 }

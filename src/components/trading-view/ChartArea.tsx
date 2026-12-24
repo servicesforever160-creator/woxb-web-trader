@@ -6,7 +6,7 @@ import { Button } from "@/src/components/ui/button";
 import "./ChartArea.css";
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { Candle, MarketQuotes, MarketTick } from "@/src/types/market";
-import type { Trade, ChangeProtection, TradeSide } from "@/src/services/api/trade/trade.types";
+import type { Trade, ChangePendingOrder, ChangeProtection, PendingTradeOrder, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { EstimateAccount } from "@/src/terminal/order-panel/protectionEstimate";
 import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import { orderPrices } from "@/src/terminal/order-panel/orderPrices";
@@ -47,8 +47,10 @@ type ChartAreaProps = {
   account: EstimateAccount;
   quotes: MarketQuotes;
   positions: ReadonlyMap<string, Trade>;
+  pendingOrders: readonly PendingTradeOrder[];
   onChangeProtection: ChangeProtection;
-  onCloseTrade?: (tradeId: string) => void;
+  onChangePending: ChangePendingOrder;
+  onCloseTrade?: (tradeId: string, orderType?: "market" | "pending") => void;
   subscribeToTicks: (listener: (tick: MarketTick) => void) => () => void;
 };
 
@@ -71,6 +73,8 @@ function StoredChartArea({
   onShowOrder,
   theme,
   positions,
+  pendingOrders,
+  onChangePending,
   account,
   quotes,
   onChangeProtection,
@@ -116,6 +120,8 @@ function StoredChartArea({
       onShowOrder={onShowOrder}
       theme={theme}
       positions={positions}
+      pendingOrders={pendingOrders}
+      onChangePending={onChangePending}
       account={account}
       quotes={quotes}
       onChangeProtection={onChangeProtection}
@@ -148,6 +154,8 @@ function ChartSession({
   onShowOrder: showOrderPanel,
   theme,
   positions,
+  pendingOrders,
+  onChangePending,
   account,
   quotes,
   onChangeProtection,
@@ -596,6 +604,8 @@ function ChartSession({
           onOpenSettings={() => setSettingsOpen(true)}
           navigation={navigation}
           positions={positions}
+          pendingOrders={pendingOrders}
+          onChangePending={onChangePending}
           account={account}
           quotes={quotes}
           onChangeProtection={onChangeProtection}

@@ -1,5 +1,7 @@
 import type { Candle } from "@/src/types/market";
 
+const { format } = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
+
 export default function ChartHeader({ symbol, timeframe, candle, signal, ask }: {
   signal?: "up" | "down" | "waiting";
   ask?: number | null;
@@ -8,7 +10,6 @@ export default function ChartHeader({ symbol, timeframe, candle, signal, ask }: 
   candle?: Pick<Candle, "open" | "high" | "low" | "close">;
 }) {
   const change = candle ? candle.close - candle.open : 0;
-  const format = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 8 });
   return (
     <div className="chart-ohlc" data-negative={change < 0}>
       <span>{symbol} · {timeframe}</span>

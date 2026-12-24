@@ -31,7 +31,10 @@ export async function tradeSocketRequest<T>(
       throw new Error("Invalid trade acknowledgement.");
     }
 
-    addToast({ title: response.message, type: response.status ? "success" : "error" });
+    // The pending editor verifies the returned order ID and prices before confirming a change.
+    if (!("pending_order_id" in payload)) {
+      addToast({ title: response.message, type: response.status ? "success" : "error" });
+    }
 
     if (response.status) {
       return { ...successResponse(response), outcomeUnknown: false };

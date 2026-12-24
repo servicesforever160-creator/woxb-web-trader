@@ -18,7 +18,7 @@ import type { MarketQuote } from "@/src/types/market";
 import { readOpenTradeBody } from "../utils/openTradeSubmission";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import ProtectionInput from "./ProtectionInput";
-import { defaultVolume, type OrderDraft } from "./useOrderDraft";
+import type { OrderDraft } from "./useOrderDraft";
 
 import { oneClickHint, orderForms } from "../settings/preferences";
 import { usePreferences } from "../settings/useTerminalSettings";
@@ -98,8 +98,7 @@ export default function OrderPanel({
   const { pendingLabel } = order;
   const stopLossUnit = order.stop_loss.unit;
   const takeProfitUnit = order.take_profit.unit;
-  const prices = orderPrices(quote, compact ? order.precision : undefined);
-  const [base] = symbol.split("/");
+  const prices = orderPrices(quote);
   const controlsDisabled = !!activeSubmission || !accountId || !symbol;
   const invalidEntry = isPending && (!supportsPendingOrders || !order.pendingType || !!order.entryError);
   const invalid = invalidEntry || (riskMode && !volume) || (confirmationSide &&
@@ -182,7 +181,7 @@ export default function OrderPanel({
 
   const estimate = (isPending || compact) && !hideBalance ? order.costs(leverage) : undefined;
   const quotes = <BuySellPanel prices={prices} selectedSide={confirmationSide} currency={symbol.split("/")[1]}
-    compact={compact} limit={oneClick && isPending} buttonProps={sideButtonProps} />;
+    limit={oneClick && isPending} buttonProps={sideButtonProps} />;
   const protection = <>
     <ProtectionInput level="take_profit" order={order} />
     <ProtectionInput level="stop_loss" order={order} />
@@ -202,8 +201,7 @@ export default function OrderPanel({
   </>;
 
   return (
-    <div className="order-bar-panel" data-compact-order={compact} data-risk={riskMode}
-      data-untouched={!compact && !isPending && !confirmationSide && Number(volume) === Number(defaultVolume)}>
+    <div className="order-bar-panel" data-compact-order={compact} data-risk={riskMode}>
       <form aria-label="Trade order" onSubmit={submitTrade}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.target instanceof HTMLInputElement || (oneClick && event.repeat))) {
@@ -272,7 +270,7 @@ export default function OrderPanel({
             {protection}
             <RiskReward order={order} />
           </>}
-          {confirmationSide || riskMode ? (
+          {(confirmationSide || riskMode) && (
             <div className="order-actions">
               {riskMode && !volume ? <Button variant="outline" type="button" disabled>{riskPrompt}</Button> :
               <Button key={isPending ? pendingLabel : "market"} variant="secondary" type="submit" className="order-confirm" value={confirmationSide} disabled={busy || !!invalid}>
@@ -281,16 +279,6 @@ export default function OrderPanel({
               <Button variant="outline" type="button" onClick={() => { clearFeedback(); order.cancel(); }}>
                 Cancel
               </Button>
-            </div>
-          ) : !oneClick && !isPending && (
-            <div className="order-actions">
-              <div className="order-direct">
-                {(["Buy", "Sell"] as const).map(side => (
-                  <Button key={side} variant="secondary" className="order-confirm" {...sideButtonProps(side)}>
-                    {side} {base}
-                  </Button>
-                ))}
-              </div>
             </div>
           )}
           {riskMode && <div className="quick-order-info">

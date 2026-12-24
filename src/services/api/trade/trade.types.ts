@@ -121,6 +121,9 @@ export type PendingTradeOrder = {
   updated_at: string;
 };
 
+export type PendingPrices = { entry_price: number; take_profit?: number; stop_loss?: number };
+export type ChangePendingOrder = (order: PendingTradeOrder, prices: PendingPrices) => Promise<string | null>;
+
 export type OpenTradeResponse = (Trade | PendingTradeOrder | { order_link_id: string }) & {
   order_link_id?: string;
 };
