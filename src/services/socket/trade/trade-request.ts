@@ -8,7 +8,8 @@ type TradeAcknowledgement<T> = BackendResponse<T> & { statusCode: number };
 const ACK_TIMEOUT_MS = 15_000;
 
 export async function tradeSocketRequest<T>(
-  event: "trade:open-request" | "trade:close-request",
+  event: "trade:open-request" | "trade:close-request"
+    | "trade:partial-close-request" | "trade:close-by-request",
   payload: object,
 ) {
   const socket = getConnectedTradeSocket();
@@ -32,7 +33,7 @@ export async function tradeSocketRequest<T>(
     }
 
     // The pending editor verifies the returned order ID and prices before confirming a change.
-    if (!("pending_order_id" in payload)) {
+    if (!("pending_order_id" in payload) && event !== "trade:partial-close-request" && event !== "trade:close-by-request") {
       addToast({ title: response.message, type: response.status ? "success" : "error" });
     }
 

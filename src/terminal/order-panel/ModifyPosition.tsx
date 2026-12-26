@@ -1,13 +1,14 @@
 import { Dialog, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { TabNav } from "@/src/components/ui/tabs";
 import { OptionSelect } from "@/src/components/ui/option-select";
+import { tradeSocketRequest } from "@/src/services/socket/trade/trade-request";
 import { addToast } from "@/src/components/ui/toast";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/src/components/ui/button";
 import { Button as ClientButton } from "@/src/components/ui/client-button";
 import { X } from "lucide-react";
-import { closeByTrade } from "@/src/services/api/trade/close-by-trade.api";
-import { partialCloseTrade } from "@/src/services/api/trade/partial-close-trade.api";
+import type { CloseByTradeResponse } from "@/src/services/api/trade/trade.types";
+import type { PartialCloseTradeResponse } from "@/src/services/api/trade/trade.types";
 import type { ChangeProtection, ProtectionChange, Trade, TradeProtectionLevel } from "@/src/services/api/trade/trade.types";
 import type { MarketQuotes } from "@/src/types/market";
 import { InstrumentIcon } from "../topbar/components/InstrumentIcon";
@@ -51,7 +52,7 @@ export default function ModifyPosition({
   edit, trade, positions, accountId, symbol, quotes, account, onPreview, onSave, onDismiss,
 }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
-  const partialSubmission = useRef<{ orderNumber: string; lots: number; key: string } | null>(null);
+  const closeSubmission = useRef<{ orderNumber: string; lots?: number; oppositeOrderNumber?: string; key: string } | null>(null);
   const [action, setAction] = useState<PositionAction>("modify");
   const [volume, setVolume] = useState("");
   const [oppositeOrder, setOppositeOrder] = useState("");
@@ -144,30 +145,36 @@ export default function ModifyPosition({
 
   async function submitClose() {
     const order_number = trade.order_number;
-    if (action === "close" && opposite) {
-      const result = await closeByTrade({ order_number, opposite_order_number: opposite.order_number });
-      if (!result.success) return result.message;
+    const oppositeOrderNumber = action === "close" ? opposite?.order_number : undefined;
+    const quantity = action === "partial" ? lots : undefined;
+    if (!oppositeOrderNumber && quantity === undefined) return "Select an opposite position.";
 
+    const previous = closeSubmission.current;
+    const key = previous?.orderNumber === order_number && previous.lots === quantity
+      && previous.oppositeOrderNumber === oppositeOrderNumber ? previous.key : crypto.randomUUID();
+    closeSubmission.current = { orderNumber: order_number, lots: quantity, oppositeOrderNumber, key };
+
+    const result = quantity !== undefined
+      ? await tradeSocketRequest<PartialCloseTradeResponse>("trade:partial-close-request", {
+        order_number, lots: quantity, idempotency_key: key,
+      })
+      : await tradeSocketRequest<CloseByTradeResponse>("trade:close-by-request", {
+        order_number, opposite_order_number: oppositeOrderNumber, idempotency_key: key,
+      });
+
+    if (!result.success) {
+      const status = "statusCode" in result ? result.statusCode : undefined;
+      if (typeof status === "number" && status && status < 500 && status !== 408 && status !== 409) {
+        closeSubmission.current = null;
+      }
+      return result.message;
+    }
+
+    closeSubmission.current = null;
+    if (result.data && "order_link_id" in result.data) {
+      addToast({ type: "info", title: "Partial close accepted. Waiting for execution." });
+    } else {
       addToast({ type: "success", title: result.message });
-    } else if (action === "partial") {
-      const previous = partialSubmission.current;
-      const key = previous?.orderNumber === order_number && previous.lots === lots
-        ? previous.key : crypto.randomUUID();
-      partialSubmission.current = { orderNumber: order_number, lots, key };
-
-      const result = await partialCloseTrade({ order_number, lots }, key);
-      if (!result.success) {
-        const status = "statusCode" in result ? result.statusCode : undefined;
-        if (status && status < 500 && status !== 408 && status !== 409) partialSubmission.current = null;
-        return result.message;
-      }
-
-      partialSubmission.current = null;
-      if (result.data && "order_link_id" in result.data) {
-        addToast({ type: "info", title: "Partial close accepted. Waiting for execution." });
-      } else {
-        addToast({ type: "success", title: result.message });
-      }
     }
 
     return null;
