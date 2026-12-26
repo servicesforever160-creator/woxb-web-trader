@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Lightbulb, LifeBuoy, LogOut, Settings, UserRound } from "lucide-react";
+import { Lightbulb, LifeBuoy, LogOut, UserRound } from "lucide-react";
 import { HeaderBtn } from "@/src/components/dashboard/btn";
 import { ProfileMenuHeader, ProfileMenuItem } from "@/src/components/dashboard/profile-menu";
 import { Separator } from "@/src/components/ui/separator";
@@ -10,11 +10,9 @@ import type { AccountDetail } from "../types/account";
 
 type ProfileMenuProps = {
   details: AccountDetail[];
-  onSettings: () => void;
 };
 
-export function ProfileMenu({ details, onSettings }: ProfileMenuProps) {
-  const [open, setOpen] = useState(false);
+export function ProfileMenu({ details }: ProfileMenuProps) {
   const [profile, setProfile] = useState<{ name?: string; email?: string } | null>();
 
   useEffect(() => {
@@ -55,7 +53,7 @@ export function ProfileMenu({ details, onSettings }: ProfileMenuProps) {
     (number ? "#****" + (number.length > 4 ? number.slice(-4) : "") : "Web Trader");
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger
         render={<HeaderBtn />}
         className="profile-trigger"
@@ -92,14 +90,6 @@ export function ProfileMenu({ details, onSettings }: ProfileMenuProps) {
         )}
         <Separator />
         <div className="flex flex-col gap-0.5 p-2">
-          <ProfileMenuItem
-            icon={Settings}
-            label="Settings"
-            onClick={() => {
-              setOpen(false);
-              onSettings();
-            }}
-          />
           <ProfileMenuItem icon={LifeBuoy} label="Support">
             Contact {process.env.NEXT_PUBLIC_APP_NAME} support from your dashboard. For a trade issue,
             include the order number and instrument.

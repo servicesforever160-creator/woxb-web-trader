@@ -11,7 +11,7 @@ import { isViewMode } from "@/src/services/api/core/client";
 import { Separator } from "@/src/components/ui/separator";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ArrowDownToLine, Moon, Plus, Sun, X } from "lucide-react";
 import {
   Popover,
@@ -28,7 +28,6 @@ import type { useTopbarInstruments } from "./hooks/useTopbarInstruments";
 import type { Instrument } from "./types/instrument";
 import type { AccountDetail } from "./types/account";
 import type { Theme, ThemePreference } from "../hooks/useTheme";
-import type { TerminalTab } from "../settings-bar/SettingsBar";
 import AccountCard from "./components/AccountCard";
 import { AppsMenu } from "./components/AppsMenu";
 import { themeOptions } from "./constants/topbarMenus";
@@ -157,7 +156,7 @@ export default function TopBar({
             </PopoverContent>
           </Popover>
           <AppsMenu />
-          <ProfileMenu details={accountDetails}  onSettings={() => {{}}}/>
+          <ProfileMenu details={accountDetails} />
         </div>
       </div>
       <nav className="pairs-bar" aria-label="Instrument tabs">

@@ -154,6 +154,21 @@
 .order-preview .preview-level[data-dragging=true] .preview-handle { background: transparent; }
 .preview-level[data-near=true] .preview-control { --distance: calc(var(--inset) + var(--lots) + 9px); }
 .preview-level[data-level=TP][data-near=true] .preview-control { --distance: calc(var(--inset) + var(--lots) + 39px); }
+.order-preview[data-risk-controls=true] [data-set=false] .preview-control {
+  width: 32px;
+  border-style: solid;
+  background: color-mix(in srgb, currentColor 10%, var(--terminal-card));
+  font-weight: 600;
+}
+.order-preview[data-risk-controls=true] [data-set=false] .preview-handle { width: 100%; }
+.order-preview[data-risk-controls=true] [data-level=TP][data-set=false] { color: var(--terminal-positive); }
+.order-preview[data-risk-controls=true] [data-level=SL][data-set=false] { color: var(--gold-ink); }
+.order-preview[data-risk-controls=true] [data-level=TP][data-near=true] .preview-control {
+  --distance: calc(var(--inset) + var(--lots) + 45px);
+}
+.order-preview[data-risk-controls=true]:has([data-level=SL][data-near=false]) [data-level=TP][data-near=true] .preview-control {
+  --distance: calc(var(--inset) + var(--lots) + 9px);
+}
 .order-preview:has([data-level=SL][data-near=true][data-set=true]) [data-level=TP][data-near=true] .preview-control {
   --distance: calc(var(--inset) + var(--lots) + var(--level-width) + 13px);
 }

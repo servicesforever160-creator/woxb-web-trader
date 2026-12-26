@@ -252,10 +252,10 @@ export default function TerminalGrid({
     { ...estimateAccount, contractSize: Number(activeInstrument?.contractSize),
       equity: privacy.hideBalance === false ? details.find(detail => detail.label === "Equity")?.amount : undefined },
     trades.acceptedKey, settings.prefs.form);
-  // Pending drafts can be adjusted on the chart before choosing Buy or Sell.
-  const showOrderPreview = order.orderType === "pending"
-    ? order.entry !== undefined && (!order.riskMode || !!order.side)
-    : !!order.side;
+  // Absolute risk levels can be plotted before the trader chooses a direction.
+  const showOrderPreview = order.riskMode && !order.side
+    ? [order.stop_loss, order.take_profit].some(field => field.unit === "price" && Number(field.value) > 0)
+    : order.orderType === "pending" ? order.entry !== undefined : !!order.side;
 
   return (
     <SettingsContext.Provider value={settings}>

@@ -153,8 +153,10 @@ export function useOrderDraft(symbol: string, quotes: MarketQuotes, account: Est
   function priceAt(level: TradeProtectionLevel, base: number, selected = previewSide) {
     const field = order[level];
     const value = Number(field.value);
-    if (!selected || !Number.isFinite(value) || value <= 0) return;
-    return field.unit === "price" ? value : round(base + direction(selected, level) * value * pipSize);
+    if (!Number.isFinite(value) || value <= 0) return;
+    if (field.unit === "price") return value;
+    if (!selected) return;
+    return round(base + direction(selected, level) * value * pipSize);
   }
 
   function setLevel(level: TradeProtectionLevel, field: ProtectionField) {
