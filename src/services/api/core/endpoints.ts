@@ -4,6 +4,7 @@ export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:
 const WEB_TRADER_PATH = `/web-trader`;
 const CUSTOM_INDICATORS_PATH = `${WEB_TRADER_PATH}/custom-indicators`;
 const PRICE_ALERTS_PATH = `${WEB_TRADER_PATH}/price-alerts`;
+const TEMPLATES_PATH = `${WEB_TRADER_PATH}/templates`;
 
 const ENDPOINTS = {
   AUTH: {
@@ -55,6 +56,8 @@ const ENDPOINTS = {
     PRICE_ALERTS: PRICE_ALERTS_PATH,
     PRICE_ALERT_BY_ID: (alertId: string) => `${PRICE_ALERTS_PATH}/${encodeURIComponent(alertId)}`,
     PRICE_ALERT_HISTORY: `${PRICE_ALERTS_PATH}/history`,
+    TEMPLATES: TEMPLATES_PATH,
+    TEMPLATE_BY_ID: (templateId: string) => `${TEMPLATES_PATH}/${encodeURIComponent(templateId)}`,
     CHART_SETTINGS: (accountId: string, symbolId: string) =>
       `${WEB_TRADER_PATH}/chart-settings/${encodeURIComponent(accountId)}/${encodeURIComponent(symbolId)}`,
     DRAWINGS: (accountId: string, symbolId: string, timeframe: string) =>
