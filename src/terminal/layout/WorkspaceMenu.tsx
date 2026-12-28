@@ -8,6 +8,8 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/com
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import { useState } from "react";
 import { useSavedWorkspaceLayouts } from "./useSavedWorkspaceLayouts";
+import { ChartTemplates, type TemplateControls } from "./ChartTemplates";
+import type { ThemePreference } from "../hooks/useTheme";
 import { defaultChartDisplay, presetLayout, presets, type WorkspaceLayout } from "./workspaceLayouts";
 
 export function useWorkspace(accountId?: string) {
@@ -23,6 +25,8 @@ export function useWorkspace(accountId?: string) {
 
 export type Workspace = ReturnType<typeof useWorkspace> & {
   accountId?: string;
+  preference: ThemePreference;
+  selectTheme: (theme: ThemePreference) => void;
   activeLayoutReady: boolean;
   captureLayout: () => WorkspaceLayout;
   applyLayout: (layout: WorkspaceLayout) => void;
@@ -101,13 +105,15 @@ function SavedLayouts({ workspace, apply }: { workspace: Workspace; apply: Works
   );
 }
 
-export function WorkspaceMenu({ workspace: w, saveShortcut = false, onApply }: {
+export function WorkspaceMenu({ workspace: w, templates, saveShortcut = false, onApply }: {
   workspace: Workspace;
+  templates: TemplateControls;
   saveShortcut?: boolean;
   onApply?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [tab, setTab] = useState<"templates" | "layouts">("templates");
   const label = w.focus ? "Workspace layout (Focus mode)"
     : w.density === "compact" ? "Workspace layout (Compact mode)" : "Workspace layout";
   const choices = [
@@ -130,9 +136,12 @@ export function WorkspaceMenu({ workspace: w, saveShortcut = false, onApply }: {
     setOpen(false);
   }
 
-  return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) setSaved(saveShortcut); }}>
+  return <Popover open={open} onOpenChange={next => {
+    setOpen(next);
+    if (next) { setSaved(saveShortcut); setTab("templates"); }
+  }}>
     {saveShortcut ? (
-      <PopoverTrigger render={<Button variant="ghost" size="sm" />} className="chart-save" aria-label="Save or load workspace layout" title="Save or load workspace layout">
+      <PopoverTrigger render={<Button variant="ghost" size="sm" />} className="chart-save" aria-label="Save or load templates and layouts" title="Save or load templates and layouts">
         <Save /><span>Save</span><ChevronDown />
       </PopoverTrigger>
     ) : (
@@ -140,16 +149,22 @@ export function WorkspaceMenu({ workspace: w, saveShortcut = false, onApply }: {
         <LayoutDashboard aria-hidden="true" />
       </PopoverTrigger>
     )}
-    <PopoverContent align="end" sideOffset={6} animation="fade-scale" className="workspace-menu p-0">
+    <PopoverContent align="end" sideOffset={6} className="workspace-menu p-0">
       <div className="workspace-scroll">
         <div className="mb-2 flex items-center gap-1 px-1">
           {saved && <Button variant="ghost" size="icon-sm" aria-label="Back to workspace" onClick={() => setSaved(false)}><ArrowLeft /></Button>}
-          <PopoverTitle className="woxb-panel-title mr-auto">{saved ? "Saved layouts" : "Workspace"}</PopoverTitle>
+          <PopoverTitle className="woxb-panel-title mr-auto">{saved ? "Templates & layouts" : "Workspace"}</PopoverTitle>
           {saved
             ? <Button variant="ghost" size="icon-sm" aria-label="Close workspace" onClick={() => setOpen(false)}><X /></Button>
-            : <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => setSaved(true)}><Bookmark />Saved layouts</Button>}
+            : <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => { setTab("layouts"); setSaved(true); }}><Bookmark />Saved layouts</Button>}
         </div>
-        {saved ? <SavedLayouts workspace={w} apply={apply} /> : <>
+        {saved ? <>
+          <TabNav label="Saved configurations" className="mb-3 mx-1" value={tab} onChange={setTab}
+            tabs={[{ value: "templates", label: "Templates" }, { value: "layouts", label: "Layouts" }]} />
+          {tab === "templates"
+            ? <ChartTemplates controls={templates} close={() => setOpen(false)} />
+            : <SavedLayouts workspace={w} apply={apply} />}
+        </> : <>
           <div className="mb-2 grid grid-cols-3 gap-2 px-1">
             {(Object.keys(presets) as (keyof typeof presets)[]).map(name =>
               <Button key={name} variant="outline" className="workspace-preset" title={presets[name]}

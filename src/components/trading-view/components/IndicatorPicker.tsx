@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Activity, ArrowLeft, Braces, ChartCandlestick, ChartNoAxesCombined, ChartSpline, Check, ExternalLink, Layers, Plus, Search, Star, ChartColumn, X } from "lucide-react";
+import { Activity, ArrowLeft, Braces, ChartCandlestick, ChartNoAxesCombined, ChartSpline, Check, ExternalLink, Layers, Pencil, Plus, Search, Star, ChartColumn, X } from "lucide-react";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { starter } from "@/src/terminal/scripts/compileIndicator";
 import { Button } from "@/src/components/ui/button";
@@ -59,7 +59,8 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
   const [official, setOfficial] = useState(false);
   const [page, setPage] = useState<Page>("Technicals");
   const [tab, setTab] = useState<Tab>("Indicators");
-  const [search, setSearch] = useState("");
+  const [search, setSearchText] = useState("");
+  const [scriptError, setScriptError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const scripts = useScripts();
   const total = settings.indicators.length + scripts.applied.length;
@@ -81,21 +82,43 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
     }
   });
   const showScripts = page === "My scripts" || searching;
+  const applied = new Map(scripts.applied.map(item => [item.id, item.definition.label]));
   const files = scripts.files.map(file => ({
     id: file.id,
-    name: file.name || scripts.applied.find(s => s.id === file.id)?.definition.label
-      || (file.code !== starter ? "Untitled indicator" : ""),
+    active: applied.has(file.id),
+    name: file.name || applied.get(file.id) || (file.code !== starter ? "Untitled indicator" : ""),
     status: file.saved !== file.code ? "Draft" : file.remoteId ? "My scripts" : "Local",
   })).filter(file => {
     if (!file.name) return false;
     if (searching) return matches(normalize(file.name));
-    return page === "My scripts" || (page === "On chart" && scripts.applied.some(s => s.id === file.id));
+    return page === "My scripts" || (page === "On chart" && file.active);
   });
 
+  function setSearch(value: string) {
+    setSearchText(value);
+    setScriptError("");
+  }
+
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      setSearch("");
+      setOfficial(false);
+    }
+  }
+
   function edit(id?: string) {
-    setOpen(false);
-    setSearch("");
+    changeOpen(false);
     onOpenScript(id);
+  }
+
+  function applyScript(id: string) {
+    try {
+      scripts.apply(id);
+      changeOpen(false);
+    } catch (error) {
+      setScriptError(error instanceof Error ? error.message : "Could not add this script.");
+    }
   }
 
   function toggle(id: IndicatorId) {
@@ -153,6 +176,7 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
               {page === "My scripts" && !searching && <Button variant="ghost" size="sm" onClick={() => edit()}><Plus />Create new script</Button>}
             </div>}
             {page === "Technicals" && !searching && hints[tab] && <p>{hints[tab]}</p>}
+            {scriptError && <div className="px-4 py-2 text-destructive" role="alert">{scriptError}</div>}
             <ul key={page + tab + search} aria-label="Matching studies">
               {showScripts && scripts.loading &&
                 <li className="indicator-empty" role="status">Loading My scripts…</li>}
@@ -160,11 +184,17 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
                 <li className="indicator-empty" role="alert">{scripts.loadError}
                   <Button variant="outline" size="sm" className="ml-2" onClick={scripts.retry}>Retry</Button>
                 </li>}
-              {files.map(file => <li key={file.id}>
-                <Button variant="unstyled" className="indicator-name" onClick={() => edit(file.id)}>
+              {files.map(file => <li key={file.id} className="indicator-study" data-active={file.active}>
+                <Button variant="unstyled" type="button" className="indicator-name" aria-label={file.name}
+                  disabled={scripts.busy === "delete" || (showScripts && file.active && scripts.chartLocks.indicators)}
+                  title={!showScripts ? "Edit script" : file.active ? "Update on chart" : "Add to chart"}
+                  onClick={() => showScripts ? applyScript(file.id) : edit(file.id)}>
                   <Braces /><span className="truncate" title={file.name}>{file.name}</span><small>{file.status}</small>
+                  {file.active && <Check aria-hidden className="indicator-check" />}
                 </Button>
-                {page === "On chart" && !searching && <Button variant="ghost" size="icon-sm" disabled={scripts.chartLocks.indicators} aria-label={`Remove ${file.name}`}
+                {showScripts ? <Button variant="ghost" size="icon-sm" title="Edit script" aria-label={`Edit ${file.name}`}
+                  onClick={() => edit(file.id)}><Pencil /></Button>
+                  : <Button variant="ghost" size="icon-sm" disabled={scripts.chartLocks.indicators} aria-label={`Remove ${file.name}`}
                   onClick={() => scripts.remove(file.id)}><X /></Button>}
               </li>)}
               {filtered.map(({ id, label, original, tab: group }) => {
@@ -198,7 +228,7 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
   }
 
   return (
-    <Dialog open={open} onOpenChange={next => { setOpen(next); if (!next) { setSearch(""); setOfficial(false); } }}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger title={label} aria-label={label} render={<Button variant="ghost" size="sm" className="chart-control-trigger" />}>
         <span className="chart-fx" aria-hidden="true">ƒ<sub>x</sub></span>
         <span className="chart-indicator-label">{label}</span>

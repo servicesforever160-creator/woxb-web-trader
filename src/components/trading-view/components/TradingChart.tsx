@@ -50,7 +50,8 @@ import ChartObjectTree from "./ChartObjectTree";
 import { historyNeeded } from "../utils/indicatorHistory";
 import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { DRAWING_POINTS, isAnnotationTool, isFreehand, isShapeTool, isOpenEnded, isCycleTool, isPatternTool, isEditorTool, isPositionTool, isProjectionTool } from "../constants/chartDrawings";
-import type { ChartCandle, ChartSettings, Timeframe } from "../types/chart";
+import type { ChartCandle, ChartSettings } from "../types/chart";
+import type { ChartView } from "@/src/terminal/layout/ChartTemplates";
 import type { ChartDrawing, DrawingPoint, DrawingTool, MagnetStrength, ToolbarAction } from "../types/chartDrawings";
 import type { ChartNavigation } from "../utils/chartNavigation";
 import type { ChartViewport } from "@/src/services/api/chart-settings/chart-settings.types";
@@ -66,7 +67,7 @@ import { ghostInputs } from "../utils/ghostFeed";
 import { DEFAULT_POSITION, updatePositionExits } from "../utils/positionDrawing";
 import { createTradeLineLayer } from "../utils/tradeLines";
 import type { TradeLineDrag } from "../utils/tradeLines";
-import { useChartDrawings, useChartPreference } from "../useChartStorage";
+import { type useChartDrawings, useChartPreference } from "../useChartStorage";
 
 function isCandlestick(bar: { time: Time }): bar is CandlestickData {
   return "open" in bar;
@@ -86,7 +87,7 @@ function initialRange(count: number, width: number, style: PriceChart) {
   return { from: to - columns, to };
 }
 
-export type ChartHandle = { download: () => void; previousRange: () => void; captureViewport: () => void };
+export type ChartHandle = { download: () => void; previousRange: () => void; captureViewport: () => void; captureView: () => ChartView };
 
 type TradingChartProps = {
   displaySymbol: string;
@@ -104,10 +105,9 @@ type TradingChartProps = {
   onPriceAlert?: (price: number) => void;
   onOrderPanel?: () => void;
   ref: Ref<ChartHandle>;
-  drawingKey: string;
+  drawingState: ReturnType<typeof useChartDrawings>;
+  initialView?: ChartView;
   accountId?: string;
-  symbolId?: string;
-  drawingTimeframe: Timeframe;
   intervalSeconds: number;
   symbol: string;
   theme: Theme;
@@ -145,10 +145,9 @@ export default function TradingChart({
   onPriceAlert,
   onOrderPanel,
   ref,
-  drawingKey,
+  drawingState,
+  initialView,
   accountId,
-  symbolId,
-  drawingTimeframe,
   intervalSeconds,
   symbol,
   theme,
@@ -229,6 +228,12 @@ export default function TradingChart({
   });
 
   useImperativeHandle(ref, () => ({
+    captureView() {
+      const chart = chartRef.current;
+      const series = seriesRef.current;
+      const viewport = chart && series ? readChartViewport(chart, series) : lastViewport.current;
+      return { viewport, hidden, indicatorsHidden, marksHidden, pointer, values, magnet, magnetStrength, snapIndicators, keepDrawing };
+    },
     captureViewport() {
       queueViewport(false);
     },
@@ -277,9 +282,9 @@ export default function TradingChart({
   const editingPending = pendingEdit && findPending(pendingEdit.order.id);
   if (pendingEdit && !editingPending) setPendingEdit(null);
   const {
-    drawings, setDrawings, selectedId, setSelectedId, nextDrawingId,
+    drawings, setDrawings, selectedId, setSelectedId, nextDrawingId, recordMove, restoreMove,
     ready: drawingsReady, error: drawingsError, retry: retryDrawings,
-  } = useChartDrawings(drawingKey, accountId, symbolId, drawingTimeframe);
+  } = drawingState;
   const brushRef = useRef<DrawingPoint[]>([]);
   const lineStart = useRef<{ x: number; y: number; point: DrawingPoint } | null>(null);
   const [tool, setTool] = useState<DrawingTool | "Cross">("Cross");
@@ -287,8 +292,8 @@ export default function TradingChart({
     () => queueViewport(true));
   const { setNormalRange, trackRange } = zoom;
   const [marker, setMarker] = useState<ChartMarker>();
-  const [pointer, setPointer] = useChartPreference("woxb.chart.cursor", "Cross");
-  const [values, setValues] = useChartPreference("woxb.chart.cursorValues", "on");
+  const [pointer, setPointer] = useChartPreference("woxb.chart.cursor", "Cross", initialView?.pointer);
+  const [values, setValues] = useChartPreference("woxb.chart.cursorValues", "on", initialView?.values);
   const [erasing, setErasing] = useState(false);
   const mode: CursorMode = erasing ? "Eraser" : pointer === "Dot" || pointer === "Arrow" || pointer === "Demonstration"
     ? pointer : "Cross";
@@ -303,9 +308,9 @@ export default function TradingChart({
     index: number; original: ChartDrawing; x: number; y: number; pointerId: number;
     tableOrigin?: { x: number; y: number };
   } | null>(null);
-  const [magnet, setMagnet] = useState(false);
-  const [magnetPreference, setMagnetPreference] = useChartPreference("woxb.chart.magnetStrength", "Strong");
-  const [snapIndicators, setSnapIndicators] = useChartPreference("woxb.chart.snapIndicators", "off");
+  const [magnet, setMagnet] = useState(initialView?.magnet ?? false);
+  const [magnetPreference, setMagnetPreference] = useChartPreference("woxb.chart.magnetStrength", "Strong", initialView?.magnetStrength);
+  const [snapIndicators, setSnapIndicators] = useChartPreference("woxb.chart.snapIndicators", "off", initialView?.snapIndicators);
   const magnetStrength = magnetPreference === "Weak" ? "Weak" : "Strong";
   const [invertMagnet, setInvertMagnet] = useState(false);
 
@@ -313,10 +318,10 @@ export default function TradingChart({
     if (event?.ctrlKey || event?.metaKey) return magnet ? false : "Strong";
     return magnet && magnetStrength;
   }
-  const [keepDrawing, setKeepDrawing] = useState(false);
+  const [keepDrawing, setKeepDrawing] = useState(initialView?.keepDrawing ?? false);
   const { drawings: locked, indicators: indicatorsLocked } = scripts.chartLocks;
-  const [hidden, setHidden] = useState(false);
-  const [indicatorsHidden, setIndicatorsHidden] = useState(false);
+  const [hidden, setHidden] = useState(initialView?.hidden ?? false);
+  const [indicatorsHidden, setIndicatorsHidden] = useState(initialView?.indicatorsHidden ?? false);
   const indicatorCount = settings.indicators.length + applied.length + scripts.pineIndicators.length;
   const removableCount = locked || !drawingsReady ? 0 : drawings.filter(d => !d.locked).length;
   const plotSettings = useMemo(() => indicatorsHidden ? { ...settings, indicators: [] } : settings,
@@ -328,7 +333,7 @@ export default function TradingChart({
     onSettingsChange({ ...settings, indicators: [], hiddenIndicators: [] });
     setIndicatorsHidden(false);
   }
-  const [marksHidden, setMarksHidden] = useState(false);
+  const [marksHidden, setMarksHidden] = useState(initialView?.marksHidden ?? false);
   const [cursorTime, setCursorTime] = useState<DrawingPoint | null>(null);
   const copied = useRef<{ text: string; drawing: ChartDrawing } | null>(null);
   const pastePoint = useRef<{ x: number; y: number } | null>(null);
@@ -795,9 +800,13 @@ export default function TradingChart({
       }
       if (original.tool !== "Regression Trend" || next.points[0].time !== next.points[1].time) {
         setDrawings(current => current.map(d => d.id === original.id ? next : d));
+      } else {
+        // A collapsed regression range keeps the last valid preview.
+        next = drawings.find(d => d.id === original.id) ?? original;
       }
 
       if (event.type !== "pointermove") {
+        if (event.type === "pointerup") recordMove(original, next);
         if (event.type === "pointerup" && isInlineAnnotation(original.tool) && Math.hypot(dx, dy) <= 2) {
           if (original.tool === "Table" && original.cells) {
             const box = renderDrawingsRef.current?.annotationBounds(original.id);
@@ -1348,7 +1357,9 @@ export default function TradingChart({
   // A synthetic brick must never trigger a position exit.
   const resolved = useMemo(() => updatePositionExits(drawings, marketCandles, intervalSeconds),
     [drawings, marketCandles, intervalSeconds]);
-  if (resolved !== drawings) setDrawings(resolved);
+  useEffect(() => {
+    if (resolved !== drawings) setDrawings(current => current === drawings ? resolved : current);
+  }, [resolved, drawings, setDrawings]);
 
   const previousType = useRef(settings.type);
   useEffect(() => {
@@ -1811,8 +1822,21 @@ export default function TradingChart({
         }}
         onPointerLeave={() => setNearLatestButton(false)}
         onKeyDown={(event) => {
-          if (event.target === chartContainerRef.current) stopChartScroll();
-          if (event.altKey && !event.shiftKey && !event.ctrlKey && event.target === chartContainerRef.current) {
+          const chartFocused = event.target === chartContainerRef.current;
+          if (chartFocused) stopChartScroll();
+          if (chartFocused && (event.ctrlKey || event.metaKey)
+            && !event.altKey && !event.defaultPrevented && !locked && !hidden && drawingsReady
+            && tool === "Cross" && !anchorDragRef.current && !tradeDragRef.current && !inlineDraft) {
+            const key = event.key.toLowerCase();
+            if (key === "z" || key === "y") {
+              event.preventDefault();
+              if (!event.repeat && restoreMove(key === "y" || event.shiftKey ? "redo" : "undo")) {
+                setActiveAnchor(null);
+              }
+              return;
+            }
+          }
+          if (event.altKey && !event.shiftKey && !event.ctrlKey && chartFocused) {
             const key = event.key.toLowerCase();
             if (key === "r") scaleControl.fit();
             else if (key === "i") scaleControl.change({ invert: !display.invert });
@@ -1864,6 +1888,7 @@ export default function TradingChart({
             className={`trading-chart ${zoom.active || tool === "Measure" || isEditorTool(tool) ? "touch-none" : ""}`}
             tabIndex={0}
             aria-label="Market chart"
+            aria-keyshortcuts="Control+Z Control+Shift+Z Control+Y Meta+Z Meta+Shift+Z"
             onPointerDownCapture={event => {
               if (event.button === 0) event.currentTarget.focus({ preventScroll: true });
               handleAnchorPointer(event);

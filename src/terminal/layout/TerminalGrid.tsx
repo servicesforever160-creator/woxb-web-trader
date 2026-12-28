@@ -242,7 +242,7 @@ export default function TerminalGrid({
     addToast({ type: result.success ? "success" : "error", title: result.message });
   }
 
-  const workspaceControls = { ...workspace, accountId, activeLayoutReady, captureLayout, applyLayout };
+  const workspaceControls = { ...workspace, accountId, activeLayoutReady, captureLayout, applyLayout, preference, selectTheme };
   const currency = details.find(detail => detail.label === "Currency")?.value;
   const estimateAccount = {
     currency,

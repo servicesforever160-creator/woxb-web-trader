@@ -111,7 +111,7 @@
 .chart-type-list button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .chart-header :is(
   .chart-timeframe, .chart-controls, .chart-controls > :last-child,
-  .chart-rewind, .chart-rewind + button, .chart-actions > button + button,
+  .chart-rewind, .chart-rewind + button, .chart-actions > button ~ button,
   .chart-quotes, .chart-source
 ) {
   position: relative;

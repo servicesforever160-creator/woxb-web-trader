@@ -29,6 +29,10 @@ import { indicatorChartSettings, replaceBuiltinIndicators } from "./chartIndicat
 import { ChartAlertsContext } from "@/src/terminal/alerts/components/ChartAlerts";
 import { useScripts } from "@/src/terminal/scripts/ScriptWorkspace";
 import { usePreferences } from "@/src/terminal/settings/useTerminalSettings";
+import { addToast } from "@/src/components/ui/toast";
+import { isViewMode } from "@/src/services/api/core/client";
+import { displayPreferences, type ChartTemplate, type ChartView, type TemplateControls } from "@/src/terminal/layout/ChartTemplates";
+import { savedDrawing, useChartDrawings } from "./useChartStorage";
 
 type ChartAreaProps = {
   workspace: Workspace;
@@ -58,33 +62,13 @@ export default function ChartArea(props: ChartAreaProps) {
   return <StoredChartArea key={JSON.stringify([props.accountId, props.symbolId, props.symbol])} {...props} />;
 }
 
-function StoredChartArea({
-  workspace,
-  onAddInstrument,
-  onChartHistory,
-  accountId,
-  symbolId,
-  symbol,
-  displaySymbol,
-  order,
-  orderHidden,
-  expanded,
-  setExpanded,
-  onShowOrder,
-  theme,
-  positions,
-  pendingOrders,
-  onChangePending,
-  account,
-  quotes,
-  onChangeProtection,
-  onCloseTrade,
-  subscribeToTicks,
-}: ChartAreaProps) {
+function StoredChartArea(props: ChartAreaProps) {
+  const { workspace, accountId, symbolId, symbol, displaySymbol } = props;
+  const [pendingTemplate, setPendingTemplate] = useState<ChartTemplate>();
   const scope = JSON.stringify([accountId, symbol]);
   const { prefs } = usePreferences();
   const saved = useChartSettings(scope, accountId, symbolId, prefs.source === "Ask" ? "ask" : "bid", workspace.chartDisplay.countdown);
-  const interval = saved.preferences.interval as Timeframe;
+  const interval = pendingTemplate?.chart.interval ?? saved.preferences.interval as Timeframe;
   const drawingKey = `woxb.chart.drawings.v1:${scope}:${interval}`;
   const chartType = saved.preferences.chartType as ChartSettings["type"];
   const { chartIndicators } = useScripts();
@@ -103,30 +87,12 @@ function StoredChartArea({
   }
 
   return (
-    <ChartSession
-      workspace={workspace}
-      onAddInstrument={onAddInstrument}
-      onChartHistory={onChartHistory}
+    <DrawingSession
+      {...props}
       key={drawingKey}
       drawingKey={drawingKey}
-      accountId={accountId}
-      symbolId={symbolId}
-      symbol={symbol}
-      displaySymbol={displaySymbol}
-      order={order}
-      orderHidden={orderHidden}
-      expanded={expanded}
-      setExpanded={setExpanded}
-      onShowOrder={onShowOrder}
-      theme={theme}
-      positions={positions}
-      pendingOrders={pendingOrders}
-      onChangePending={onChangePending}
-      account={account}
-      quotes={quotes}
-      onChangeProtection={onChangeProtection}
-      onCloseTrade={onCloseTrade}
-      subscribeToTicks={subscribeToTicks}
+      pendingTemplate={pendingTemplate}
+      setPendingTemplate={setPendingTemplate}
       interval={interval}
       onIntervalChange={next => {
         if (next !== interval) saved.update({ interval: next, selectedRange: null });
@@ -138,11 +104,63 @@ function StoredChartArea({
   );
 }
 
+type SessionProps = ChartAreaProps & {
+  interval: Timeframe;
+  onIntervalChange: (interval: Timeframe) => void;
+  settings: ChartSettings;
+  onSettingsChange: (settings: ChartSettings) => void;
+  saved: ReturnType<typeof useChartSettings>;
+  setPendingTemplate: (template?: ChartTemplate) => void;
+};
+
+// Load the destination timeframe's drawing revision before replacing any chart state.
+function DrawingSession({ drawingKey, pendingTemplate, ...props }: SessionProps & {
+  drawingKey: string;
+  pendingTemplate?: ChartTemplate;
+}) {
+  const { accountId, symbolId, interval, workspace, saved, setPendingTemplate } = props;
+  const drawingState = useChartDrawings(drawingKey, accountId, symbolId, interval);
+  const scripts = useScripts();
+  const { update } = usePreferences();
+  const [initialView, setInitialView] = useState<ChartView>();
+  const { ready, error } = drawingState;
+  const restore = useEffectEvent((template: ChartTemplate) => {
+    setPendingTemplate();
+    if (!ready || !scripts.chartIndicators.ready || saved.loadError || isViewMode()) {
+      addToast({ type: "error", title: "Could not load chart data. Template was not applied." });
+      return;
+    }
+    if (scripts.chartLocks.drawings || scripts.chartLocks.indicators || drawingState.drawings.some(d => d.locked)) {
+      addToast({ type: "error", title: "Unlock drawings and indicators on the saved timeframe first." });
+      return;
+    }
+    drawingState.replaceDrawings(template.drawings);
+    scripts.restoreIndicators(template.indicators);
+    saved.update(template.chart);
+    setInitialView(template.view);
+    update(template.display);
+    if (workspace.preference !== template.theme) workspace.selectTheme(template.theme);
+    workspace.applyLayout(template.layout);
+    props.setExpanded(template.expanded);
+    addToast({ type: "success", title: `Applied ${template.name}` });
+  });
+  useEffect(() => {
+    if (!pendingTemplate || (!ready && !error)) return;
+    const frame = requestAnimationFrame(() => restore(pendingTemplate));
+    return () => cancelAnimationFrame(frame);
+  }, [pendingTemplate, ready, error]);
+
+  if (pendingTemplate) return <ChartLoader symbol={props.displaySymbol} message="Applying template…" />;
+  return <ChartSession {...props} drawingState={drawingState} initialView={initialView} />;
+}
+
 function ChartSession({
   workspace,
   onAddInstrument,
   onChartHistory,
-  drawingKey,
+  drawingState,
+  initialView,
+  setPendingTemplate,
   accountId,
   symbolId,
   symbol,
@@ -166,13 +184,9 @@ function ChartSession({
   onSettingsChange,
   subscribeToTicks,
   saved,
-}: ChartAreaProps & {
-  drawingKey: string;
-  interval: Timeframe;
-  onIntervalChange: (interval: Timeframe) => void;
-  settings: ChartSettings;
-  onSettingsChange: (settings: ChartSettings) => void;
-  saved: ReturnType<typeof useChartSettings>;
+}: SessionProps & {
+  drawingState: ReturnType<typeof useChartDrawings>;
+  initialView?: ChartView;
 }) {
   const chart = useRef<ChartHandle>(null);
   const alerts = useContext(ChartAlertsContext);
@@ -184,7 +198,7 @@ function ChartSession({
     ? workspace.chartDisplay.countdown
     : priceScale.labels.countdownToBarClose;
   const chartDisplay = { ...workspace.chartDisplay, countdown };
-  const [initialViewport] = useState(() => saved.initialViewport);
+  const [initialViewport] = useState(() => initialView ? initialView.viewport : saved.initialViewport);
   const previousSource = useRef(prefs.source);
   const previousCountdown = useRef(workspace.chartDisplay.countdown);
 
@@ -465,6 +479,28 @@ function ChartSession({
   const prices = panelHidden ? orderPrices(quotes[symbol]) : null;
 
   const historyError = history && "error" in history ? history.error : null;
+  const [viewOnly] = useState(isViewMode);
+  const templates: TemplateControls = {
+    accountId,
+    storageKey: "woxb.chart.templates.v1:" + JSON.stringify([accountId, symbolId ?? symbol]),
+    symbol: displaySymbol,
+    viewOnly,
+    unavailable: saved.loadError || (!workspace.activeLayoutReady || !drawingState.ready || !scripts.chartIndicators.ready
+      ? "Wait for chart settings, drawings and indicators to load." : ""),
+    locked: scripts.chartLocks.drawings || scripts.chartLocks.indicators,
+    capture: name => ({
+      name,
+      expanded,
+      layout: chartWorkspace.captureLayout(),
+      theme: workspace.preference,
+      display: displayPreferences(prefs),
+      chart: { ...saved.preferences, interval },
+      view: chart.current!.captureView(),
+      drawings: drawingState.drawings.map(savedDrawing),
+      indicators: scripts.activeIndicators,
+    }),
+    apply: setPendingTemplate,
+  };
 
   return (
     <div className="chart-container" data-expanded={expanded}>
@@ -494,8 +530,8 @@ function ChartSession({
               }}><Redo2 /></Button>
           </div>
           <div className="chart-actions" role="group" aria-label="Chart actions">
-            <WorkspaceMenu workspace={chartWorkspace} onApply={() => setExpanded(false)} />
-            <WorkspaceMenu workspace={chartWorkspace} saveShortcut onApply={() => setExpanded(false)} />
+            <WorkspaceMenu workspace={chartWorkspace} templates={templates} onApply={() => setExpanded(false)} />
+            <WorkspaceMenu workspace={chartWorkspace} templates={templates} saveShortcut onApply={() => setExpanded(false)} />
             <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
               <PopoverTrigger className="icon-button chart-quick-tools" title="Chart settings and price alerts" aria-label="Chart settings and price alerts">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -590,10 +626,9 @@ function ChartSession({
           onOrderPanel={panelHidden ? () => showOrderPanel() : undefined}
           ref={chart}
           onOpenScript={openScript}
-          drawingKey={drawingKey}
+          drawingState={drawingState}
+          initialView={initialView}
           accountId={accountId}
-          symbolId={symbolId}
-          drawingTimeframe={interval}
           intervalSeconds={intervalSeconds}
           symbol={symbol}
           theme={theme}

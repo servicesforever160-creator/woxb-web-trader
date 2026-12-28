@@ -210,30 +210,33 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
     else if (!id && (current.name || current.code !== starter)) select(newFile());
     showPanel();
   }
-  function apply() {
+  function apply(id = current.id) {
+    const file = files.find(item => item.id === id);
+    if (!file) throw new Error("This script is no longer available.");
+    if (loading && file.remoteId) throw new Error("Wait for My scripts to load.");
     if (!symbol) throw new Error("Select an instrument first.");
-    if (chartLocks.indicators && indicatorItems.some(item => isAppliedScript(item, current.id))) {
+    if (chartLocks.indicators && indicatorItems.some(item => isAppliedScript(item, id))) {
       throw new Error("Unlock indicators before updating an applied script.");
     }
     if (scope && !chartIndicators.ready) throw new Error("Wait for applied indicators to load.");
-    const definition = compileIndicator(current.code);
+    const definition = compileIndicator(file.code);
     if (scope) {
       const next: CustomChartIndicator = {
         kind: "custom",
-        custom_indicator_id: current.remoteId ?? current.id,
+        custom_indicator_id: file.remoteId ?? id,
         hidden: false,
         source_language: "indie",
-        source: current.code,
+        source: file.code,
       };
       chartIndicators.setItems((items) => [
-        ...items.filter((item) => !isAppliedScript(item, current.id)),
+        ...items.filter((item) => !isAppliedScript(item, id)),
         next,
       ]);
       return definition.label;
     }
     commit(previous => ({
-      ...previous, charts: [...previous.charts.filter(s => s.id !== current.id || s.symbol !== symbol),
-        { id: current.id, code: current.code, symbol, hidden: false }],
+      ...previous, charts: [...previous.charts.filter(s => s.id !== id || s.symbol !== symbol),
+        { id, code: file.code, symbol, hidden: false }],
     }));
     return definition.label;
   }
@@ -268,8 +271,26 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
     }));
   }
 
+  function restoreIndicators(items: ChartIndicator[]) {
+    if (chartLocks.indicators || !chartIndicators.ready) return;
+    chartIndicators.setItems(items);
+    if (!scope) {
+      commit(previous => ({
+        ...previous,
+        charts: [
+          ...previous.charts.filter(item => item.symbol !== symbol),
+          ...items.flatMap(item => item.kind === "custom" && item.source_language === "indie"
+            ? [{ id: item.custom_indicator_id, code: item.source, hidden: item.hidden, symbol }] : []),
+        ],
+      }));
+    }
+  }
+
   return {
     current, files, applied, open, symbol, apply, remove, storageError, select, favorites, toggleFavorite,
+    restoreIndicators, activeIndicators: scope ? indicatorItems : [
+      ...chartIndicators.items.filter(item => item.kind === "builtin"), ...legacyIndicators,
+    ],
     save, deleteFile, busy, loading, loadError, retry, signedIn: Boolean(accountId),
     create: (code?: string, name?: string) => select(newFile(code, name)),
     edit: (code: string) => updateFile(current.id, file => ({ ...file, code })),

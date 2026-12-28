@@ -11,14 +11,19 @@ import { DRAWING_POINTS, isAnnotationTool, isPositionTool } from "./constants/ch
 import type { ChartDrawing } from "./types/chartDrawings";
 
 // Keep the current chart in this tab. The terminal mounts after session initialization.
-export function useChartPreference(key: string, fallback: string) {
+export function useChartPreference(key: string, fallback: string, restored?: string) {
   const [value, setValue] = useState(() => {
+    if (restored !== undefined) return restored;
     try {
       return sessionStorage.getItem(key) || fallback;
     } catch {
       return fallback;
     }
   });
+  useEffect(() => {
+    if (restored === undefined) return;
+    try { sessionStorage.setItem(key, restored); } catch { /* Use the in-memory preference. */ }
+  }, [key, restored]);
   function change(next: string) {
     setValue(next);
     try {
@@ -30,7 +35,7 @@ export function useChartPreference(key: string, fallback: string) {
   return [value, change] as const;
 }
 
-function validDrawing(drawing: ChartDrawing) {
+export function validDrawing(drawing: ChartDrawing) {
   if (!drawing || !Number.isSafeInteger(drawing.id) || drawing.id < 0 || drawing.id >= Number.MAX_SAFE_INTEGER
     || !Object.hasOwn(DRAWING_POINTS, drawing.tool) || drawing.tool === "Measure") return false;
   if (isAnnotationTool(drawing.tool) && !validAnnotation(drawing)) return false;
@@ -71,7 +76,7 @@ function readDrawings(key: string) {
   return { drawings, selectedId };
 }
 
-function savedDrawing(drawing: ChartDrawing): SavedChartDrawing {
+export function savedDrawing(drawing: ChartDrawing): SavedChartDrawing {
   const saved = { ...drawing };
   delete saved.selected;
   delete saved.activeAnchor;
@@ -94,6 +99,47 @@ export function useChartDrawings(key: string, accountId: string | undefined, sym
   const { items: drawings, setItems: setDrawings, ready, error, retry } = useChartRecord(scope, api, initial.drawings);
   const [selectedId, setSelectedId] = useState(initial.selectedId);
   const nextDrawingId = useRef(0);
+  const moves = useRef<{ undo: ChartDrawing[]; redo: ChartDrawing[] }>({ undo: [], redo: [] });
+
+  useLayoutEffect(() => {
+    // A reload after a save conflict can replace drawings with the same IDs.
+    moves.current = { undo: [], redo: [] };
+  }, [scope, ready]);
+
+  // One history entry per completed drag, ignoring clicks and snapped-back handles.
+  function recordMove(before: ChartDrawing, after: ChartDrawing) {
+    if (before === after) return;
+    const moved = before.screenAnchor?.x !== after.screenAnchor?.x || before.screenAnchor?.y !== after.screenAnchor?.y
+      || before.style?.markerSize !== after.style?.markerSize || before.points.some((point, i) => {
+        const next = after.points[i];
+        return point.time !== next.time || point.price !== next.price || point.barOffset !== next.barOffset;
+      });
+    if (!moved) return;
+    moves.current = { undo: [...moves.current.undo.slice(-29), before], redo: [] };
+  }
+
+  function restoreMove(action: "undo" | "redo") {
+    const stack = moves.current[action];
+    while (stack.length) {
+      const saved = stack.pop()!;
+      const drawing = drawings.find(item => item.id === saved.id && item.tool === saved.tool);
+      if (!drawing || drawing.locked) continue;
+      moves.current[action === "undo" ? "redo" : "undo"].push(drawing);
+      // Restore only the move. Keep subsequent text, colour and risk edits intact.
+      setDrawings(current => current.map(item => {
+        if (item.id !== saved.id || item.locked) return item;
+        const next = { ...item, points: saved.points, screenAnchor: saved.screenAnchor };
+        if (item.marker) next.style = { ...item.style, markerSize: saved.style?.markerSize };
+        if (item.position) {
+          next.positionEntryTime = saved.positionEntryTime;
+          next.positionExit = saved.positionExit;
+        }
+        return next;
+      }));
+      return true;
+    }
+    return false;
+  }
 
   useLayoutEffect(() => {
     for (const { id } of drawings) nextDrawingId.current = Math.max(nextDrawingId.current, id + 1);
@@ -112,5 +158,11 @@ export function useChartDrawings(key: string, accountId: string | undefined, sym
     }
   }, [key, scope, drawings, selectedId]);
 
-  return { drawings, setDrawings, selectedId, setSelectedId, nextDrawingId, ready, error, retry };
+  function replaceDrawings(next: ChartDrawing[]) {
+    moves.current = { undo: [], redo: [] };
+    setSelectedId(null);
+    setDrawings(next);
+  }
+
+  return { drawings, setDrawings, replaceDrawings, selectedId, setSelectedId, nextDrawingId, recordMove, restoreMove, ready, error, retry };
 }
