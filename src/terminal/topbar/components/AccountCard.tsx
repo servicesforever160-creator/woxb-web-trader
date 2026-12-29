@@ -100,128 +100,13 @@ export default function AccountCard({
 
   return (
     <div className="topbar-account">
-      <Popover open={panel === "balance"} onOpenChange={(open) => setPanel(open ? "balance" : null)}>
-        <PopoverTrigger
-          className="account-card-summary"
-          title="Account details"
-          aria-label={`Trading account details, ${identity}${amountsHidden ? ", balance hidden" : ""}`}
-        >
-          <span className="account-stat woxb-metric-value">
-            <Wallet className="account-wallet" size={18} aria-hidden="true" />
-            <small className="woxb-metric-label">Balance</small>
-            {amountsHidden ? <HiddenAmount wide /> : <strong title={balance}>{balance}</strong>}
-          </span>
-          <span className="account-stat woxb-metric-value">
-            <ChartPie className="account-equity" size={18} aria-hidden="true" />
-            <small className="woxb-metric-label">Equity</small>
-            {amountsHidden ? <HiddenAmount wide /> : <strong title={equity}>{equity}</strong>}
-          </span>
-          <span className="account-stat woxb-metric-value">
-            <Activity className="account-activity" size={18} aria-hidden="true" />
-            <small className="woxb-metric-label">Floating P/L</small>
-            {amountsHidden ? (
-              <HiddenAmount wide />
-            ) : samples.length ? (
-              <FloatingProfit value={floating} currency={currency} />
-            ) : (
-              <strong>—</strong>
-            )}
-          </span>
-          {!amountsHidden && samples.length > 1 && <ProfitTrace samples={samples} />}
-          {amountsHidden && <EyeClosed size={15} aria-hidden="true" />}
-        </PopoverTrigger>
-        <PopoverContent
-          align="center"
-          sideOffset={6}
-          animation="material"
-          className="account-card-popover p-0"
-          initialFocus={false}
-        >
-          <PopoverTitle className="sr-only">Account details for {identity}</PopoverTitle>
-          {!amountsHidden && samples.length > 0 && (
-            <div className="account-profit-history">
-              Floating P/L <FloatingProfit value={floating} currency={currency} />
-              <ProfitTrace samples={samples} />
-            </div>
-          )}
-          <TooltipProvider delay={150}>
-            <dl className="account-card-metrics">
-              {ACCOUNT_METRICS.map(({ key, label, help }) => (
-                <div key={key} className="account-card-metric">
-                  <dt>{label}</dt>
-                  <dd>
-                    {amountsHidden ? (
-                      <HiddenAmount />
-                    ) : (
-                      (values.get(key) ?? <span aria-label="Unavailable">—</span>)
-                    )}
-                  </dd>
-                  <dd>
-                    <MetricHelp label={label} help={help} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </TooltipProvider>
-          <div className="account-card-funding">
-            <Button
-              type="button"
-              className="w-full"
-              onClick={() => {
-                setPanel(null);
-              }}
-            >
-              Top Up
-            </Button>
-          </div>
-          <div className="account-card-privacy">
-            <div className="account-card-privacy-control">
-              <span id={privacyLabel}>Hide balance</span>
-              <Switch
-                aria-labelledby={privacyLabel}
-                checked={amountsHidden}
-                disabled={hideBalance === undefined || saving}
-                onCheckedChange={changeBalanceVisibility}
-              />
-            </div>
-            {storageError && (
-              <p className="account-card-storage-error" role="status">
-                {storageError}
-              </p>
-            )}
-            <Button
-              type="button"
-              variant="unstyled"
-              className="account-card-action"
-              title={
-                onDownloadLog
-                  ? "Open positions and trades closed this session"
-                  : "Trading log unavailable"
-              }
-              onClick={onDownloadLog}
-              disabled={!onDownloadLog}
-            >
-              Download Trading Log <ExternalLink size={14} aria-hidden="true" />
-            </Button>
-          </div>
-          <Button
-            type="button"
-            variant="unstyled"
-            className="account-card-action account-switch-action"
-            onClick={() => toggleSwitcher(true)}
-          >
-            Switch account <ChevronRight size={16} aria-hidden="true" />
-          </Button>
-        </PopoverContent>
-      </Popover>
-
       <Popover modal open={panel === "switch"} onOpenChange={toggleSwitcher}>
         <PopoverTrigger className="account-card-identity" aria-label={`Switch account, ${identity}`}>
           {badge}
           <span className="account-card-number">{identity}</span>
           <ChevronDown size={15} aria-hidden="true" />
         </PopoverTrigger>
-        <PopoverContent align="end" sideOffset={6} className="account-switcher p-0">
+        <PopoverContent align="start" sideOffset={6} className="account-switcher p-0">
           <PopoverTitle className="account-switcher-title">Switch account</PopoverTitle>
           <PopoverClose
             className="account-switcher-current"
@@ -322,6 +207,121 @@ export default function AccountCard({
             </summary>
             <p>Manage your trading accounts in your WOXB dashboard.</p>
           </details>
+        </PopoverContent>
+      </Popover>
+
+      <Popover open={panel === "balance"} onOpenChange={(open) => setPanel(open ? "balance" : null)}>
+        <PopoverTrigger
+          className="account-card-summary"
+          title="Account details"
+          aria-label={`Trading account details, ${identity}${amountsHidden ? ", balance hidden" : ""}`}
+        >
+          <span className="account-stat woxb-metric-value">
+            <Wallet className="account-wallet" size={18} aria-hidden="true" />
+            <small className="woxb-metric-label">Balance</small>
+            {amountsHidden ? <HiddenAmount wide /> : <strong title={balance}>{balance}</strong>}
+          </span>
+          <span className="account-stat woxb-metric-value">
+            <ChartPie className="account-equity" size={18} aria-hidden="true" />
+            <small className="woxb-metric-label">Equity</small>
+            {amountsHidden ? <HiddenAmount wide /> : <strong title={equity}>{equity}</strong>}
+          </span>
+          <span className="account-stat woxb-metric-value">
+            <Activity className="account-activity" size={18} aria-hidden="true" />
+            <small className="woxb-metric-label">Floating P/L</small>
+            {amountsHidden ? (
+              <HiddenAmount wide />
+            ) : samples.length ? (
+              <FloatingProfit value={floating} currency={currency} />
+            ) : (
+              <strong>—</strong>
+            )}
+            {!amountsHidden && samples.length > 1 && <ProfitTrace samples={samples} />}
+          </span>
+          {amountsHidden && <EyeClosed size={15} aria-hidden="true" />}
+        </PopoverTrigger>
+        <PopoverContent
+          align="center"
+          sideOffset={6}
+          animation="material"
+          className="account-card-popover p-0"
+          initialFocus={false}
+        >
+          <PopoverTitle className="sr-only">Account details for {identity}</PopoverTitle>
+          {!amountsHidden && samples.length > 0 && (
+            <div className="account-profit-history">
+              Floating P/L <FloatingProfit value={floating} currency={currency} />
+              <ProfitTrace samples={samples} />
+            </div>
+          )}
+          <TooltipProvider delay={150}>
+            <dl className="account-card-metrics">
+              {ACCOUNT_METRICS.map(({ key, label, help }) => (
+                <div key={key} className="account-card-metric">
+                  <dt>{label}</dt>
+                  <dd>
+                    {amountsHidden ? (
+                      <HiddenAmount />
+                    ) : (
+                      (values.get(key) ?? <span aria-label="Unavailable">—</span>)
+                    )}
+                  </dd>
+                  <dd>
+                    <MetricHelp label={label} help={help} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </TooltipProvider>
+          <div className="account-card-funding">
+            <Button
+              type="button"
+              className="w-full"
+              onClick={() => {
+                setPanel(null);
+              }}
+            >
+              Top Up
+            </Button>
+          </div>
+          <div className="account-card-privacy">
+            <div className="account-card-privacy-control">
+              <span id={privacyLabel}>Hide balance</span>
+              <Switch
+                aria-labelledby={privacyLabel}
+                checked={amountsHidden}
+                disabled={hideBalance === undefined || saving}
+                onCheckedChange={changeBalanceVisibility}
+              />
+            </div>
+            {storageError && (
+              <p className="account-card-storage-error" role="status">
+                {storageError}
+              </p>
+            )}
+            <Button
+              type="button"
+              variant="unstyled"
+              className="account-card-action"
+              title={
+                onDownloadLog
+                  ? "Open positions and trades closed this session"
+                  : "Trading log unavailable"
+              }
+              onClick={onDownloadLog}
+              disabled={!onDownloadLog}
+            >
+              Download Trading Log <ExternalLink size={14} aria-hidden="true" />
+            </Button>
+          </div>
+          <Button
+            type="button"
+            variant="unstyled"
+            className="account-card-action account-switch-action"
+            onClick={() => toggleSwitcher(true)}
+          >
+            Switch account <ChevronRight size={16} aria-hidden="true" />
+          </Button>
         </PopoverContent>
       </Popover>
     </div>

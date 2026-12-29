@@ -29,7 +29,6 @@ import type { Instrument } from "./types/instrument";
 import type { AccountDetail } from "./types/account";
 import type { Theme, ThemePreference } from "../hooks/useTheme";
 import AccountCard from "./components/AccountCard";
-import { AppsMenu } from "./components/AppsMenu";
 import { themeOptions } from "./constants/topbarMenus";
 import type { BalancePrivacy } from "./hooks/useBalancePrivacy";
 
@@ -155,7 +154,6 @@ export default function TopBar({
               ))}
             </PopoverContent>
           </Popover>
-          <AppsMenu />
           <ProfileMenu details={accountDetails} />
         </div>
       </div>

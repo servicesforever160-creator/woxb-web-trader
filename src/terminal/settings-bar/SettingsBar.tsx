@@ -1,5 +1,6 @@
 import { Button } from "@/src/components/ui/button";
-import { AlarmClock, Braces, BriefcaseBusiness, Calendar, ChartCandlestick, List, Settings, SlidersHorizontal, Star } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/src/components/ui/tooltip";
+import { AlarmClock, BriefcaseBusiness, CalendarDays, ChartCandlestick, ChartNoAxesCombined, Settings, SlidersHorizontal, SquareCode, Star, type LucideIcon } from "lucide-react";
 import "./SettingsBar.css";
 
 export type TerminalTab = "market-watch" | "calendar" | "alarm" | "scripts" | "settings";
@@ -31,22 +32,32 @@ export function TerminalShortcuts({ onFavorites, onToggleOrder, onTogglePortfoli
 }
 
 export default function SettingsBar({ activeTab, onTabChange }: SettingsBarProps) {
-  function tabButton(tab: TerminalTab, label: string, Icon: typeof List) {
+  function tabButton(tab: TerminalTab, label: string, Icon: LucideIcon) {
     return (
-      <Button variant="ghost" size="icon-sm" className="settings-nav-icon [&_svg]:size-[18px]" type="button" aria-label={label}
-        aria-pressed={activeTab === tab} title={label} onClick={() => onTabChange(tab)}>
-        <Icon size={18} strokeWidth={1.9} aria-hidden />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger
+          render={<Button variant="unstyled" size="icon-sm" type="button" />}
+          className="settings-nav-icon [&_svg]:size-[18px]"
+          aria-label={label}
+          aria-pressed={activeTab === tab}
+          onClick={() => onTabChange(tab)}
+        >
+          <Icon size={18} strokeWidth={1.9} aria-hidden />
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={9}>{label}</TooltipContent>
+      </Tooltip>
     );
   }
 
   return (
     <nav className="settings-bar-panel" aria-label="Terminal tools">
-      {tabButton("market-watch", "Instruments", List)}
-      {tabButton("calendar", "Calendar", Calendar)}
-      {tabButton("alarm", "Alarm", AlarmClock)}
-      {tabButton("scripts", "Custom indicators", Braces)}
-      {tabButton("settings", "Settings", Settings)}
+      <TooltipProvider delay={300}>
+        {tabButton("market-watch", "Instruments", ChartNoAxesCombined)}
+        {tabButton("calendar", "Calendar", CalendarDays)}
+        {tabButton("alarm", "Alarm", AlarmClock)}
+        {tabButton("scripts", "Custom indicators", SquareCode)}
+        {tabButton("settings", "Settings", Settings)}
+      </TooltipProvider>
     </nav>
   );
 }

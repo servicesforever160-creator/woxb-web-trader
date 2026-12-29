@@ -119,6 +119,8 @@ type PopoverAnimation = keyof typeof animationVariants | "material" | "exness";
 
 function PopoverContent({
   className,
+  anchor,
+  collisionAvoidance = { side: "flip", align: "flip" },
   align = "center",
   alignOffset = 0,
   side = "bottom",
@@ -128,7 +130,7 @@ function PopoverContent({
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "anchor" | "align" | "alignOffset" | "side" | "sideOffset" | "collisionAvoidance"
   > & { animation?: PopoverAnimation }) {
 
   const variants = animation === "material" || animation === "exness"
@@ -138,15 +140,13 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
+        anchor={anchor}
         align={align}
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
         collisionPadding={8}
-        collisionAvoidance={{
-          side: "flip",
-          align: "flip",
-        }}
+        collisionAvoidance={collisionAvoidance}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup

@@ -17,7 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/pop
 import ChartControls from "./components/ChartControls";
 import TimeframePicker from "./components/TimeframePicker";
 import ChartFooter from "./components/ChartFooter";
-import { ArrowDownRight, ArrowUpRight, Camera, ChevronRight, CirclePlus, Ellipsis, LayoutGrid, Maximize, Minimize, Redo2, Rewind, Undo2, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarRange, Camera, ChevronRight, Ellipsis, Maximize, Minimize, Redo2, Rewind, SlidersHorizontal, SquarePlus, Undo2, Zap } from "lucide-react";
 import TradingChart, { type ChartHandle } from "./components/TradingChart";
 import { DEFAULT_CHART_SETTINGS, TIMEFRAMES } from "./constants/chart";
 import type { ChartHistory, ChartSettings, LiveCandle, Timeframe } from "./types/chart";
@@ -508,12 +508,12 @@ function ChartSession({
         <div className="chart-commands" data-actions={showActions || settingsOpen}>
           <div className="chart-tools" role="group" aria-label="Chart tools">
             <Button variant="ghost" size="icon-sm" className="icon-button" title="Add instrument" aria-label="Add instrument"
-              aria-haspopup="dialog" onClick={onAddInstrument}><CirclePlus /></Button>
-            <TimeframePicker interval={interval} onChange={onIntervalChange} />
+              aria-haspopup="dialog" onClick={onAddInstrument}><SquarePlus /></Button>
+            <TimeframePicker accountId={accountId} interval={interval} onChange={onIntervalChange} />
             <ChartControls settings={settings} onChange={changeSettings} onOpenScript={openScript}
               chart={{ symbol, interval, theme }} />
             <Button variant="ghost" size="icon-sm" className="icon-button" title="Chart ranges" aria-label="Chart ranges" aria-pressed={showRanges}
-              onClick={() => setShowRanges(!showRanges)}><LayoutGrid /></Button>
+              onClick={() => setShowRanges(!showRanges)}><CalendarRange /></Button>
             <Button variant="ghost" size="icon-sm" className="icon-button chart-rewind" title="Previous chart range" aria-label="Previous chart range"
               disabled={!latest || loadingRange} onClick={() => chart.current?.previousRange()}><Rewind /></Button>
             <Button variant="ghost" size="icon-sm" className="icon-button" title="Undo chart settings" aria-label="Undo chart settings" disabled={!canRestore(past.at(-1))}
@@ -534,10 +534,7 @@ function ChartSession({
             <WorkspaceMenu workspace={chartWorkspace} templates={templates} saveShortcut onApply={() => setExpanded(false)} />
             <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
               <PopoverTrigger className="icon-button chart-quick-tools" title="Chart settings and price alerts" aria-label="Chart settings and price alerts">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M8 4.5a7.6 7.6 0 1 0 9.8 8.3M15.6 17.1l5.5 5.5" />
-                  <path d="M14 1.4 9 9h3.8l-.5 5.4 5.8-7.6h-4.2l.6-5.2a.27.27 0 0 0-.5-.2Z" />
-                </svg>
+                <SlidersHorizontal aria-hidden />
               </PopoverTrigger>
               <PopoverContent align="end" className="w-56 text-sm">
                 {alerts && (
@@ -595,7 +592,10 @@ function ChartSession({
             const next = priceSource === "bid" ? "ask" : "bid";
             setSource(next);
             update({ source: next === "ask" ? "Ask" : "Bid" });
-          }}>{priceSource === "ask" ? "Ask" : "Bid"}</Button>
+          }}>
+          {priceSource === "ask" ? "Ask" : "Bid"}
+          <ArrowLeftRight aria-hidden />
+        </Button>
       </div>
 
       <div className="chart-body">

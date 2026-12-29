@@ -230,8 +230,9 @@ export default function IndicatorPicker({ settings, onChange, onOpenScript, char
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger title={label} aria-label={label} render={<Button variant="ghost" size="sm" className="chart-control-trigger" />}>
-        <span className="chart-fx" aria-hidden="true">ƒ<sub>x</sub></span>
-        <span className="chart-indicator-label">{label}</span>
+        <Activity aria-hidden />
+        <span className="chart-indicator-label">Indicators</span>
+        {total > 0 && <span className="chart-indicator-count">{total}</span>}
       </DialogTrigger>
       <DialogContent className={official ? "tv-panel" : "indicator-picker shadow-xl"} initialFocus={input}>
         {official ? <TradingViewPanel chart={chart} back={() => setOfficial(false)} /> : library()}

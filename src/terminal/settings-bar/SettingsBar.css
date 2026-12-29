@@ -2,11 +2,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 100%;
-  gap: 16px;
-  padding: 15px 0 10px;
-  overflow-y: auto;
-  scrollbar-width: none;
+  gap: 6px;
+  padding-block: 6px;
 }
 .settings-nav-icon, .terminal .icon-button {
   display: grid;
@@ -18,10 +15,40 @@
   border-radius: var(--woxb-radius-icon);
   transition: background-color .15s, border-color .15s, color .15s;
 }
-.settings-nav-icon { width: 32px; height: 32px; color: var(--terminal-text); }
-.terminal .icon-button:hover, .settings-nav-icon:hover { background: var(--accent); }
-.settings-nav-icon:is([aria-pressed="true"], [aria-expanded="true"]) {
-  color: color-mix(in srgb, var(--primary) 70%, var(--foreground));
-  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
-  background: var(--accent);
+.terminal .icon-button:hover { background: var(--accent); }
+.settings-nav-icon {
+  position: relative;
+  width: min(36px, 100% - 4px);
+  height: auto;
+  aspect-ratio: 1;
+  color: color-mix(in srgb, var(--muted-foreground) 74%, var(--foreground));
+}
+.settings-nav-icon:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.settings-nav-icon[aria-pressed="true"] {
+  color: var(--gold-ink);
+  border-color: color-mix(in srgb, var(--primary) 32%, transparent);
+  background: var(--sidebar-accent);
+}
+.settings-nav-icon[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  width: 3px;
+  height: 52%;
+  background: var(--primary);
+  border-radius: 2px;
+}
+.settings-nav-icon:last-child {
+  margin-top: 8px;
+}
+.settings-nav-icon:last-child::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 70%;
+  height: 1px;
+  background: var(--border);
 }

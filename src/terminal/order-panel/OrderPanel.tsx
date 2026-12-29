@@ -28,8 +28,8 @@ function OrderFormSelect() {
 
   return (
     <div className="order-form-picker">
-      <OptionSelect label="Order form" options={orderForms} value={form} onChange={form => update({ form })} />
-      {form === "One-click form" && <p role="status">{oneClickHint}</p>}
+      <OptionSelect label="Order form" options={orderForms} value={form} contentClassName="min-w-52"
+        onChange={form => update({ form })} />
     </div>
   );
 }
@@ -183,8 +183,8 @@ export default function OrderPanel({
   const quotes = <BuySellPanel prices={prices} selectedSide={confirmationSide} currency={symbol.split("/")[1]}
     limit={oneClick && isPending} buttonProps={sideButtonProps} />;
   const protection = <>
-    <ProtectionInput level="take_profit" order={order} />
-    <ProtectionInput level="stop_loss" order={order} />
+    <ProtectionInput level="take_profit" order={order} unitTabs />
+    <ProtectionInput level="stop_loss" order={order} unitTabs />
   </>;
   const levels = [order.take_profit, order.stop_loss].map((field, i) =>
     field.value && `${i === 0 ? "TP" : "SL"} ${field.value}${field.unit === "pips" ? " pips" : ""}`
@@ -202,19 +202,21 @@ export default function OrderPanel({
 
   return (
     <div className="order-bar-panel" data-compact-order={compact} data-risk={riskMode}>
+      <div className="order-header">
+        {symbol && <InstrumentIcon symbol={symbol} tab />}
+        <div className="order-heading">
+          <strong className="woxb-panel-title" title={displaySymbol}>{displaySymbol || "Order"}</strong>
+          <OrderFormSelect />
+        </div>
+        <Button variant="ghost" size="icon-sm" type="button" className="icon-button" aria-label="Hide order panel" onClick={onHide}><X size={16} /></Button>
+      </div>
       <form aria-label="Trade order" onSubmit={submitTrade}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.target instanceof HTMLInputElement || (oneClick && event.repeat))) {
             event.preventDefault();
           }
         }}>
-        <div className="order-header">
-          {symbol && <InstrumentIcon symbol={symbol} tab />}
-          <strong className="woxb-panel-title">{displaySymbol || "Order"}</strong>
-          <Button variant="ghost" size="icon-sm" type="button" className="icon-button" aria-label="Hide order panel" onClick={onHide}><X size={16} /></Button>
-        </div>
-
-        <OrderFormSelect />
+        {oneClick && <p className="one-click-hint" role="status">{oneClickHint}</p>}
         <fieldset disabled={controlsDisabled} onChange={clearFeedback}>
           {!oneClick && quotes}
           {riskMode && <BidMoves key={symbol} bid={quote?.bid?.price} />}
@@ -263,8 +265,8 @@ export default function OrderPanel({
               </details>
             </div>
           </> : riskMode ? <>
-            <ProtectionInput level="stop_loss" order={order} />
-            <ProtectionInput level="take_profit" order={order} />
+            <ProtectionInput level="stop_loss" order={order} unitTabs />
+            <ProtectionInput level="take_profit" order={order} unitTabs />
             <RiskReward order={order} />
           </> : <>
             {protection}
@@ -286,7 +288,6 @@ export default function OrderPanel({
             <details className="quick-order-more">
               <summary>More <ChevronDown size={13} aria-hidden /></summary>
               <dl>
-                <dt>Volume</dt><dd>{volume ? volume + " lots" : "—"}</dd>
                 <dt>Entry</dt><dd>{confirmationSide ? order.entry ?? "—" : "—"}</dd>
                 <dt>Spread</dt><dd>{prices.spread}</dd>
               </dl>

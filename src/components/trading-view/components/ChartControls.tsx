@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import { CHART_TYPES } from "../constants/chart";
@@ -59,9 +60,11 @@ export default function ChartControls({ settings, onChange, onOpenScript, chart 
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger className="chart-control-trigger" title={title} aria-label={title}>
           <ChartIcon type={settings.type} />
+          <span className="chart-type-label">{CHART_TYPES[settings.type]}</span>
+          <ChevronDown className="chart-type-chevron" aria-hidden />
         </PopoverTrigger>
         <PopoverContent className="chart-type-menu" aria-label="Chart type" align="start"
-          alignOffset={-6} sideOffset={-36} animation="none" initialFocus={selected}>
+          sideOffset={6} initialFocus={selected}>
           <div className="chart-type-list">
             {groups.map(group => (
               <div key={group[0]}>

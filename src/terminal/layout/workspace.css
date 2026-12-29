@@ -36,17 +36,11 @@
 .terminal[data-density] .settings-bar {
   grid-column: 1;
   margin: var(--gap) 0 var(--gap) var(--gap);
+  align-self: start;
+  max-height: calc(100% - 2 * var(--gap));
+  overflow-y: auto;
+  scrollbar-width: none;
 }
-.terminal .settings-nav-icon { color: inherit; width: 34px; height: 34px; }
-.terminal .settings-nav-icon:hover { background: var(--muted); }
-.terminal .settings-nav-icon[aria-pressed=true] {
-  background: var(--primary);
-  border-color: transparent;
-  color: #201a0e;
-  box-shadow: 0 3px 12px #efb10029;
-}
-.terminal .settings-nav-icon:last-child { margin-top: 8px; }
-.terminal .settings-bar-panel { padding-block: 9px; gap: 10px; }
 .terminal[data-density] :is(.settings-bar, .market-watch, .chart-panel-content, .positions-panel-content, .order-panel, .bottom-bar) {
   background: var(--card);
   border: 1px solid var(--border);
@@ -80,19 +74,11 @@
   .terminal[data-market-open=false] .vertical-resize-line::after { display: none; }
 }
 .terminal .order-panel { margin: var(--gap) var(--gap) 0; overflow: hidden; }
-.terminal[data-density] .bottom-bar { margin: var(--gap); margin-top: 4px; border: 0; background: transparent; box-shadow: none; }
-.terminal .bottom-bar-panel { font-size: 12px; line-height: 16px; padding-inline: 8px; gap: clamp(12px, 2vw, 40px); }
-.bottom-bar-panel dd { font-weight: 500; }
-.bottom-bar-panel .connection, .account-usage { display: flex; align-items: center; gap: 7px; }
-.account-usage > span {
-  display: block;
-  width: 60px;
-  border-radius: 8px;
-  height: 5px;
-  background: var(--border);
-  overflow: hidden;
+.terminal[data-density] .bottom-bar {
+  margin: 4px var(--gap);
+  border-radius: var(--woxb-radius-control);
+  box-shadow: none;
 }
-.account-usage i { display: block; height: 100%; background: var(--primary); }
 .terminal[data-order-hidden=true] .market-chart-wrapper { margin-right: var(--gap); }
 @media (min-width: 941px) {
   .terminal[data-order-hidden=false] { --order-width: clamp(264px, 20vw, 306px); }
@@ -106,7 +92,6 @@
   .terminal[data-density] { --gap: 5px; --rail-width: 45px; --header-height: 54px; --pairs-height: 42px; }
   .terminal .market-chart-wrapper { margin-right: var(--gap); }
   .terminal[data-density] .order-panel { bottom: var(--footer-height); box-shadow: -6px 6px 22px #101d3026; }
-  .bottom-bar-panel .connection-label { display: none; }
 }
 .terminal[data-density] .order-panel[data-floating=true] {
   --order-top: 68px;
@@ -129,7 +114,6 @@
 }
 @media (max-width: 700px) {
   .terminal[data-density] { --rail-width: 40px; --panel-radius: 10px; --gap: 4px; }
-  .terminal .settings-nav-icon { width: 30px; height: 30px; }
   .terminal[data-density] .market-chart-panels > [data-panel]:first-child {
     bottom: var(--footer-height);
     top: calc(var(--top-height) + var(--gap));
@@ -151,6 +135,19 @@
 .terminal[data-density=compact] .positions-tabs { height: 36px; }
 .terminal[data-density=compact] .order-bar-panel fieldset { gap: 8px; }
 .terminal[data-density=compact] .order-number { height: 34px; }
+.terminal :is(.chart-interval-tabs, .order-types, .order-unit-tabs) button[aria-pressed=true] {
+  color: var(--terminal-text);
+  font-weight: 600;
+}
+.terminal :is(.chart-interval-tabs, .order-types, .order-unit-tabs) button > span[aria-hidden=true] {
+  background: var(--terminal-card);
+  border: 1px solid var(--input);
+  border-radius: var(--woxb-radius-inner);
+  box-shadow: 0 1px 2px #1018280a;
+}
+.terminal.dark :is(.chart-interval-tabs, .order-types, .order-unit-tabs) button > span[aria-hidden=true] {
+  background: color-mix(in srgb, var(--terminal-text) 10%, var(--terminal-card));
+}
 @media (prefers-reduced-motion: no-preference) {
   .terminal :is(.market-watch-panel, .terminal-settings, .script-panel, .price-alerts, .order-bar-panel, .economic-calendar) {
     animation: woxb-appear .16s ease-out;

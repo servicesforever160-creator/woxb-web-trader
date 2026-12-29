@@ -1,28 +1,41 @@
 import { Slider } from "@/src/components/ui/data-table/number-slider";
 import { InfoTooltip } from "@/src/components/ui/info-tooltip";
-import { OptionSelect } from "@/src/components/ui/option-select";
-import { useState } from "react";
+import { TabNav } from "@/src/components/ui/tabs";
+import { TrendingDown, TrendingUp } from "lucide-react";
+import { useId, useState } from "react";
 import NumberStepper from "./NumberStepper";
 import type { OrderDraft } from "./useOrderDraft";
 
 export function RiskField({ order }: { order: OrderDraft }) {
-  const { risk, setRisk, currency, riskError } = order;
+  const { risk, setRisk, currency, riskError, volume } = order;
+  const errorId = useId();
   const percent = risk.unit === "percent";
-  return <div>
+  return <div className="risk-field">
     <div className="order-label">
-      Risk
-      <InfoTooltip content="Enter an amount or a percentage of current equity. Volume rounds down to 0.01 lots using the stop loss distance. Fees and slippage can increase the loss." />
+      <span className="order-unit-label">
+        Risk per trade
+        <InfoTooltip content="Enter an amount or a percentage of current equity. Volume rounds down to 0.01 lots using the stop loss distance. Fees and slippage can increase the loss." />
+      </span>
+      <TabNav label="Risk unit" className="order-unit-tabs" value={risk.unit}
+        tabs={[
+          { value: "amount", label: currency || "Amount" },
+          { value: "percent", label: "% Equity" },
+        ]}
+        onChange={unit => {
+          if (unit !== risk.unit) setRisk({ unit, value: "" });
+        }} />
     </div>
-    <NumberStepper label="Risk" name="risk" value={risk.value} placeholder="Not set" required
+    <NumberStepper label="Risk" name="risk" value={risk.value} placeholder={percent ? "Percentage" : "Enter amount"} required
       increment={percent ? 0.1 : 1} max={percent ? 100 : undefined} aria-invalid={!!riskError}
+      aria-describedby={riskError ? errorId : undefined}
       onValueChange={value => setRisk({ ...risk, value })}>
-      <div className="order-unit">
-        <OptionSelect label="Risk unit" options={["amount", "percent"] as const} value={risk.unit}
-          format={unit => unit === "amount" ? currency || "Amount" : "% Equity"}
-          onChange={unit => setRisk({ unit, value: "" })} />
-      </div>
+      <span>{percent ? "%" : currency}</span>
     </NumberStepper>
-    {riskError && <p role="alert">{riskError}</p>}
+    {riskError && <p id={errorId} role="alert">{riskError}</p>}
+    <div className="risk-volume">
+      Calculated volume
+      <output aria-label="Calculated volume">{volume ? volume + " lots" : "—"}</output>
+    </div>
   </div>;
 }
 
@@ -36,12 +49,20 @@ export function BidMoves({ bid: price }: { bid?: number }) {
   }
   const count = sample.moves.length;
   const up = count ? Math.round(100 * sample.moves.filter(Boolean).length / count) : undefined;
-  const hint = count ? `Share of upward and downward moves across the last ${count} bid changes for this symbol.`
-    : "Waiting for bid changes.";
+  const sampleLabel = count ? `${count} bid move${count === 1 ? "" : "s"}` : "Bid moves";
+  const hint = up === undefined ? "Waiting for bid changes."
+    : `${sampleLabel} for this symbol. Down ${100 - up}%, up ${up}%.`;
   return <div className="bid-moves" title={hint} aria-label={hint} role="img">
-    <span>Down {up === undefined ? "—" : 100 - up + "%"}</span>
-    <div>{up !== undefined && <i style={{ width: 100 - up + "%" }} />}</div>
-    <span>{up === undefined ? "—" : up + "%"} Up</span>
+    <span className="bid-down">
+      <TrendingDown size={14} aria-hidden /> Down <strong>{up === undefined ? "—" : 100 - up + "%"}</strong>
+    </span>
+    <span className="woxb-metric-label">{sampleLabel}</span>
+    <span className="bid-up">
+      <strong>{up === undefined ? "—" : up + "%"}</strong> Up <TrendingUp size={14} aria-hidden />
+    </span>
+    <div className="bid-track">
+      {up !== undefined && <i data-split={up > 0 && up < 100} style={{ width: 100 - up + "%" }} />}
+    </div>
   </div>;
 }
 

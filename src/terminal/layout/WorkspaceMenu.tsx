@@ -145,8 +145,9 @@ export function WorkspaceMenu({ workspace: w, templates, saveShortcut = false, o
         <Save /><span>Save</span><ChevronDown />
       </PopoverTrigger>
     ) : (
-      <PopoverTrigger className="icon-button workspace-trigger" aria-label={label} title={label} data-active={w.focus}>
+      <PopoverTrigger className="workspace-trigger" aria-label={label} title={label} data-active={w.focus}>
         <LayoutDashboard aria-hidden="true" />
+        <span>Workspace</span>
       </PopoverTrigger>
     )}
     <PopoverContent align="end" sideOffset={6} className="workspace-menu p-0">
