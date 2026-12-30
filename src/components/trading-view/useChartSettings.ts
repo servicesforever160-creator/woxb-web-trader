@@ -1,3 +1,5 @@
+import { useInitialChart } from "@/src/terminal/initialData";
+import { getInitialChartSettings } from "@/src/services/api/chart.server";
 import { useEffect, useRef, useState } from "react";
 import { isViewMode } from "@/src/services/api/core/client";
 import { getChartSettings } from "@/src/services/api/chart-settings/get-chart-settings.api";
@@ -36,6 +38,21 @@ function initialPreferences(scope: string, priceSource: ChartPreferences["priceS
   };
 }
 
+function restoreSettings(record: ChartSettingsRecord, fallback: ChartPreferences) {
+  const { viewport, ...saved } = record;
+  const validInterval = Object.hasOwn(TIMEFRAMES, saved.interval);
+  const validType = Object.hasOwn(CHART_TYPES, saved.chartType);
+  return {
+    preferences: {
+      ...saved,
+      interval: validInterval ? saved.interval : fallback.interval,
+      chartType: validType ? saved.chartType : DEFAULT_CHART_SETTINGS.type,
+    },
+    viewport: validInterval && validType ? viewport : undefined,
+    interval: saved.interval,
+  };
+}
+
 // The owning component is keyed by account and instrument.
 export function useChartSettings(
   legacyScope: string,
@@ -44,13 +61,21 @@ export function useChartSettings(
   priceSource: ChartPreferences["priceSource"],
   countdown: boolean,
 ) {
-  const [preferences, setPreferences] = useState(() => initialPreferences(legacyScope, priceSource, countdown));
+  const chart = useInitialChart(accountId, symbolId);
+  const [initial] = useState(() => {
+    const fallback = initialPreferences(legacyScope, priceSource, countdown);
+    return chart && !isViewMode() && chart.settings ? restoreSettings(chart.settings, fallback) : { preferences: fallback };
+  });
+  const [initialHistory, setInitialHistory] = useState(chart?.history);
+  const [preferences, setPreferences] = useState(initial.preferences);
   const [enabled] = useState(() => !!accountId && !!symbolId && !isViewMode());
-  const [loaded, setLoaded] = useState<{ viewport?: ChartViewport; interval?: string; error?: string }>();
+  const [loaded, setLoaded] = useState<{ viewport?: ChartViewport; interval?: string; error?: string } | undefined>(
+    "interval" in initial ? initial : chart?.settings === null ? {} : undefined,
+  );
   const [saveError, setSaveError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const current = useRef(preferences);
-  const viewport = useRef<ChartViewport | undefined>(undefined);
+  const viewport = useRef<ChartViewport | undefined>("viewport" in initial ? initial.viewport : undefined);
   const dirty = useRef(false);
   const flushRef = useRef<() => void>(() => {});
   const scheduleRef = useRef<() => void>(() => {});
@@ -60,28 +85,26 @@ export function useChartSettings(
 
     const scope = JSON.stringify([accountId, symbolId]);
     const controller = new AbortController();
-    let canSave = false;
+    let canSave = attempt === 0 && ("interval" in initial || chart?.settings === null);
     let saveSequence = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function load(account: string, symbol: string) {
       await saves.get(scope);
       if (controller.signal.aborted) return;
-      const result = await getChartSettings(account, symbol, controller.signal);
+      const data = attempt === 0 ? await getInitialChartSettings(account, symbol) : undefined;
+      if (controller.signal.aborted) return;
+      const result = data !== undefined ? { success: true as const, message: "", data }
+        : await getChartSettings(account, symbol, controller.signal);
       if (controller.signal.aborted) return;
 
       if (result.success && result.data) {
-        const { viewport: restored, ...saved } = result.data;
-        const supported = Object.hasOwn(TIMEFRAMES, saved.interval) && Object.hasOwn(CHART_TYPES, saved.chartType);
-        current.current = {
-          ...saved,
-          interval: Object.hasOwn(TIMEFRAMES, saved.interval) ? saved.interval : current.current.interval,
-          chartType: Object.hasOwn(CHART_TYPES, saved.chartType) ? saved.chartType : DEFAULT_CHART_SETTINGS.type,
-        };
-        viewport.current = supported ? restored : undefined;
+        const restored = restoreSettings(result.data, current.current);
+        current.current = restored.preferences;
+        viewport.current = restored.viewport;
         dirty.current = false;
         setPreferences(current.current);
-        setLoaded({ viewport: viewport.current, interval: saved.interval });
+        setLoaded(restored);
         canSave = true;
       } else if (result.success) {
         canSave = true;
@@ -131,7 +154,7 @@ export function useChartSettings(
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("online", flush);
-    void load(accountId, symbolId);
+    if (!canSave) void load(accountId, symbolId);
 
     return () => {
       flush();
@@ -139,12 +162,13 @@ export function useChartSettings(
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("online", flush);
     };
-  }, [accountId, symbolId, attempt, enabled]);
+  }, [accountId, symbolId, attempt, enabled, initial, chart]);
 
   function update(patch: Partial<ChartPreferences> | ((value: ChartPreferences) => Partial<ChartPreferences>)) {
     const next = { ...current.current, ...(typeof patch === "function" ? patch(current.current) : patch) };
     if (JSON.stringify(next) === JSON.stringify(current.current)) return;
     if (next.interval !== current.current.interval) {
+      setInitialHistory(undefined);
       viewport.current = undefined;
       setLoaded(value => value && { error: value.error });
       try {
@@ -176,6 +200,7 @@ export function useChartSettings(
 
   return {
     preferences,
+    initialHistory: chart?.settings?.interval === preferences.interval ? initialHistory : undefined,
     initialViewport: loaded?.interval === preferences.interval ? loaded?.viewport : undefined,
     loading: enabled && !loaded,
     loadError: loaded?.error,
@@ -183,6 +208,7 @@ export function useChartSettings(
     update,
     captureViewport,
     retryLoad: () => {
+      setInitialHistory(undefined);
       setLoaded(undefined);
       setAttempt(value => value + 1);
     },

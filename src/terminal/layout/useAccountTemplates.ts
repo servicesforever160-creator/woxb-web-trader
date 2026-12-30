@@ -1,3 +1,4 @@
+import { useInitialData } from "@/src/terminal/initialData";
 import { useEffect, useState } from "react";
 import { createTemplate } from "@/src/services/api/templates/create-template.api";
 import { deleteTemplate } from "@/src/services/api/templates/delete-template.api";
@@ -69,6 +70,7 @@ function payloadFor({ name, chart, drawings, indicators, view }: ChartTemplate):
 const writes = new Map<string, Promise<void>>();
 
 export function useAccountTemplates({ accountId, storageKey, viewOnly }: TemplateControls) {
+  const initialTemplates = useInitialData("templates");
   const [items, setItems] = useState<AccountTemplate[]>();
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -83,7 +85,7 @@ export function useAccountTemplates({ accountId, storageKey, viewOnly }: Templat
       // Even if a previous save failed, fetch the last confirmed list.
       if (pending) await Promise.allSettled([pending]);
       if (signal.aborted) return;
-      const result = await getTemplates(signal);
+      const result = await (initialTemplates() ?? getTemplates(signal));
       if (signal.aborted) return;
       if (!result.success) throw new Error(result.message);
       if (!Array.isArray(result.data)) throw new Error("Invalid template list.");
@@ -102,7 +104,7 @@ export function useAccountTemplates({ accountId, storageKey, viewOnly }: Templat
       if (!signal.aborted) setLoadError(error.message);
     });
     return () => controller.abort();
-  }, [viewOnly, accountId, storageKey, attempt]);
+  }, [viewOnly, accountId, storageKey, attempt, initialTemplates]);
 
   async function persist(template: ChartTemplate | null, id?: string) {
     if (!accountId || !items || isViewMode() || writes.has(accountId)) throw new Error("Templates are busy. Try again.");

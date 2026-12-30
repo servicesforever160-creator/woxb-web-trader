@@ -1,3 +1,4 @@
+import { useInitialData } from "@/src/terminal/initialData";
 import { useEffect, useRef, useState } from "react";
 import { getMyAccounts, type WebTraderAccount } from "@/src/services/api/account/get-my-accounts.api";
 import { switchWebTraderAccount } from "@/src/services/api/auth/auth.api";
@@ -10,6 +11,7 @@ type ListState = {
 };
 
 export function useAccountSwitcher(open: boolean, accountId?: string) {
+  const initialAccounts = useInitialData("accounts");
   const [list, setList] = useState<ListState>({});
   const [attempt, setAttempt] = useState(0);
   const [switching, setSwitching] = useState<string>();
@@ -26,7 +28,7 @@ export function useAccountSwitcher(open: boolean, accountId?: string) {
     if (!open || !accountId) return;
     const controller = new AbortController();
     const { signal } = controller;
-    getMyAccounts(signal)
+    (initialAccounts() ?? getMyAccounts(signal))
       .then((result) => {
         if (signal.aborted) return;
         if (!result.success || !Array.isArray(result.data?.accounts)) {
@@ -43,7 +45,7 @@ export function useAccountSwitcher(open: boolean, accountId?: string) {
         if (!signal.aborted) setList({ error: "Unable to load trading accounts." });
       });
     return () => controller.abort();
-  }, [open, accountId, attempt]);
+  }, [open, accountId, attempt, initialAccounts]);
 
   async function select(account: WebTraderAccount) {
     if (

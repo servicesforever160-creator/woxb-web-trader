@@ -1,3 +1,4 @@
+import { useInitialData } from "@/src/terminal/initialData";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getPendingTrades } from "@/src/services/api/trade/get-pending-trades.api";
 import type { PendingTradeOrder, SubscribeToTradeEvents } from "@/src/services/api/trade/trade.types";
@@ -10,6 +11,7 @@ type PendingTradesLoad = {
 };
 
 export function usePendingTrades(accountId: string | undefined, subscribeToTrades: SubscribeToTradeEvents) {
+  const initialPending = useInitialData("pending");
   const [loaded, setLoaded] = useState<PendingTradesLoad>();
   const session = useRef<ReturnType<typeof createPendingOrders> | null>(null);
   const refresh = useCallback(() => { void session.current?.refresh(); }, []);
@@ -21,7 +23,7 @@ export function usePendingTrades(accountId: string | undefined, subscribeToTrade
   useEffect(() => {
     if (!accountId) return;
 
-    const pending = createPendingOrders(accountId, getPendingTrades, (orders, error) => {
+    const pending = createPendingOrders(accountId, (signal) => initialPending() ?? getPendingTrades(signal), (orders, error) => {
       setLoaded({ accountId, orders, error });
     });
     session.current = pending;
@@ -35,7 +37,7 @@ export function usePendingTrades(accountId: string | undefined, subscribeToTrade
       unsubscribe();
       pending.dispose();
     };
-  }, [accountId, subscribeToTrades, reconcile]);
+  }, [accountId, subscribeToTrades, reconcile, initialPending]);
 
   const current = loaded?.accountId === accountId ? loaded : undefined;
   return {

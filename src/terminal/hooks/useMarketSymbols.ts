@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { InitialDataContext } from "@/src/terminal/initialData";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { getMarketSymbols } from "@/src/services/api/market/get-market-symbols.api";
 import { getFavoriteSymbols } from "@/src/services/api/market/get-favorite-symbols.api";
 import { addFavoriteSymbols } from "@/src/services/api/market/add-favorite-symbols.api";
@@ -11,11 +12,18 @@ const EMPTY_MARKET: MarketSymbol[] = [];
 const ORDER_BATCH_SIZE = 100;
 
 export function useMarketSymbols() {
-  const [symbols, setSymbols] = useState<MarketSymbol[]>(EMPTY_MARKET);
-  const [favorites, setFavorites] = useState<Set<string>>();
+  const session = useContext(InitialDataContext);
+  const [initial] = useState(() => ({
+    market: session?.used.has("market") ? undefined : session?.data?.market,
+    favorites: session?.used.has("favorites") ? undefined : session?.data?.favorites,
+  }));
+  const [symbols, setSymbols] = useState(() => initial.market ? toMarketSymbols(initial.market) : EMPTY_MARKET);
+  const [favorites, setFavorites] = useState(() =>
+    initial.favorites ? new Set(initial.favorites.map(getBaseSymbol)) : undefined,
+  );
   const [marketError, setMarketError] = useState("");
   const [favoritesError, setFavoritesError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initial.market || !initial.favorites);
   const [pendingFavorite, setPendingFavorite] = useState<string>();
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [orderOverrides, setOrderOverrides] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -29,7 +37,13 @@ export function useMarketSymbols() {
     requestRef.current = controller;
     const { signal } = controller;
 
-    const market = getMarketSymbols(signal).then((response) => {
+    const hasMarket = loadAttempt === 0 && !!initial.market;
+    const hasFavorites = loadAttempt === 0 && !!initial.favorites;
+    if (hasMarket) session?.used.add("market");
+    if (hasFavorites) session?.used.add("favorites");
+    if (hasMarket && hasFavorites) return () => controller.abort();
+
+    const market = hasMarket ? undefined : getMarketSymbols(signal).then((response) => {
       if (signal.aborted) return;
       if (response.success) {
         const nextSymbols = toMarketSymbols(response.data);
@@ -50,7 +64,7 @@ export function useMarketSymbols() {
       }
     });
 
-    const saved = getFavoriteSymbols(signal).then((response) => {
+    const saved = hasFavorites ? undefined : getFavoriteSymbols(signal).then((response) => {
       if (signal.aborted) return;
       if (response.success) {
         setFavorites(new Set(response.data.map(getBaseSymbol)));
@@ -65,7 +79,7 @@ export function useMarketSymbols() {
     });
 
     return () => controller.abort();
-  }, [loadAttempt]);
+  }, [loadAttempt, initial, session]);
 
   const retry = () => {
     if (savingRef.current || savingOrderRef.current) return;

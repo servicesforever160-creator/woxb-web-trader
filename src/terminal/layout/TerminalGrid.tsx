@@ -40,19 +40,23 @@ import { useMarketSymbols } from "../hooks/useMarketSymbols";
 import { useTheme } from "../hooks/useTheme";
 import { useTopbarInstruments } from "../topbar/hooks/useTopbarInstruments";
 
+import type { useSavedWorkspaceLayouts } from "./useSavedWorkspaceLayouts";
 import { useWorkspace } from "./WorkspaceMenu";
-import { useActiveWorkspaceLayout } from "./useActiveWorkspaceLayout";
-import { defaultChartDisplay, defaultPanelSizes, defaultSidebarWidth, type WorkspaceLayout } from "./workspaceLayouts";
+import { initialWorkspace, useActiveWorkspaceLayout } from "./useActiveWorkspaceLayout";
+import { defaultChartDisplay, defaultSidebarWidth, type WorkspaceLayout } from "./workspaceLayouts";
 import "./workspace.css";
 
 export default function TerminalGrid({
   accountId,
   accountDetails,
+  savedLayouts,
 }: {
   accountId?: string;
   accountDetails: AccountDetail[];
+  savedLayouts: ReturnType<typeof useSavedWorkspaceLayouts>;
 }) {
-  const [activeTab, setActiveTab] = useState<TerminalTab>("market-watch");
+  const [initial] = useState(() => initialWorkspace(accountId, savedLayouts.initialSettings));
+  const [activeTab, setActiveTab] = useState<TerminalTab>(initial.layout.sidebar);
   const [category, setCategory] = useMarketCategory(accountId);
   const marketPanel = usePanelRef();
   const terminal = useRef<HTMLDivElement>(null);
@@ -61,14 +65,14 @@ export default function TerminalGrid({
     const preview = dayPreview(candles);
     if (preview) setPreviews(current => ({ ...current, [symbol]: preview }));
   }, []);
-  const workspace = useWorkspace(accountId);
-  const [marketCollapsed, setMarketCollapsed] = useState(defaultPanelSizes.sidebarWidth === 0);
+  const workspace = useWorkspace(initial.layout, savedLayouts);
+  const [marketCollapsed, setMarketCollapsed] = useState(initial.layout.sidebarWidth === 0);
   const portfolioPanel = usePanelRef();
-  const [panelSizes, setPanelSizes] = useState(defaultPanelSizes);
-  const [preset, setPreset] = useState<WorkspaceLayout["preset"]>("default");
+  const [panelSizes, setPanelSizes] = useState({ sidebarWidth: initial.layout.sidebarWidth, positions: initial.layout.positions });
+  const [preset, setPreset] = useState<WorkspaceLayout["preset"]>(initial.layout.preset);
   // Drawers should never cover the chart automatically on small screens.
-  const [preferredOrder, setPreferredOrder] = useState(() => !window.matchMedia("(max-width: 940px)").matches);
-  const [orderHidden, setOrderHidden] = useState(!preferredOrder);
+  const [preferredOrder, setPreferredOrder] = useState(initial.layout.order);
+  const [orderHidden, setOrderHidden] = useState(!preferredOrder || window.matchMedia("(max-width: 940px)").matches);
   const [chartView, setChartView] = useState<"normal" | "expanded" | "expanded-order">("normal");
   const expanded = chartView !== "normal";
   const floatingOrder = chartView === "expanded-order";
@@ -90,7 +94,7 @@ export default function TerminalGrid({
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 940px)");
     const adapt = () => {
-      setOrderHidden(narrow.matches);
+      setOrderHidden(narrow.matches || !preferredOrder);
       setMobileMarket(false);
     };
     const mobile = window.matchMedia("(max-width: 700px)");
@@ -113,7 +117,7 @@ export default function TerminalGrid({
       narrow.removeEventListener("change", adapt);
       mobile.removeEventListener("change", restoreMarket);
     };
-  }, []);
+  }, [preferredOrder]);
 
   const privacy = useBalancePrivacy();
   const { theme, preference, selectTheme, toggleTheme } = useTheme();
@@ -192,13 +196,9 @@ export default function TerminalGrid({
     else portfolioPanel.current?.collapse();
   }
 
-  const activeLayoutReady = useActiveWorkspaceLayout({
-    accountId,
-    layout: { ...captureLayout(), order: preferredOrder, sidebarWidth: panelSizes.sidebarWidth },
-    settings: workspace.savedLayouts.initialSettings,
-    settingsError: workspace.savedLayouts.loadError,
-    apply: applyLayout,
-  });
+  useActiveWorkspaceLayout(accountId, {
+    ...captureLayout(), order: preferredOrder, sidebarWidth: panelSizes.sidebarWidth,
+  }, initial.confirmed);
 
   function showOrderPanel(side?: TradeSide) {
     if (side && !trades.activeSubmission) order.selectSide(side);
@@ -242,7 +242,7 @@ export default function TerminalGrid({
     addToast({ type: result.success ? "success" : "error", title: result.message });
   }
 
-  const workspaceControls = { ...workspace, accountId, activeLayoutReady, captureLayout, applyLayout, preference, selectTheme };
+  const workspaceControls = { ...workspace, accountId, captureLayout, applyLayout, preference, selectTheme };
   const currency = details.find(detail => detail.label === "Currency")?.value;
   const estimateAccount = {
     currency,
@@ -307,7 +307,7 @@ export default function TerminalGrid({
                 <Panel
                   panelRef={marketPanel}
                   groupResizeBehavior="preserve-pixel-size"
-                  defaultSize={defaultPanelSizes.sidebarWidth}
+                  defaultSize={initial.layout.sidebarWidth}
                   minSize={defaultSidebarWidth}
                   maxSize="760px"
                   onResize={({ inPixels }) => {
@@ -367,7 +367,7 @@ export default function TerminalGrid({
                 <Panel minSize="12%">
                   <div className="chart-wrapper">
                     <Group orientation="vertical" className="chart-panels">
-                      <Panel defaultSize={100 - defaultPanelSizes.positions + "%"} minSize="40%">
+                      <Panel defaultSize={100 - initial.layout.positions + "%"} minSize="40%">
                         <Card size="panel" className="chart-panel-content">
                           {activeSymbol ? (
                             <ChartArea
@@ -404,7 +404,7 @@ export default function TerminalGrid({
 
                       <Separator className="resize-line" />
 
-                      <Panel panelRef={portfolioPanel} defaultSize={defaultPanelSizes.positions + "%"} minSize="90px" collapsible
+                      <Panel panelRef={portfolioPanel} defaultSize={initial.layout.positions + "%"} minSize="90px" collapsible
                         onResize={size => {
                           if (workspace.focus) return;
                           const positions = Number(size.asPercentage.toFixed(2));

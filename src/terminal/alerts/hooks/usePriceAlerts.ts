@@ -1,3 +1,4 @@
+import { useInitialData } from "@/src/terminal/initialData";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPriceAlert } from "@/src/services/api/price-alerts/create-price-alert.api";
 import { deletePriceAlert } from "@/src/services/api/price-alerts/delete-price-alert.api";
@@ -27,6 +28,7 @@ export function usePriceAlerts(
   marketSymbols: MarketSymbol[],
   subscribeToTrades: SubscribeToTradeEvents,
 ) {
+  const initialAlerts = useInitialData("alerts");
   const [active, setActive] = useState<PriceAlert[]>();
   const [activeError, setActiveError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -85,7 +87,7 @@ export function usePriceAlerts(
     if (!accountId) return;
 
     const controller = new AbortController();
-    void getPriceAlerts(controller.signal).then((result) => {
+    void (initialAlerts() ?? getPriceAlerts(controller.signal)).then((result) => {
       if (controller.signal.aborted) return;
 
       if (result.success) {
@@ -97,7 +99,7 @@ export function usePriceAlerts(
     });
 
     return () => controller.abort();
-  }, [accountId, revision]);
+  }, [accountId, revision, initialAlerts]);
 
   useEffect(() => {
     if (!accountId || !historyOpen) return;

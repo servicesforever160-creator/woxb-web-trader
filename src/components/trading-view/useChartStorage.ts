@@ -1,3 +1,4 @@
+import { getInitialDrawings } from "@/src/services/api/chart.server";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addToast } from "@/src/components/ui/toast";
 import { getChartDrawings } from "@/src/services/api/drawings/get-chart-drawings.api";
@@ -89,7 +90,11 @@ export function useChartDrawings(key: string, accountId: string | undefined, sym
   const [initial] = useState(() => readDrawings(key));
   const scope = accountId && symbolId ? JSON.stringify(["drawings", accountId, symbolId, timeframe]) : undefined;
   const api = useMemo<ChartRecordApi<ChartDrawing>>(() => ({
-    load: async (signal) => chartRecordItems(await getChartDrawings(accountId!, symbolId!, timeframe, signal), "drawings"),
+    load: async (signal) => {
+      const data = await getInitialDrawings(accountId!, symbolId!, timeframe);
+      const result = data ? { success: true as const, message: "", data } : await getChartDrawings(accountId!, symbolId!, timeframe, signal);
+      return chartRecordItems(result, "drawings");
+    },
     save: (drawings, revision) => saveChartDrawings(accountId!, symbolId!, timeframe, {
       revision,
       schema_version: 1,

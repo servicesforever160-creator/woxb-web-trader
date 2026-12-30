@@ -1,3 +1,4 @@
+import { useInitialData } from "@/src/terminal/initialData";
 import { useEffect, useRef, useState } from "react";
 import { getOpenTrades } from "@/src/services/api/trade/get-open-trades.api";
 import { updateTradeProtection } from "@/src/services/api/trade/update-trade-protection.api";
@@ -41,6 +42,8 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
     confirmedOpen: (trade?: Trade, id?: string) => void;
     applyProtection: (id: string, levels: Pick<Trade, "stop_loss" | "take_profit">) => void;
   } | null>(null);
+
+  const initialPositions = useInitialData("positions");
 
   useEffect(() => {
     if (!accountId) return;
@@ -92,7 +95,8 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
       const snapshot = new Map<string, Trade>();
 
       for (let page = 1; ; page++) {
-        const result = await getOpenTrades(page, TRADE_PAGE_SIZE, signal);
+        const result = await (page === 1 && !addMissingOnly ? initialPositions() : undefined)
+          ?? await getOpenTrades(page, TRADE_PAGE_SIZE, signal);
         if (signal.aborted) return;
 
         if (!result.success || !Array.isArray(result.data?.data) || !result.data.pagination) {
@@ -183,7 +187,7 @@ export function useLivePositions(accountId: string | undefined, subscribeToTrade
       request?.abort();
       unsubscribe();
     };
-  }, [accountId, subscribeToTrades]);
+  }, [accountId, subscribeToTrades, initialPositions]);
 
   async function changeProtection(change: ProtectionChange) {
     const id = change.trade_id;

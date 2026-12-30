@@ -1,3 +1,4 @@
+import { useInitialData } from "@/src/terminal/initialData";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import { addShortcutSymbols } from "@/src/services/api/shortcut-symbols/add-shortcut-symbols.api";
@@ -7,7 +8,7 @@ import type { MarketQuotes } from "@/src/types/market";
 import { DEFAULT_TOPBAR_SYMBOLS, INSTRUMENTS } from "../constants/instruments.data";
 import type { Instrument } from "../types/instrument";
 import { formatQuotePrice } from "../../market-watch/quotePreview";
-import { getBaseSymbol, getQuoteSymbol } from "../../market-watch/symbols.data";
+import { chartSymbolCookie, getBaseSymbol, getQuoteSymbol, resolveActiveSymbol } from "../../market-watch/symbols.data";
 import type { MarketSymbol } from "../../market-watch/symbols.data";
 
 const getInstrument = (symbol: string) => INSTRUMENTS.find((instrument) => instrument.symbol === symbol);
@@ -17,6 +18,7 @@ export function useTopbarInstruments(
   quotes: MarketQuotes,
   accountId?: string,
 ) {
+  const initialShortcuts = useInitialData("shortcuts");
   const [isInstrumentModalOpen, setIsInstrumentModalOpen] = useState(false);
   const [selectedSymbol, selectSymbol] = useChartPreference(
     `woxb.chart.symbol:${accountId ?? ""}`,
@@ -36,14 +38,14 @@ export function useTopbarInstruments(
     requestRef.current = controller;
     const { signal } = controller;
 
-    void getShortcutSymbols(signal).then((result) => {
+    void (initialShortcuts() ?? getShortcutSymbols(signal)).then((result) => {
       if (signal.aborted) return;
       if (result.success) setShortcuts(result.data);
       else setShortcutsError(result.message);
     });
 
     return () => controller.abort();
-  }, [accountId, loadAttempt]);
+  }, [accountId, loadAttempt, initialShortcuts]);
 
   const availableInstruments = useMemo(() => {
     const available = new Map<string, Instrument>();
@@ -69,7 +71,12 @@ export function useTopbarInstruments(
     return instrument ? [instrument] : [];
   });
   const addedSymbols = instruments.map((instrument) => instrument.symbol);
-  const activeSymbol = addedSymbols.includes(selectedSymbol) ? selectedSymbol : (addedSymbols[0] ?? "");
+  const activeSymbol = resolveActiveSymbol(addedSymbols, selectedSymbol);
+
+  useEffect(() => {
+    if (!accountId || !activeSymbol) return;
+    document.cookie = chartSymbolCookie(accountId) + "=" + encodeURIComponent(activeSymbol) + "; Path=/; SameSite=Lax";
+  }, [accountId, activeSymbol]);
 
   const activeInstrument = availableInstruments.get(activeSymbol);
   const pair = activeInstrument?.displaySymbol || activeSymbol;

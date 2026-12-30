@@ -1,6 +1,8 @@
 import { getFingerprint } from "@/src/lib/client-fingerprint";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
-import ENDPOINTS, { API_ORIGIN } from "./endpoints";
+import ENDPOINTS from "./endpoints";
+import { getEnvApiBaseUrl, maintenanceUrl } from "./base-url";
+export { getEnvApiBaseUrl } from "./base-url";
 
 declare module "axios" {
   export interface AxiosRequestConfig {
@@ -11,25 +13,6 @@ declare module "axios" {
     skipMaintenanceRedirect?: boolean
   }
 }
-
-const getDefaultApiBaseUrl = () => {
-  const hostname =
-    typeof window === "undefined"
-      ? "192.168.100.5"
-      : window.location.hostname;
-
-  return `http://${hostname}:5000/api/v1`;
-};
-
-export const getEnvApiBaseUrl = () => {
-  const prefix =
-    process.env.NEXT_PUBLIC_API_PREFIX ?? "/api";
-
-  const apiVersion =
-    process.env.NEXT_PUBLIC_API_VERSION ?? "/v1";
-
-  return `${API_ORIGIN}${prefix}${apiVersion}`;
-};
 
 const PUBLIC_PATHS = [
   "/sign-in",
@@ -86,7 +69,7 @@ const clearSessionAndRedirect = async () => {
 };
 
 const client = axios.create({
-  baseURL: getEnvApiBaseUrl() || getDefaultApiBaseUrl(),
+  baseURL: getEnvApiBaseUrl(),
 
   headers: {
     Accept: "application/json",
@@ -118,7 +101,7 @@ client.interceptors.response.use(
     const originalRequest = error.config as | (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     if (status === MAINTENANCE_STATUS && message === "under_maintenance") {
       if (typeof window !== "undefined" && !originalRequest?.skipMaintenanceRedirect && !isOnMaintenancePath()) {
-        window.location.replace("/maintenance");
+        window.location.replace(maintenanceUrl);
       }
 
       return Promise.reject(error);

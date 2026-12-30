@@ -1,21 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getBrowserAccessToken } from "../services/api/core/client";
+import { InitialDataContext } from "./initialData";
+import type { InitialTerminalData } from "../services/api/initial.server";
 import TerminalLayout from "./layout/TerminalLayout";
 import type { AccountDetail } from "./topbar/types/account";
 
 export default function TerminalApp({
+  initial,
   accessToken,
   canRefresh = false,
   accountId,
   accountDetails,
 }: {
+  initial?: InitialTerminalData;
   accessToken?: string;
   canRefresh?: boolean;
   accountId?: string;
   accountDetails: AccountDetail[];
 }) {
+  const snapshots = useMemo(() => ({ data: initial, used: new Set<keyof InitialTerminalData>() }), [initial]);
   const [session, setSession] = useState<{ initialToken?: string; canRefresh: boolean; ready: boolean }>();
 
   useEffect(() => {
@@ -49,5 +54,9 @@ export default function TerminalApp({
     return <p role="alert">WebTrader could not initialize the session.</p>;
   }
 
-  return <TerminalLayout accountId={accountId} accountDetails={accountDetails} />;
+  return (
+    <InitialDataContext.Provider value={snapshots}>
+      <TerminalLayout accountId={accountId} accountDetails={accountDetails} />
+    </InitialDataContext.Provider>
+  );
 }

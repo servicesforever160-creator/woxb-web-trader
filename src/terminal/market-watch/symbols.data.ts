@@ -40,3 +40,11 @@ export function toMarketSymbols(categories: MarketSymbols): MarketSymbol[] {
     });
   });
 }
+
+export function chartSymbolCookie(accountId: string) {
+  return "woxb.chart.symbol." + encodeURIComponent(accountId);
+}
+
+export function resolveActiveSymbol(symbols: string[], selected: string) {
+  return symbols.includes(selected) ? selected : symbols[0] ?? "";
+}

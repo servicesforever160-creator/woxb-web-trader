@@ -1,3 +1,5 @@
+import { chartSymbolCookie } from "@/src/terminal/market-watch/symbols.data";
+import { getInitialTerminalData } from "@/src/services/api/initial.server";
 import { cookies } from "next/headers";
 
 import TerminalApp from "../src/terminal/TerminalApp";
@@ -9,8 +11,13 @@ export default async function Home() {
   const account = readTraderAccount(cookieStore.get("trader_account")?.value);
   const accountId = typeof account?.id === "string" ? account.id : undefined;
 
+  const initial = accessToken && accountId && !cookieStore.has("view_token")
+    ? await getInitialTerminalData(accountId, cookieStore.get(chartSymbolCookie(accountId))?.value)
+    : undefined;
+
   return (
     <TerminalApp
+      initial={initial}
       accessToken={accessToken}
       canRefresh={cookieStore.has("refresh_token")}
       accountId={accountId}

@@ -7,19 +7,18 @@ import { ArrowLeft, ArrowUpRight, Bookmark, ChevronDown, Focus, Grid3X3, LayoutD
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/src/components/ui/popover";
 import { useChartPreference } from "@/src/components/trading-view/useChartStorage";
 import { useState } from "react";
-import { useSavedWorkspaceLayouts } from "./useSavedWorkspaceLayouts";
+import type { useSavedWorkspaceLayouts } from "./useSavedWorkspaceLayouts";
 import { ChartTemplates, type TemplateControls } from "./ChartTemplates";
 import type { ThemePreference } from "../hooks/useTheme";
 import { defaultChartDisplay, presetLayout, presets, type WorkspaceLayout } from "./workspaceLayouts";
 
-export function useWorkspace(accountId?: string) {
-  const [density, setDensity] = useChartPreference("woxb.density", "regular");
-  const [dock, setDock] = useChartPreference("woxb.orderDock", "right");
-  const [focus, setFocus] = useState(false);
-  const [tabs, setTabs] = useState(true);
-  const [status, setStatus] = useState(true);
-  const [chartDisplay, setChartDisplay] = useState(defaultChartDisplay);
-  const savedLayouts = useSavedWorkspaceLayouts(accountId);
+export function useWorkspace(initial: WorkspaceLayout, savedLayouts: ReturnType<typeof useSavedWorkspaceLayouts>) {
+  const [density, setDensity] = useChartPreference("woxb.density", "regular", initial.density);
+  const [dock, setDock] = useChartPreference("woxb.orderDock", "right", initial.dock);
+  const [focus, setFocus] = useState(initial.focus);
+  const [tabs, setTabs] = useState(initial.tabs);
+  const [status, setStatus] = useState(initial.status);
+  const [chartDisplay, setChartDisplay] = useState(initial.chartDisplay ?? defaultChartDisplay);
   return { density, setDensity, dock, setDock, focus, setFocus, tabs, setTabs, status, setStatus, chartDisplay, setChartDisplay, savedLayouts };
 }
 
@@ -27,7 +26,6 @@ export type Workspace = ReturnType<typeof useWorkspace> & {
   accountId?: string;
   preference: ThemePreference;
   selectTheme: (theme: ThemePreference) => void;
-  activeLayoutReady: boolean;
   captureLayout: () => WorkspaceLayout;
   applyLayout: (layout: WorkspaceLayout) => void;
 };

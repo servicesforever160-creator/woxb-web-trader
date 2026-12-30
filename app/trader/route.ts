@@ -401,12 +401,15 @@ export async function GET(request: NextRequest) {
     forwardedProto?.split(",")[0]?.trim() === "https" ||
     request.nextUrl.protocol === "https:";
 
-  response.cookies.set(THEME_COOKIE, readThemePreference(request.nextUrl.searchParams.get("theme")) ?? "system", {
-    secure: isSecureRequest,
-    sameSite: "lax",
-    path: "/",
-    maxAge: THEME_COOKIE_MAX_AGE,
-  });
+  const launchTheme = readThemePreference(request.nextUrl.searchParams.get("theme"));
+  if (launchTheme) {
+    response.cookies.set(THEME_COOKIE, launchTheme, {
+      secure: isSecureRequest,
+      sameSite: "lax",
+      path: "/",
+      maxAge: THEME_COOKIE_MAX_AGE,
+    });
+  }
 
   response.cookies.set("csrfToken", csrfToken, {
     secure: isSecureRequest,

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { InitialDataContext } from "@/src/terminal/initialData";
+import { useContext, useEffect, useRef, useState } from "react";
 import { getWebTraderSettings } from "@/src/services/api/settings/get-web-trader-settings.api";
 import { updateWebTraderSettings } from "@/src/services/api/settings/update-web-trader-settings.api";
 import type { WebTraderSavedLayout, WebTraderSettings } from "@/src/services/api/settings/settings.types";
@@ -59,13 +60,14 @@ function requireSavedLayouts(settings: WebTraderSettings) {
 }
 
 export function useSavedWorkspaceLayouts(accountId?: string) {
+  const initialLayout = useContext(InitialDataContext)?.data?.settings;
   const key = "woxb.layouts.v1:" + (accountId ?? "guest");
   const cacheKey = "woxb.layouts.v2:" + accountId;
   const [browser, setBrowser] = useState<BrowserLayouts>(() => accountId
     ? readBrowserLayouts(key, cacheKey)
     : { layouts: readLayouts(key), legacy: true });
-  const [remote, setRemote] = useState<WebTraderSavedLayout[]>();
-  const [initialSettings, setInitialSettings] = useState<WebTraderSettings>();
+  const [remote, setRemote] = useState(initialLayout?.settings.savedLayouts);
+  const [initialSettings, setInitialSettings] = useState(initialLayout);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -79,6 +81,8 @@ export function useSavedWorkspaceLayouts(accountId?: string) {
     session.current = controller;
     const { signal } = controller;
 
+    if (initialLayout && revision === 0) return () => controller.abort();
+
     void fetchSettings(signal)
       .then((settings) => {
         if (signal.aborted) return;
@@ -91,7 +95,7 @@ export function useSavedWorkspaceLayouts(accountId?: string) {
       });
 
     return () => controller.abort();
-  }, [accountId, revision]);
+  }, [accountId, revision, initialLayout]);
 
   const layouts = mergeLayouts(remote, browser);
 
@@ -181,6 +185,7 @@ export function useSavedWorkspaceLayouts(accountId?: string) {
   }
 
   return {
+    initialized: !accountId || !!initialSettings || !!loadError || revision > 0,
     layouts,
     initialSettings,
     loadError,

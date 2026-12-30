@@ -31,9 +31,13 @@ export async function fetchMarketHistory(
     throw new Error(response.message);
   }
 
+  return normalizeHistory(response.data);
+}
+
+export function normalizeHistory(candles: Candle[]) {
   const candlesByDate = new Map<string, Candle>();
 
-  for (const candle of response.data) {
+  for (const candle of candles) {
     if (!candle) continue;
 
     const { open, high, low, close, volume } = candle;

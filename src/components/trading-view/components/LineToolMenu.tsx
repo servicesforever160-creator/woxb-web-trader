@@ -1,5 +1,6 @@
+import { useInitialData } from "@/src/terminal/initialData";
 import { Button } from "@/src/components/ui/button";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useToolMenu } from "./useToolMenu";
 import { Check, ChevronRight, CircleHelp, Star } from "lucide-react";
 import { getFavoriteDrawingTools } from "@/src/services/api/drawings/get-favorite-drawing-tools.api";
@@ -60,7 +61,15 @@ export function useFavoriteDrawingTools(signedIn: boolean) {
   const [initial] = useState(() => [...new Set(Object.values(menus).flatMap(({ favoritesKey, accepts }) =>
     readFavorites(favoritesKey, accepts),
   ))]);
-  const record = useChartRecord(signedIn ? "favorite-drawing-tools" : undefined, favoritesApi, initial);
+  const initialTools = useInitialData("tools");
+  const api = useMemo<ChartRecordApi<EditorTool>>(() => ({
+    ...favoritesApi,
+    load: async (signal) => {
+      const result = await initialTools();
+      return result ? chartRecordItems(result, "favorite_drawing_tools") : favoritesApi.load(signal);
+    },
+  }), [initialTools]);
+  const record = useChartRecord(signedIn ? "favorite-drawing-tools" : undefined, api, initial);
 
   useEffect(() => {
     if (signedIn) return;

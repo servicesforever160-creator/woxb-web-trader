@@ -1,3 +1,5 @@
+import { getInitialAppliedIndicators } from "@/src/services/api/chart.server";
+import { useInitialData } from "@/src/terminal/initialData";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createCustomIndicator } from "@/src/services/api/custom-indicators/create-custom-indicator.api";
 import { deleteCustomIndicator } from "@/src/services/api/custom-indicators/delete-custom-indicator.api";
@@ -42,6 +44,7 @@ function load(key: string): Library {
 
 function useLibrary(accountId: string | undefined, symbolId: string | undefined, symbol: string, showPanel: () => void) {
   const key = "woxb.indicators.v1:" + (accountId ?? "guest");
+  const initialIndicators = useInitialData("indicators");
   const [library, setLibrary] = useState(() => load(key));
   // Session-only toolbar locks shared by the chart, indicator picker and script editor.
   const [chartLocks, setChartLocks] = useState({ drawings: false, indicators: false });
@@ -72,7 +75,11 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
   const current = files[0];
   const scope = accountId && symbolId ? JSON.stringify(["indicators", accountId, symbolId]) : undefined;
   const indicatorApi = useMemo<ChartRecordApi<ChartIndicator>>(() => ({
-    load: async (signal) => chartRecordItems(await getAppliedIndicators(accountId!, symbolId!, signal), "indicators"),
+    load: async (signal) => {
+      const data = await getInitialAppliedIndicators(accountId!, symbolId!);
+      const result = data ? { success: true as const, message: "", data } : await getAppliedIndicators(accountId!, symbolId!, signal);
+      return chartRecordItems(result, "indicators");
+    },
     save: (indicators, revision) => saveAppliedIndicators(accountId!, symbolId!, {
       revision, schema_version: 1, indicators,
     }),
@@ -126,7 +133,7 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
     if (!accountId) return;
     const controller = new AbortController();
     async function refresh() {
-      const result = await getCustomIndicators(controller.signal);
+      const result = await (initialIndicators() ?? getCustomIndicators(controller.signal));
       if (controller.signal.aborted) return;
       if (!result.success) setLoadError(result.message);
       else if (!Array.isArray(result.data) || !result.data.every(isIndicator)) {
@@ -138,7 +145,7 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
     }
     void refresh();
     return () => controller.abort();
-  }, [accountId, attempt, commit]);
+  }, [accountId, attempt, commit, initialIndicators]);
 
   function retry() {
     setLoadError("");

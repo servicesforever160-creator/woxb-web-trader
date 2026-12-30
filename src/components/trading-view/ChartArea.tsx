@@ -12,7 +12,7 @@ import type { OrderDraft } from "@/src/terminal/order-panel/useOrderDraft";
 import { orderPrices } from "@/src/terminal/order-panel/orderPrices";
 import { WorkspaceMenu, type Workspace } from "@/src/terminal/layout/WorkspaceMenu";
 import type { Theme } from "@/src/terminal/hooks/useTheme";
-import { fetchMarketHistory } from "@/src/terminal/utils/fetchMarketHistory";
+import { fetchMarketHistory, normalizeHistory } from "@/src/terminal/utils/fetchMarketHistory";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import ChartControls from "./components/ChartControls";
 import TimeframePicker from "./components/TimeframePicker";
@@ -194,10 +194,7 @@ function ChartSession({
   const { prefs, update } = usePreferences();
   const { showOhlc: showPrices, showRangeToolbar: showRanges, priceScale, priceSource } = saved.preferences;
   const display = useMemo(() => readPriceScale(priceScale), [priceScale]);
-  const countdown = workspace.activeLayoutReady
-    ? workspace.chartDisplay.countdown
-    : priceScale.labels.countdownToBarClose;
-  const chartDisplay = { ...workspace.chartDisplay, countdown };
+  const chartDisplay = workspace.chartDisplay;
   const [initialViewport] = useState(() => initialView ? initialView.viewport : saved.initialViewport);
   const previousSource = useRef(prefs.source);
   const previousCountdown = useRef(workspace.chartDisplay.countdown);
@@ -290,14 +287,15 @@ function ChartSession({
     onSettingsChange(next);
   }
 
-  const [history, setHistory] = useState<ChartHistory>();
+  const [initialCandles] = useState(() => saved.initialHistory && normalizeHistory(saved.initialHistory));
+  const [history, setHistory] = useState<ChartHistory | undefined>(() => initialCandles ? { candles: initialCandles } : undefined);
   useEffect(() => {
     if (history && "candles" in history) onChartHistory(symbol, history.candles);
   }, [history, symbol, onChartHistory]);
   const [liveCandles, setLiveCandles] = useState<LiveCandle[]>([]);
   const [pageError, setPageError] = useState("");
   const requestRef = useRef<AbortController | null>(null);
-  const historicalCandlesRef = useRef<Candle[]>([]);
+  const historicalCandlesRef = useRef<Candle[]>(initialCandles ?? []);
   const historyExhaustedRef = useRef(false);
   const pagingRef = useRef<Promise<void> | null>(null);
   const navigationRequestRef = useRef<AbortController | null>(null);
@@ -328,7 +326,9 @@ function ChartSession({
     requestRef.current = controller;
 
     async function loadHistory() {
-      const recent = await fetchMarketHistory(symbol, interval, undefined, signal);
+      const recent = historyAttempt === 0 && initialCandles
+        ? initialCandles
+        : await fetchMarketHistory(symbol, interval, undefined, signal);
       if (!initialViewport) return recent;
 
       const pages = [recent];
@@ -366,7 +366,7 @@ function ChartSession({
     return () => {
       controller.abort();
     };
-  }, [symbol, interval, fetchOlderPage, initialViewport, historyAttempt]);
+  }, [symbol, interval, fetchOlderPage, initialViewport, historyAttempt, initialCandles]);
 
   const loadOlder = useCallback(() => {
     const signal = requestRef.current?.signal;
@@ -485,7 +485,7 @@ function ChartSession({
     storageKey: "woxb.chart.templates.v1:" + JSON.stringify([accountId, symbolId ?? symbol]),
     symbol: displaySymbol,
     viewOnly,
-    unavailable: saved.loadError || (!workspace.activeLayoutReady || !drawingState.ready || !scripts.chartIndicators.ready
+    unavailable: saved.loadError || (!drawingState.ready || !scripts.chartIndicators.ready
       ? "Wait for chart settings, drawings and indicators to load." : ""),
     locked: scripts.chartLocks.drawings || scripts.chartLocks.indicators,
     capture: name => ({
