@@ -1,45 +1,40 @@
-.terminal .chart-tool-scroll {
-  scrollbar-width: none;
-  padding: 6px max(2px, (var(--chart-palette-width) - 46px) / 2);
-  gap: 7px;
-}
+.terminal .chart-tool-scroll { scrollbar-width: none; }
 .chart-tool-group, .drawing-dock {
+  position: relative;
   flex: none;
-  padding-block: 4px;
-  gap: 2px;
-  border-radius: var(--woxb-radius-icon);
-  background: var(--terminal-card);
-  box-shadow: inset 0 0 0 1px var(--terminal-border), 0 1px 2px #00000006;
+  padding-block: 8px;
+  gap: 4px;
 }
-.drawing-dock { display: grid; justify-items: center; margin-top: auto; }
-:is(.chart-tool-group, .drawing-control, .drawing-dock) > button {
+.chart-tool-group + .chart-tool-group::before,
+.drawing-dock::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px auto;
+  height: 1px;
+  background: var(--tool-highlight);
+}
+.drawing-dock { display: grid; justify-items: center; }
+.chart-tool-group > button,
+.drawing-control > button,
+.drawing-dock button {
   display: grid;
   place-items: center;
-  width: max(34px, 100% - 8px);
+  width: 34px;
   height: 34px;
-  border-radius: var(--woxb-radius-control);
-  color: color-mix(in srgb, var(--terminal-muted-text) 68%, var(--terminal-text));
-  transition: background-color .15s, color .15s;
+  border-radius: 6px;
+  color: var(--terminal-muted-text);
 }
-.chart-tool-group > button > svg:first-child { width: 25px; height: 25px; }
-:is(.chart-tool-group, .drawing-control, .drawing-dock) > button:is(:hover, [aria-expanded=true]) {
+.chart-tool-group > button > svg:first-child { width: 28px; height: 28px; }
+.chart-tool-group > button:where(:not(.line-tools-trigger)):is(:hover, [aria-expanded=true], [aria-pressed=true]),
+.line-tools-trigger:is(:hover, [aria-expanded=true], [aria-pressed=true]) > svg:first-child,
+.drawing-control > button:is(:hover, [aria-expanded=true]),
+.drawing-dock button:hover {
   background: var(--tool-highlight);
-  color: var(--gold-ink);
 }
-.chart-tool-group > button[aria-pressed=true] {
-  background: color-mix(in srgb, var(--primary) 11%, var(--terminal-card));
-  color: var(--gold-ink);
-}
-:is(.drawing-control, .drawing-dock) > button:is([aria-pressed=true], [data-locked=true]),
-.chart-tool-group > button[data-drawing-toggle][aria-pressed=true] {
-  color: var(--gold-ink);
-  background: var(--sidebar-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--terminal-primary) 45%, transparent);
-}
-.drawing-dock .favorites-toggle[aria-pressed=true] svg { fill: currentColor; }
-.drawing-control > button:only-of-type:is(:hover, [aria-expanded=true]) {
-  background: color-mix(in srgb, var(--terminal-negative) 10%, transparent);
-  color: var(--terminal-negative);
+.drawing-dock button[aria-pressed=true] { background: var(--terminal-primary); color: #101828; }
+.drawing-dock .favorites-toggle[aria-pressed=true] {
+  background: var(--terminal-muted);
+  color: var(--terminal-primary);
 }
 .favorite-tools-area {
   position: absolute;
@@ -76,17 +71,25 @@
 .favorite-tools-list button[aria-pressed=true] { background: var(--accent); color: var(--gold-ink); }
 .favorite-tools-list button svg { width: 25px; height: 25px; }
 .favorite-tools-list span { padding-inline: 5px; line-height: 16px; }
-.drawing-control { width: 100%; display: flex; align-items: center; justify-content: center; }
-.drawing-control > button[aria-pressed] {
-  width: calc(100% - 14px);
-  padding-left: 4px;
-}
+.drawing-control { position: relative; width: 100%; display: grid; place-items: center; }
 .drawing-control > button[aria-pressed] + button[aria-expanded] {
-  width: 12px;
-  border-radius: var(--woxb-radius-inner);
+  position: absolute;
+  right: 0;
+  width: 10px;
+  border-radius: 4px;
 }
 .drawing-control > button[aria-pressed] + button[aria-expanded] svg { width: 10px; }
 .drawing-control > button[aria-pressed] + button[aria-expanded=true] svg { transform: scaleX(-1); }
+.drawing-control > button:is([aria-pressed=true], [data-locked=true]),
+.chart-palette .chart-tool-group > button[data-drawing-toggle][aria-pressed=true] {
+  color: var(--gold-ink);
+  background: var(--accent);
+}
+.terminal .drawing-control > button.drawing-visibility[aria-pressed=true],
+.terminal .drawing-control:has(> button[data-locked]) > button:is([aria-pressed=true], [data-locked=true]) {
+  background: var(--terminal-primary);
+  color: #101828;
+}
 .line-tools-menu.cursor-menu:is(.magnet-menu, .object-menu) {
   width: min(205px, 100vw - 8px);
   padding: 6px;
@@ -344,26 +347,23 @@
   .line-editor > :is(button, label, span) { flex-shrink: 0; }
 }
 
-/* Extend the hit area to both edges without widening the gold highlight. */
-.chart-tool-group > .line-tools-trigger { position: relative; padding-right: 4px; }
-.line-tools-trigger::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(var(--chart-palette-width) - 1px);
-  height: 100%;
+/* Keep the whole row clickable and anchor the popover beside the rail. */
+.chart-tool-group > .line-tools-trigger { position: relative; width: 100%; }
+.chart-tool-group > .line-tools-trigger > svg:first-child {
+  box-sizing: content-box;
+  padding: 3px;
+  border-radius: 6px;
 }
 .line-tools-trigger .line-disclosure {
   position: absolute;
-  right: -1px;
+  right: 0;
   width: 10px;
   height: 34px;
 }
 @media (hover: hover) and (pointer: fine) {
   .line-tools-trigger:not(:hover, :focus-visible, [aria-expanded=true]) .line-disclosure,
   .drawing-control:not(:hover, :focus-within) > button[aria-pressed] + button[aria-expanded=false]:not([data-locked=true]) {
-    opacity: .55;
+    opacity: 0;
   }
 }
 .line-tools-trigger[aria-expanded=true] .line-disclosure { transform: scaleX(-1); }

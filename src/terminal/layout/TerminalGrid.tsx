@@ -367,7 +367,7 @@ export default function TerminalGrid({
                 <Panel minSize="12%">
                   <div className="chart-wrapper">
                     <Group orientation="vertical" className="chart-panels">
-                      <Panel defaultSize={100 - initial.layout.positions + "%"} minSize="40%">
+                      <Panel defaultSize={100 - initial.layout.positions + "%"}>
                         <Card size="panel" className="chart-panel-content">
                           {activeSymbol ? (
                             <ChartArea

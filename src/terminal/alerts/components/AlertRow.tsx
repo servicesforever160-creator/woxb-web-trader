@@ -23,21 +23,22 @@ export function AlertRow({ item, alerts, onSymbol }: Props) {
       <div className="alert-symbol">
         <InstrumentIcon symbol={symbol} tab />
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           type="button"
           className="alert-link"
           onClick={() => onSymbol(symbol)}
         >
-          {label}
+          <span className="truncate">{label}</span>
         </Button>
         {"recurring" in item && item.recurring && <Repeat2 size={15} aria-label="Recurring" />}
         {trigger && <small>Triggered</small>}
         {!trigger && "expires_at" in item && (
           <>
             <Button
-              variant="outline"
-              size="icon-xs"
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
               type="button"
               disabled={alerts.busy}
               aria-label={`Edit alert for ${label}`}
@@ -49,8 +50,9 @@ export function AlertRow({ item, alerts, onSymbol }: Props) {
               <Pencil size={15} />
             </Button>
             <Button
-              variant="destructive_fill"
-              size="icon-xs"
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
               type="button"
               disabled={alerts.busy}
               aria-label={`Delete alert for ${label}`}
@@ -62,7 +64,7 @@ export function AlertRow({ item, alerts, onSymbol }: Props) {
         )}
       </div>
 
-      <p>{side} {targetPrice}</p>
+      <p className="alert-target"><span>{side}</span> {targetPrice}</p>
       {trigger && (
         <p>Triggered at {priceText(symbol, Number(trigger.triggered_price), contractSize)}</p>
       )}

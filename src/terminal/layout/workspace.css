@@ -135,24 +135,24 @@
 .terminal[data-density=compact] .positions-tabs { height: 36px; }
 .terminal[data-density=compact] .order-bar-panel fieldset { gap: 8px; }
 .terminal[data-density=compact] .order-number { height: 34px; }
-.terminal :is(.chart-interval-tabs, .order-types, .order-unit-tabs, .settings-tabs, .script-language) button[aria-pressed=true] {
+.terminal :is(.chart-interval-tabs, .alert-tabs, .order-types, .order-unit-tabs, .settings-tabs, .script-language) button[aria-pressed=true] {
   color: var(--terminal-text);
   font-weight: 600;
 }
-.terminal :is(.chart-interval-tabs, .order-types, .order-unit-tabs, .settings-tabs, .script-language) button > span[aria-hidden=true] {
+.terminal :is(.chart-interval-tabs, .alert-tabs, .order-types, .order-unit-tabs, .settings-tabs, .script-language) button > span[aria-hidden=true] {
   background: var(--terminal-card);
   border: 1px solid var(--input);
   border-radius: var(--woxb-radius-inner);
   box-shadow: 0 1px 2px #1018280a;
 }
-.terminal.dark :is(.chart-interval-tabs, .order-types, .order-unit-tabs, .settings-tabs, .script-language) button > span[aria-hidden=true] {
+.terminal.dark :is(.chart-interval-tabs, .alert-tabs, .order-types, .order-unit-tabs, .settings-tabs, .script-language) button > span[aria-hidden=true] {
   background: color-mix(in srgb, var(--terminal-text) 10%, var(--terminal-card));
 }
-.terminal :is(.chart-interval-tabs, .order-types, .order-protection .order-unit-tabs, .script-language) button > span[aria-hidden=true] {
+.terminal :is(.chart-interval-tabs, .alert-tabs, .order-types, .order-protection .order-unit-tabs, .script-language) button > span[aria-hidden=true] {
   border: 0;
   box-shadow: 0 1px 3px #10182812;
 }
-.terminal :is(.chart-interval-tabs, .order-types, .order-protection .order-unit-tabs, .script-language) button > span[aria-hidden=true]::after {
+.terminal :is(.chart-interval-tabs, .alert-tabs, .order-types, .order-protection .order-unit-tabs, .script-language) button > span[aria-hidden=true]::after {
   content: "";
   position: absolute;
   inset: auto 0 0;

@@ -423,11 +423,12 @@
 
 .chart-body { --chart-palette-width: 56px; }
 .chart-palette {
-  --tool-highlight: var(--sidebar-accent);
+  --tool-highlight: color-mix(in srgb, var(--terminal-text) 9%, var(--terminal-card));
   width: var(--chart-palette-width);
-  background: var(--terminal-background);
-  border-right: 1px solid var(--terminal-border);
+  background: var(--terminal-card);
+  border-right: 4px solid var(--tool-highlight);
 }
 @container (max-width: 540px) {
   .chart-body { --chart-palette-width: 47px; }
+  .chart-palette { border-right-width: 1px; }
 }

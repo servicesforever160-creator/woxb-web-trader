@@ -448,12 +448,12 @@
   flex-shrink: 0;
 }
 
-:is(.ticker-card, .order-header, .symbol-info) :is(.instrument-flags, .metal-pair) {
+:is(.ticker-card, .order-header, .symbol-info, .alert-symbol) :is(.instrument-flags, .metal-pair) {
   position: relative;
   width: var(--icon-size);
 }
 
-:is(.ticker-card, .order-header, .symbol-info) :is(.instrument-flags, .metal-pair) > * {
+:is(.ticker-card, .order-header, .symbol-info, .alert-symbol) :is(.instrument-flags, .metal-pair) > * {
   position: absolute;
   width: 67%;
   height: 67%;
@@ -462,24 +462,24 @@
   right: 0;
 }
 
-:is(.ticker-card, .order-header, .symbol-info) :is(.instrument-flags, .metal-pair) > :first-child {
+:is(.ticker-card, .order-header, .symbol-info, .alert-symbol) :is(.instrument-flags, .metal-pair) > :first-child {
   inset: auto auto 0 0;
   z-index: 1;
   box-shadow: 0 0 0 1px var(--terminal-card);
 }
 
-:is(.ticker-card, .order-header, .symbol-info) .instrument-flags > svg:only-child {
+:is(.ticker-card, .order-header, .symbol-info, .alert-symbol) .instrument-flags > svg:only-child {
   width: 100%;
   height: 100%;
 }
 
-:is(.ticker-card, .order-header, .symbol-info) .metal-pair > :first-child {
+:is(.ticker-card, .order-header, .symbol-info, .alert-symbol) .metal-pair > :first-child {
   padding: 2px;
   background: #f0b84a;
   fill: #68440b;
 }
 
-:is(.ticker-card, .order-header, .symbol-info) .metal-pair[data-metal="XAG"] > :first-child {
+:is(.ticker-card, .order-header, .symbol-info, .alert-symbol) .metal-pair[data-metal="XAG"] > :first-child {
   background: #bfc8d0;
   fill: #404854;
 }
