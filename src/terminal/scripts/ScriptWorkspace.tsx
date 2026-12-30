@@ -7,13 +7,13 @@ import { getAppliedIndicators } from "@/src/services/api/indicators/get-applied-
 import { saveAppliedIndicators } from "@/src/services/api/indicators/save-applied-indicators.api";
 import type { ChartIndicator, CustomChartIndicator } from "@/src/services/api/indicators/indicators.types";
 import { chartRecordItems, useChartRecord, type ChartRecordApi } from "@/src/components/trading-view/useChartRecord";
-import { compileIndicator, starter } from "./compileIndicator";
-import { isIndicator, mergeScripts, savedScript, type Library, type Script, type Snapshot } from "./scriptLibrary";
+import { compileIndicator, indieStarter, scriptLanguage, starter, type ScriptLanguage } from "./compileIndicator";
+import { fileLanguage, isIndicator, mergeScripts, savedScript, type Library, type Script, type Snapshot } from "./scriptLibrary";
 
 export type AppliedIndicator = Snapshot & { definition: ReturnType<typeof compileIndicator> };
 
 function newFile(code = starter, name = ""): Script {
-  return { id: crypto.getRandomValues(new Uint32Array(4)).join("-"), name, code };
+  return { id: crypto.getRandomValues(new Uint32Array(4)).join("-"), name, code, language: scriptLanguage(code) };
 }
 
 function load(key: string): Library {
@@ -21,11 +21,17 @@ function load(key: string): Library {
     const data = JSON.parse(localStorage.getItem(key) ?? "null");
     const valid = (s: Script) => s && typeof s.id === "string" && typeof s.code === "string";
     if (Array.isArray(data?.files) && Array.isArray(data.charts)) {
-      const files = data.files.filter((f: Script) => valid(f) && typeof f.name === "string"
+      const files: Script[] = data.files.filter((f: Script) => valid(f) && typeof f.name === "string"
         && (f.remoteId === undefined || typeof f.remoteId === "string")
         && (f.saved === undefined || typeof f.saved === "string"));
       const charts = data.charts.filter((s: Snapshot) => files.some((f: Script) => f.id === s?.id)
         && typeof s.code === "string" && typeof s.symbol === "string");
+      const first = files[0];
+      // Upgrade only an untouched starter from the old editor, never a user's draft.
+      if (first && !first.language && !first.name && !first.remoteId && first.saved === undefined
+        && first.code === indieStarter && !charts.some((s: Snapshot) => s.id === first.id)) {
+        files[0] = { ...first, code: starter, language: "pine" };
+      }
       if (files.length) return { files, charts };
     }
   } catch {
@@ -77,17 +83,14 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
       kind: "custom",
       custom_indicator_id: item.id,
       hidden: item.hidden === true,
-      source_language: "indie",
+      source_language: scriptLanguage(item.code),
       source: item.code,
     })), [charts, symbol]);
   const chartIndicators = useChartRecord(scope, indicatorApi, legacyIndicators);
   const indicatorItems = scope ? chartIndicators.items : legacyIndicators;
-  const pineIndicators = indicatorItems.filter((item): item is CustomChartIndicator & { source_language: "pine" } =>
-    item.kind === "custom" && item.source_language === "pine",
-  );
   const hasCustomIndicators = indicatorItems.some((item) => item.kind === "custom");
   const applied = useMemo(() => indicatorItems.flatMap<AppliedIndicator>(item => {
-    if (item.kind !== "custom" || item.source_language !== "indie") return [];
+    if (item.kind !== "custom") return [];
     try {
       const file = files.find(({ id, remoteId }) => id === item.custom_indicator_id || remoteId === item.custom_indicator_id);
       return [{
@@ -95,13 +98,17 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
         symbol,
         code: item.source,
         hidden: item.hidden,
-        definition: compileIndicator(item.source),
+        definition: compileIndicator(item.source, item.source_language),
       }];
     } catch {
       // An invalid stored plot should never block the rest of the terminal.
       return [];
     }
   }), [files, indicatorItems, symbol]);
+  // Keep the removable placeholder for saved Pine scripts outside the supported subset.
+  const pineIndicators = indicatorItems.filter((item): item is CustomChartIndicator & { source_language: "pine" } =>
+    item.kind === "custom" && item.source_language === "pine" && !applied.some(plot => isAppliedScript(item, plot.id)),
+  );
 
   const commit = useCallback((update: (previous: Library) => Library) => {
     const next = update(latest.current);
@@ -202,6 +209,11 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
   function select(file: Script) {
     commit(previous => ({ ...previous, files: [file, ...previous.files.filter(f => f.id !== file.id)] }));
   }
+  function switchLanguage(language: ScriptLanguage) {
+    if (language === fileLanguage(current) || busy) return;
+    const previous = files.find(file => fileLanguage(file) === language);
+    select(previous ?? newFile(language === "pine" ? starter : indieStarter));
+  }
   function open(id?: string) {
     const file = files.find(f => f.id === id);
     const snapshot = id && applied.find((item) => item.id === id);
@@ -219,13 +231,14 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
       throw new Error("Unlock indicators before updating an applied script.");
     }
     if (scope && !chartIndicators.ready) throw new Error("Wait for applied indicators to load.");
-    const definition = compileIndicator(file.code);
+    const language = fileLanguage(file);
+    const definition = compileIndicator(file.code, language);
     if (scope) {
       const next: CustomChartIndicator = {
         kind: "custom",
         custom_indicator_id: file.remoteId ?? id,
         hidden: false,
-        source_language: "indie",
+        source_language: language,
         source: file.code,
       };
       chartIndicators.setItems((items) => [
@@ -279,7 +292,7 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
         ...previous,
         charts: [
           ...previous.charts.filter(item => item.symbol !== symbol),
-          ...items.flatMap(item => item.kind === "custom" && item.source_language === "indie"
+          ...items.flatMap(item => item.kind === "custom"
             ? [{ id: item.custom_indicator_id, code: item.source, hidden: item.hidden, symbol }] : []),
         ],
       }));
@@ -293,7 +306,8 @@ function useLibrary(accountId: string | undefined, symbolId: string | undefined,
     ],
     save, deleteFile, busy, loading, loadError, retry, signedIn: Boolean(accountId),
     create: (code?: string, name?: string) => select(newFile(code, name)),
-    edit: (code: string) => updateFile(current.id, file => ({ ...file, code })),
+    language: fileLanguage(current), switchLanguage,
+    edit: (code: string) => updateFile(current.id, file => ({ ...file, code, language: scriptLanguage(code, fileLanguage(file)) })),
     toggle, chartIndicators, pineIndicators, hasCustomIndicators, chartLocks, setChartLocks,
   };
 }

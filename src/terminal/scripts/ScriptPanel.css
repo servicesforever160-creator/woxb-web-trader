@@ -138,6 +138,16 @@
 .script-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .script-actions button { height: 40px; min-width: 0; padding-inline: 6px; white-space: normal; line-height: 1.2; }
 .script-title:hover { background: var(--accent); }
+.script-panel .script-language {
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  background: var(--terminal-muted);
+  border: 0;
+  border-radius: var(--woxb-radius-control);
+  box-shadow: none;
+}
+.script-language button { height: 28px; font-size: 12px; font-weight: 500; }
 @media (max-width: 940px) {
   .script-panel { padding-inline: 10px; }
   .script-actions button { font-size: 13px; }

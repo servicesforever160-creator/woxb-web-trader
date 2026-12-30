@@ -250,11 +250,6 @@ export function useTradeActions({
     void sendOpen({ ...prepareOpenTrade(payload), phase: "sending" });
   }
 
-  function retryOpen(key: string) {
-    const current = submissionsRef.current.find(item => item.key === key && item.phase === "uncertain");
-    if (current && canSubmit()) void sendOpen(current);
-  }
-
   const changePending: ChangePendingOrder = async (order, prices) => {
     const current = pendingTrades.orders.find(item => item.id === order.id);
     if (isViewMode() || !accountId || order.account_id !== accountId || current?.status !== "pending"
@@ -323,5 +318,5 @@ export function useTradeActions({
 
   const activeSubmission = getActiveSubmission(submissions);
   const pendingCount = submissions.filter(item => item.phase === "pending").length;
-  return { busy, open, close, changePending, retryOpen, openFeedback, activeSubmission, submissions, pendingCount, acceptedKey, pendingTrades };
+  return { busy, open, close, changePending, openFeedback, activeSubmission, submissions, pendingCount, acceptedKey, pendingTrades };
 }

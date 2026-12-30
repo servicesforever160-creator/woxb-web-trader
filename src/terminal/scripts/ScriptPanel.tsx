@@ -3,9 +3,11 @@ import { Label } from "@/src/components/ui/label";
 import { Input } from "@/src/components/ui/input";
 import dynamic from "next/dynamic";
 import { Button } from "@/src/components/ui/button";
+import { TabNav } from "@/src/components/ui/tabs";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, Pencil, Plus, Share2, SquareTerminal, Trash2, X, Zap } from "lucide-react";
-import { examples, starter } from "./compileIndicator";
+import { indieExamples, indieStarter, pineExamples, starter } from "./compileIndicator";
+import { fileLanguage } from "./scriptLibrary";
 import { useScripts } from "./ScriptWorkspace";
 import "./ScriptPanel.css";
 
@@ -30,7 +32,9 @@ function ScriptView({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState({ text: "", error: false });
   const header = useRef<HTMLElement>(null);
   const title = current.name || "Untitled indicator";
-  const dirty = current.code !== (current.saved ?? starter);
+  const pine = scripts.language === "pine";
+  const examples = pine ? pineExamples : indieExamples;
+  const dirty = current.code !== (current.saved ?? (pine ? starter : indieStarter));
   const attached = applied.some(item => item.id === current.id);
   const loadingFile = loading && !!current.remoteId;
 
@@ -55,7 +59,7 @@ function ScriptView({ onClose }: { onClose: () => void }) {
     open();
   }
   function rename() {
-    setName(current.name || /@indicator\(\s*['"]([^'"]+)/.exec(current.code)?.[1] || title);
+    setName(current.name || /^\s*@?indicator\s*\(\s*(?:title\s*=\s*)?['"]([^'"]+)/m.exec(current.code)?.[1] || title);
     setMenu("name");
   }
   async function save(value: string) {
@@ -99,7 +103,7 @@ function ScriptView({ onClose }: { onClose: () => void }) {
     const url = URL.createObjectURL(new Blob([current.code], { type: "text/plain" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = title + ".indie";
+    link.download = title + (pine ? ".pine" : ".indie");
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMenu(null);
@@ -134,7 +138,7 @@ function ScriptView({ onClose }: { onClose: () => void }) {
             <h3>My scripts</h3>
             {files.map(file => (
               <Button variant="ghost" className="h-auto justify-start" key={file.id} onClick={() => openFile(() => scripts.select(file))}>
-                <FileCode2 /><span>{file.name || "Untitled indicator"}{file.saved !== file.code ? " · Draft" : !file.remoteId && " · Local"}</span>
+                <FileCode2 /><span>{file.name || "Untitled indicator"} · {fileLanguage(file) === "pine" ? "Pine" : "Indie"}{file.saved !== file.code ? " · Draft" : !file.remoteId && " · Local"}</span>
                 {file.id === current.id && <Check />}
               </Button>
             ))}
@@ -168,13 +172,20 @@ function ScriptView({ onClose }: { onClose: () => void }) {
           </div>}
         </div>}
       </header>
+      <TabNav label="Script language" className="script-language" value={scripts.language}
+        tabs={[
+          { value: "pine", label: "Pine Script", disabled: !!busy },
+          { value: "indie", label: "Indie v5", disabled: !!busy },
+        ]}
+        onChange={language => scripts.switchLanguage(language)} />
       <div className="script-source" inert={busy === "delete"}>
         {loadingFile
           ? <div className="script-loading" role="status">Loading script…</div>
-          : <CodeEditor code={current.code} onEdit={scripts.edit} />}
-        <a href="https://charting.com/docs/indie/Plotting-and-drawing/Data-plotting-lines-columns-etc"
-          target="_blank" rel="noopener noreferrer" title="Indie syntax reference. Woxb supports a subset.">
-          <Zap size={11} fill="currentColor" /> <span>Indie</span> reference
+          : <CodeEditor code={current.code} language={scripts.language} onEdit={scripts.edit} />}
+        <a href={pine ? "https://www.tradingview.com/pine-script-reference/v6/"
+          : "https://charting.com/docs/indie/Plotting-and-drawing/Data-plotting-lines-columns-etc"}
+          target="_blank" rel="noopener noreferrer" title="Syntax reference. WoxB supports a subset.">
+          <Zap size={11} fill="currentColor" /> <span>{pine ? "Pine Script" : "Indie"}</span> reference
         </a>
       </div>
       <div className="script-console">
@@ -184,7 +195,9 @@ function ScriptView({ onClose }: { onClose: () => void }) {
         </Button>
         {expanded && <div className="script-output">
           {message.text && <p role={message.error ? "alert" : "status"}>{message.text}</p>}
-          <p>Woxb supports a subset of Indie v5. Use OHLCV, hl2, hlc3, arithmetic, Sma, Ema, Wma, Rma or Rsi. Return up to four lines.</p>
+          <p>{pine
+            ? "WoxB supports a Pine Script subset. Use indicator(), OHLCV, hl2, hlc3, arithmetic, ta.sma, ta.ema, ta.wma, ta.rma or ta.rsi and up to four plot() lines."
+            : "WoxB supports a subset of Indie v5. Use OHLCV, hl2, hlc3, arithmetic, Sma, Ema, Wma, Rma or Rsi. Return up to four lines."}</p>
           <p>Ctrl+S to save · Ctrl+Enter to apply</p>
         </div>}
       </div>

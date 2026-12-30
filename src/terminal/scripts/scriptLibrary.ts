@@ -1,9 +1,14 @@
 import type { CustomIndicator } from "@/src/services/api/custom-indicators/custom-indicator.types";
+import { scriptLanguage, type ScriptLanguage } from "./compileIndicator";
 
 // Local IDs also identify chart snapshots. Keep them stable when a draft is uploaded.
-export type Script = { id: string; remoteId?: string; name: string; code: string; saved?: string };
+export type Script = { id: string; remoteId?: string; name: string; code: string; saved?: string; language?: ScriptLanguage };
 export type Snapshot = { id: string; symbol: string; code: string; hidden: boolean };
 export type Library = { files: Script[]; charts: Snapshot[] };
+
+export function fileLanguage(file: Script) {
+  return scriptLanguage(file.code, file.language === "indie" ? "indie" : "pine");
+}
 
 export function isIndicator(value: CustomIndicator) {
   return typeof value?.id === "string" && value.id.length > 0
@@ -12,6 +17,7 @@ export function isIndicator(value: CustomIndicator) {
 
 export function savedScript(file: Script, remote: CustomIndicator, submittedCode: string): Script {
   return {
+    language: fileLanguage(file),
     id: file.id,
     remoteId: remote.id,
     name: remote.name,
@@ -34,7 +40,7 @@ export function mergeScripts(library: Library, indicators: CustomIndicator[], bl
       files.push(savedScript(file, remote, file.saved ?? file.code));
     } else if (file.code !== file.saved) {
       // A deletion on another device must not discard unsubmitted edits.
-      files.push({ id: file.id, name: file.name, code: file.code });
+      files.push({ id: file.id, name: file.name, code: file.code, language: fileLanguage(file) });
     }
   }
   for (const item of remaining.values()) {
