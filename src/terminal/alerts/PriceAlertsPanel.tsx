@@ -1,4 +1,5 @@
 import { Button } from "@/src/components/ui/button";
+import { Button as ClientButton } from "@/src/components/ui/client-button";
 import { Card, CardContent, CardHeader } from "@/src/components/ui/card";
 import { FilterTabs } from "@/src/components/ui/filter-tabs";
 import Skeleton from "@/src/components/ui/skeleton";
@@ -68,10 +69,10 @@ export default function PriceAlertsPanel({
       role="region"
       aria-label="Price alerts"
     >
-      <CardHeader className="mb-4 flex h-12 shrink-0 items-center justify-between gap-0 rounded-none px-0">
+      <CardHeader className="mb-1 flex h-12 shrink-0 items-center justify-between gap-0 rounded-none px-0">
         <h2 className="woxb-panel-title">Price alerts</h2>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon-sm"
           type="button"
           aria-label="Close price alerts"
@@ -127,17 +128,14 @@ export default function PriceAlertsPanel({
               <AlertRow key={item.id} item={item} alerts={alerts} onSymbol={onSymbol} />
             ))}
             {!historyOpen && alerts.canCreate && (
-              <div className="flex w-full items-center justify-center">
-                <Button
-                  variant="default"
-                  className="flex min-h-10 w-full"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => alerts.begin()}
-                >
-                  <Plus size={16} /> Add price alert
-                </Button>
-              </div>
+              <ClientButton
+                className="mt-3 w-full shadow-none hover:shadow-none"
+                type="button"
+                disabled={busy}
+                onClick={() => alerts.begin()}
+              >
+                <Plus size={16} className="mr-1.5" /> Add price alert
+              </ClientButton>
             )}
             {historyOpen && (historyPage > 1 || hasNextPage) && (
               <nav aria-label="Alert history pages" className="mt-3 flex items-center gap-2 text-xs">

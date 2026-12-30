@@ -16,11 +16,21 @@
 
 .alert-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   width: 100%;
   padding: 3px;
-  border-radius: var(--woxb-radius-card);
-  border: 1px solid var(--border);
+  border-radius: var(--woxb-radius-icon);
+  background: var(--terminal-muted);
+  box-shadow: none;
+  border: 0;
+}
+
+.alert-tabs button {
+  height: 30px;
+  min-width: 0;
+  padding-inline: 4px;
+  font-weight: 500;
+  color: var(--terminal-muted-text);
 }
 
 .alert-content {
@@ -55,17 +65,24 @@
 }
 
 .alert-symbol .instrument-icon {
-  --icon-size: 16px;
+  --icon-size: 22px;
 }
 
 .alert-symbol strong,
 .alert-symbol .alert-link {
-  font-weight: 400;
+  font-weight: 600;
   margin-right: auto;
+  min-width: 0;
+}
+
+.alert-symbol .alert-link {
+  flex-shrink: 1;
+  padding-inline: 4px;
+  font-size: 14px;
 }
 
 .alert-editor .alert-symbol strong {
-  min-width: 0;
+  margin-left: 4px;
   overflow-wrap: anywhere;
 }
 
@@ -171,15 +188,27 @@
 }
 
 .alert-row {
-  padding: 16px 0 12px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
 .alert-row p {
   margin-block: 4px;
 }
 
-.alert-row-note,
+.alert-target {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.alert-target span {
+  margin-right: 3px;
+  color: var(--terminal-muted-text);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .alert-details span {
   overflow-wrap: anywhere;
 }
