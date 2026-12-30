@@ -311,7 +311,7 @@ function PendingTrades({
             const order = readOpenTradeBody(body);
             if (!order) return null;
             const status = phase === "pending" ? "Pending execution" : phase === "sending"
-              ? "Submitting trade…" : "Trade outcome unknown. Check the order panel.";
+              ? "Submitting trade…" : "Outcome unconfirmed. Verify the order before submitting again.";
             if (order.order_type === "pending") {
               return <TableRow key={key}>
                 <TableCell colSpan={pendingColumns.length} className="pending-message">

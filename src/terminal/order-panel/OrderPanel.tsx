@@ -15,7 +15,6 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import type { OpenTradeRequest, TradeSide } from "@/src/services/api/trade/trade.types";
 import type { MarketQuote } from "@/src/types/market";
-import { readOpenTradeBody } from "../utils/openTradeSubmission";
 import type { PendingOpenTrade } from "../utils/openTradeSubmission";
 import ProtectionInput from "./ProtectionInput";
 import type { OrderDraft } from "./useOrderDraft";
@@ -47,29 +46,13 @@ type OrderPanelProps = {
   onHide: () => void;
   onOpen: (payload: OpenTradeRequest) => void;
   activeSubmission?: PendingOpenTrade;
-  uncertainSubmissions: PendingOpenTrade[];
   pendingCount: number;
   openFeedback?: { success: boolean; message: string };
-  onRetryOpen: (key: string) => void;
 };
 
 function readOptionalLevel(values: FormData, name: string) {
   const value = values.get(name);
   return typeof value === "string" && value !== "" ? Number(value) : undefined;
-}
-
-function OriginalOrderStatus({ submission }: { submission: PendingOpenTrade }) {
-  const order = readOpenTradeBody(submission.body);
-
-  return (
-    <div className="order-unresolved" role="status">
-      <strong>Trade outcome unknown</strong>
-      {order && <p>{order.type} {order.symbol} · {order.lots} lots
-        {order.order_type === "pending" && ` · ${order.pending_type} @ ${order.entry_price}`}
-      </p>}
-      <p>Retry uses the original order, including its original settings.</p>
-    </div>
-  );
 }
 
 export default function OrderPanel({
@@ -85,10 +68,8 @@ export default function OrderPanel({
   onHide,
   onOpen,
   activeSubmission,
-  uncertainSubmissions,
   pendingCount,
   openFeedback,
-  onRetryOpen,
 }: OrderPanelProps) {
   const [validationError, setValidationError] = useState("");
   const [dismissedFeedback, setDismissedFeedback] = useState<OrderPanelProps["openFeedback"]>();
@@ -304,14 +285,6 @@ export default function OrderPanel({
             <Badge variant="secondary">{pendingCount}</Badge>
           </p>
         )}
-        {uncertainSubmissions.map(submission => (
-          <div key={submission.key} className="mt-2 grid gap-2 text-sm">
-            <OriginalOrderStatus submission={submission} />
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onRetryOpen(submission.key)}>
-              Retry original order
-            </Button>
-          </div>
-        ))}
         {validationError ? (
           <p className="mt-2 text-sm" role="alert">{validationError}</p>
         ) : openFeedback && openFeedback !== dismissedFeedback && (

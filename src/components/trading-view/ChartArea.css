@@ -332,15 +332,17 @@
 .chart-indicator-row {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 3px;
   min-width: 0;
   max-width: 100%;
-  padding-inline: 0.5rem 0.125rem;
-  border: 1px solid var(--terminal-border);
-  border-radius: var(--woxb-radius-card);
+  padding-inline: 6px 2px;
+  border: 1px solid var(--input);
+  border-radius: var(--woxb-radius-inner);
   background: var(--terminal-card);
 }
 
+.chart-indicator-row > span:first-child { font-weight: 500; }
+.chart-indicator-row > span + span { font-size: 11px; }
 .chart-indicator-row [data-hidden="true"] {
   opacity: 0.55;
 }
@@ -348,8 +350,10 @@
 .chart-indicator-row button {
   height: 1.5rem;
   width: 1.5rem;
-  border-radius: var(--woxb-radius-control);
+  color: var(--terminal-muted-text);
+  border-radius: var(--woxb-radius-inner);
 }
+.chart-indicator-row button:is(:hover, :focus-visible) { color: var(--terminal-text); }
 
 .chart-volume-legend {
   top: auto;
@@ -357,12 +361,15 @@
   white-space: nowrap;
 }
 
-@media (hover: hover) {
-  :is(.chart-indicator-row[data-study="fvg"], .chart-volume-legend .chart-indicator-row):not(:hover, :focus-within) {
+@media (hover: hover) and (pointer: fine) {
+  .chart-indicator-row:not(:hover, :focus-within) {
     background: transparent;
     border-color: transparent;
   }
-  :is(.chart-indicator-row[data-study="fvg"], .chart-volume-legend .chart-indicator-row):not(:hover, :focus-within) button {
+  .chart-indicator-row:not(:hover, :focus-within) > span {
+    background: color-mix(in srgb, var(--terminal-card) 90%, transparent);
+  }
+  .chart-indicator-row:not(:hover, :focus-within) button {
     opacity: 0;
   }
 }

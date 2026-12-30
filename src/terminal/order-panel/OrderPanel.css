@@ -233,8 +233,6 @@
   font-weight: 500;
 }
 .order-confirm { background: color-mix(in srgb, var(--side) 78%, black); color: white; }
-.order-unresolved { padding: 8px 10px; border: 1px solid var(--terminal-divider); border-radius: var(--woxb-radius-control); }
-.order-unresolved p:last-child { margin-top: 4px; font-size: 12px; color: var(--terminal-muted-text); }
 .order-confirm:hover:enabled { filter: brightness(.94); }
 .order-pending-status {
   display: flex;
@@ -318,6 +316,11 @@
   white-space: nowrap;
 }
 .order-unit-tabs button:enabled:hover { color: var(--terminal-text); }
+.order-protection .order-unit-tabs button {
+  min-width: 44px;
+  height: 26px;
+  font-size: 12px;
+}
 @container (max-width: 230px) {
   .order-unit-tabs button { padding-inline: 5px; }
 }

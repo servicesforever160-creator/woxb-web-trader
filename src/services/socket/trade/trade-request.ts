@@ -46,8 +46,12 @@ export async function tradeSocketRequest<T>(
       outcomeUnknown: response.statusCode === 408 || (response.statusCode >= 500 && response.statusCode !== 503),
     };
   } catch {
+    const message = "The trade outcome is unknown. Check your trading activity.";
+    if (event === "trade:open-request" && !("pending_order_id" in payload)) {
+      addToast({ title: message, type: "error" });
+    }
     return {
-      ...errorResponse({ message: "The trade outcome is unknown. Check your trading activity." }),
+      ...errorResponse({ message }),
       outcomeUnknown: true,
     };
   }
