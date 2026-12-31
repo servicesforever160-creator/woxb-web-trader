@@ -1,9 +1,10 @@
 .chart-container {
   container: chart-area / inline-size;
+  position: relative;
   height: 100%;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   background: var(--terminal-card);
 }
 .chart-container[data-expanded="true"] {
@@ -153,7 +154,6 @@
   max-height: min(744px, var(--available-height, calc(100dvh - 16px)));
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .chart-type-list > div { padding-block: 6px; }
 .chart-type-list > div + div { border-top: 1px solid var(--border); }
@@ -259,7 +259,7 @@
     font-size: 11px;
   }
 }
-.chart-body { position: relative; display: flex; min-height: 0; flex: 1; overflow: hidden; }
+.chart-body { display: flex; min-height: 0; overflow: hidden; }
 .chart-plot { container-type: inline-size; position: relative; flex: 1; min-width: 0; }
 .chart-jump-latest {
   position: absolute;
