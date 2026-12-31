@@ -117,7 +117,7 @@
 .symbol-row[data-dragging=true] { opacity: .45; }
 .symbol-row[data-drop-position=before] td { box-shadow: inset 0 2px var(--terminal-primary); }
 .symbol-row[data-drop-position=after] td { box-shadow: inset 0 -2px var(--terminal-primary); }
-.quote-table .symbol-price, .symbol-pnl, .daily-change {
+.quote-table .symbol-price, .symbol-spread, .symbol-pnl, .daily-change {
   font: 400 12px/20px var(--woxb-font);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -154,16 +154,18 @@
 }
 .quote-detail-label, .quote-table .signal-icon { display: none; }
 
-/* Keep all six columns at intermediate widths without overriding manual sizing. */
-@container (520px <= width < 620px) {
+/* Fit the default columns without overriding manual sizing. */
+@container (520px <= width < 710px) {
   .quote-table col[data-resized=false] { width: var(--quote-width) !important; }
-  .quote-table col[data-column=symbol] { --quote-width: 27%; }
-  .quote-table col[data-column=signal] { --quote-width: 9%; }
-  .quote-table col:is([data-column=bid], [data-column=ask]) { --quote-width: 16%; }
-  .quote-table col[data-column=change] { --quote-width: 18%; }
-  .quote-table col[data-column=pnl] { --quote-width: 14%; }
+  .quote-table col[data-column=symbol] { --quote-width: 24%; }
+  .quote-table col[data-column=signal] { --quote-width: 8%; }
+  .quote-table col:is([data-column=bid], [data-column=ask]) { --quote-width: 15%; }
+  .quote-table col[data-column=spread] { --quote-width: 11%; }
+  .quote-table col[data-column=change] { --quote-width: 14%; }
+  .quote-table col[data-column=pnl] { --quote-width: 13%; }
   .quote-table :is(th, td):first-child { padding-left: 8px; }
-  .quote-table th { font-size: 11px; }
+  .symbol-info { gap: 2px; font-size: 12px; }
+  .quote-table :is(th, .symbol-spread, .symbol-pnl) { font-size: 11px; }
   .quote-table .symbol-price span[data-long=true] { padding-inline: 0; letter-spacing: -.25px; }
 }
 
@@ -171,7 +173,7 @@
 @container (width < 520px) {
   .quote-table, .quote-table :is(thead, tbody) { display: block; }
   .quote-table colgroup, .quote-column-resizer,
-  .quote-table th:is([data-column=change], [data-column=pnl]),
+  .quote-table th:is([data-column=spread], [data-column=change], [data-column=pnl]),
   .quote-table td[data-empty=true] { display: none; }
   .quote-table thead { position: sticky; top: 0; z-index: 2; }
   .quote-table tr {
@@ -209,13 +211,17 @@
   }
   .quote-table .symbol-row:is(:hover, [data-active=true]) td { background: transparent; }
   .quote-table .symbol-row[data-active=true] td:first-child { box-shadow: none; }
-  .quote-table .symbol-row td:is([data-column=change], [data-column=pnl]) {
-    flex: 1 0 50%;
+  /* Start details on a new line even when Bid or Ask is toggled off. */
+  .quote-table .symbol-row::before { content: ""; order: 1; flex-basis: 100%; }
+  .quote-table .symbol-row td:is([data-column=spread], [data-column=change], [data-column=pnl]) {
+    order: 2;
+    flex: 1 0 auto;
     gap: 5px;
     height: auto;
     padding-bottom: 5px;
     font-size: 11px;
   }
+  .quote-table .symbol-row td[data-column=change] { flex-basis: 100px; }
   .quote-detail-label { display: inline; color: var(--watch-muted); font-size: 11px; }
   .quote-table .symbol-pnl { justify-content: flex-end; }
   .daily-change { min-width: 0; }
@@ -223,6 +229,7 @@
   .market-empty-content { width: 100%; }
 }
 @container (width < 370px) {
+  .quote-table .symbol-row td[data-column=change] { order: 3; }
   .quote-table tr { padding-inline: 4px; }
   .quote-table tr [data-column=signal] { flex-basis: 22px; }
   .quote-table .signal-label { display: none; }

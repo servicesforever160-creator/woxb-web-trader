@@ -327,7 +327,6 @@
   max-height: min(var(--available-height, 100dvh), calc(100dvh - 72px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .account-card-metrics {

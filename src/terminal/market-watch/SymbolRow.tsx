@@ -30,6 +30,7 @@ type SymbolRowProps = {
 };
 
 const MARKET_SYMBOL_ROW = "market-symbol-row";
+const spreadFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
 type DraggedRow = { id: string; index: number };
 
 function DailyChange({ preview, bid }: { preview?: DayPreview; bid?: number }) {
@@ -65,7 +66,8 @@ export default function SymbolRow({
   const favoriteLabel = favorite ? "Remove from favorites" : "Add to favorites";
   const bid = quote?.bid?.price;
   const ask = quote?.ask?.price;
-  const spread = bid !== undefined && ask !== undefined ? ask - bid : undefined;
+  const spread = bid !== undefined && ask !== undefined && Number.isFinite(bid) && Number.isFinite(ask)
+    ? spreadFormat.format(ask - bid) : undefined;
   const direction = quote?.bid?.direction;
   const prices = { bid: formatQuotePrice(symbol, bid), ask: formatQuotePrice(symbol, ask) };
   const extended = (prices.bid.length > 11 || prices.ask.length > 11)
@@ -98,7 +100,7 @@ export default function SymbolRow({
     <TableRow
       ref={connectRow}
       className="symbol-row"
-      title={spread === undefined ? displaySymbol : displaySymbol + " · Spread " + spread.toLocaleString("en-US", { maximumFractionDigits: 8 })}
+      title={spread === undefined ? displaySymbol : displaySymbol + " · Spread " + spread}
       data-active={active}
       data-extended={extended}
       data-dragging={isDragging}
@@ -152,6 +154,12 @@ export default function SymbolRow({
             </span> : "—"}
           </TableCell>
         );
+        if (id === "spread") return (
+          <TableCell key={id} data-column={id} className="symbol-spread" title={spread}>
+            <span className="quote-detail-label">{label}</span>
+            {spread ?? "—"}
+          </TableCell>
+        );
         if (id === "change") return (
           <TableCell key={id} data-column={id} data-empty={!preview}>
             <span className="quote-detail-label">1D</span>
@@ -159,7 +167,7 @@ export default function SymbolRow({
           </TableCell>
         );
         if (id === "pnl") return (
-          <TableCell key={id} data-column={id} data-empty={!Number.isFinite(profit?.amount)} className="symbol-pnl" data-trend={profit && Math.sign(profit.amount)}
+          <TableCell key={id} data-column={id} className="symbol-pnl" data-trend={profit && Math.sign(profit.amount)}
             title={profit?.estimated ? "Estimated from the latest quote" : "Open P/L"}>
             <span className="quote-detail-label">{label}</span>
             {profit && Number.isFinite(profit.amount) ? pnlFormat.format(profit.amount) : "—"}

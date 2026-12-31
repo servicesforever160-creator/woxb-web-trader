@@ -36,13 +36,6 @@
   position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.terminal .marker-list { scrollbar-color: color-mix(in srgb, var(--terminal-text) 40%, transparent) transparent; }
-@supports selector(::-webkit-scrollbar) {
-  .terminal .marker-list { scrollbar-width: auto; scrollbar-color: auto; }
-  .marker-list::-webkit-scrollbar { width: 4px; }
-  .marker-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--terminal-text) 40%, transparent); }
 }
 .marker-list section { padding: 0 5px 0 6px; }
 .marker-list section:last-child { min-height: 100%; }

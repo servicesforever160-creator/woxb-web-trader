@@ -192,6 +192,20 @@
     }
 }
 
+/* Menus can be inside the terminal or mounted in a portal. Non-auto
+   scrollbar properties override the custom scrollbar in Chromium. */
+:root :is([popover], [data-slot="popover-content"], [role="menu"], [role="listbox"], [data-slot="command-list"]) {
+    &, & * {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+
+        @supports not selector(::-webkit-scrollbar) {
+            scrollbar-width: thin;
+            scrollbar-color: var(--primary) transparent;
+        }
+    }
+}
+
 ::-webkit-scrollbar {
     width: 4px;
     height: 4px;

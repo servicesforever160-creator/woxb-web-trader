@@ -12,6 +12,7 @@ const columns = [
   { id: "signal", label: "Signal", width: 48, min: 42 },
   { id: "bid", label: "Bid", width: 98, min: 70 },
   { id: "ask", label: "Ask", width: 98, min: 70 },
+  { id: "spread", label: "Spread", width: 82, min: 64 },
   { id: "change", label: "1D change", width: 112, min: 90 },
   { id: "pnl", label: "P/L", width: 90, min: 74 },
 ] as const;
@@ -84,7 +85,8 @@ export default function QuoteTableHeader({ columns }: { columns: Columns }) {
       <TableRow>
         {columns.visible.map(({ id, label, width, min }) => (
           <TableHead key={id} data-column={id}
-            title={id === "signal" ? "Latest bid movement" : id === "change" ? "Change since 00:00 UTC" : undefined}>
+            title={id === "signal" ? "Latest bid movement" : id === "spread" ? "Ask − Bid"
+              : id === "change" ? "Change since 00:00 UTC" : undefined}>
             {id === "signal" ? (
               <><span className="signal-label">{label}</span><ArrowUpDown className="signal-icon" aria-label={label} size={14} /></>
             ) : label}
