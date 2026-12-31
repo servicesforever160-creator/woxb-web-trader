@@ -6,4 +6,6 @@ export const getEnvApiBaseUrl = () => {
   return `${hostname}${prefix}${apiVersion}`;
 };
 
-export const maintenanceUrl = (process.env.NEXT_PUBLIC_CLIENT_FRONTEND_URL ?? "").replace(/\/+$/, "") + "/maintenance";
+const clientFrontendUrl = (process.env.NEXT_PUBLIC_CLIENT_FRONTEND_URL ?? "").replace(/\/+$/, "");
+export const maintenanceUrl = clientFrontendUrl + "/maintenance";
+export const signInUrl = clientFrontendUrl + "/sign-in";

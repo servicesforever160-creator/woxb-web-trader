@@ -5,6 +5,7 @@ import { getBrowserAccessToken } from "../services/api/core/client";
 import { InitialDataContext } from "./initialData";
 import type { InitialTerminalData } from "../services/api/initial.server";
 import TerminalLayout from "./layout/TerminalLayout";
+import TerminalLoading from "./TerminalLoading";
 import type { AccountDetail } from "./topbar/types/account";
 
 export default function TerminalApp({
@@ -49,7 +50,9 @@ export default function TerminalApp({
     };
   }, [accessToken, canRefresh]);
 
-  if (!session || session.initialToken !== accessToken || session.canRefresh !== canRefresh) return null;
+  if (!session || session.initialToken !== accessToken || session.canRefresh !== canRefresh) {
+    return <TerminalLoading />;
+  }
   if (!session.ready) {
     return <p role="alert">WebTrader could not initialize the session.</p>;
   }

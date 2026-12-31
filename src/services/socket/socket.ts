@@ -1,6 +1,7 @@
 import { io, Socket } from "socket.io-client";
 import { signout } from "../api/auth/auth.api";
 import { getBrowserAccessToken } from "../api/core/client";
+import { signInUrl } from "../api/core/base-url";
 import { setSocketConnectionStatus } from "./connection-status";
 
 let socket: Socket | null = null;
@@ -78,7 +79,7 @@ export const createSocket = (accessToken: string) => {
         } catch (error) {
             console.error("Failed to clear the session after socket logout:", error);
         } finally {
-            window.location.replace("/sign-in");
+            window.location.replace(signInUrl);
         }
     });
 

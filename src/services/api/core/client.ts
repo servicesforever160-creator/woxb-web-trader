@@ -1,7 +1,7 @@
 import { getFingerprint } from "@/src/lib/client-fingerprint";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import ENDPOINTS from "./endpoints";
-import { getEnvApiBaseUrl, maintenanceUrl } from "./base-url";
+import { getEnvApiBaseUrl, maintenanceUrl, signInUrl } from "./base-url";
 export { getEnvApiBaseUrl } from "./base-url";
 
 declare module "axios" {
@@ -64,7 +64,7 @@ const clearSessionAndRedirect = async () => {
   }
 
   if (!isOnPublicPath()) {
-    window.location.replace("/sign-in");
+    window.location.replace(signInUrl);
   }
 };
 
